@@ -1,0 +1,29 @@
+# Glosario
+
+**Eclipse**
+Nombre definitivo del producto: el asistente de voz local en su conjunto. Sustituye a **Aigis** en la fase final de branding.
+_Evitar_: usarlo como nombre de la personalidad del asistente.
+
+**Aigis**
+Nombre de trabajo provisional del producto (repo, paquete, docs) hasta el rebranding a **Eclipse**. También es la **Persona** actual, que se retirará.
+
+**Persona**
+Personalidad y voz del asistente: system prompt + voz de referencia que clona el TTS. Independiente del nombre del producto.
+_Evitar_: personaje, avatar.
+
+**Modo push-to-talk**
+Modo de escucha por defecto: el usuario mantiene pulsado un control mientras habla; soltarlo marca el fin del turno, sin detector de turnos.
+
+**Modo manos libres**
+Modo de escucha alternativo (toggle): el micro está siempre abierto y el VAD + detector de turnos deciden cuándo habla el usuario y cuándo ha terminado.
+_Evitar_: VAD abierto (el VAD es una pieza, no el modo).
+
+**Turno**
+Una intervención completa de un hablante (usuario o asistente).
+
+**Interrupción**
+Cuando el usuario toma la palabra mientras el asistente está hablando; el asistente se calla. En push-to-talk la dispara pulsar el control; en manos libres, la voz detectada.
+_Evitar_: barge-in (en prosa en español).
+
+**Delegación**
+Cuando el LLM del asistente encarga una tarea a un agente externo más capaz a través de MCP.
