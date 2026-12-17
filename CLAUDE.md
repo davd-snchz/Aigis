@@ -1,5 +1,10 @@
 # Aigis
 
+## Commits
+
+- Make code changes as small, atomic commits: one logical change per commit, so each can be reviewed and reverted alone. Don't bundle unrelated changes.
+- Write commit messages following [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<optional scope>): <description>`, with type in `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`, `style`, `revert`. Mark breaking changes with `!` or a `BREAKING CHANGE:` footer.
+
 ## Agent skills
 
 ### Issue tracker
