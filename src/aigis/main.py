@@ -4,6 +4,11 @@ os.environ["TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL"] = "1"
 os.environ["PYTORCH_TUNABLEOP_ENABLED"] = "0"
 os.environ["MIOPEN_FIND_MODE"] = "2"
 
+# llama_cpp debe importarse ANTES que torch: torch (rocm6.1) trae su propio
+# libhsa-runtime64 y, si se carga primero, el HIP del sistema (/opt/rocm) falla
+# con "undefined symbol: hsa_amd_external_semaphore_handle_close".
+import llama_cpp  # noqa: F401
+
 import warnings
 warnings.filterwarnings("ignore", message="Setting `pad_token_id` to `eos_token_id`")
 import re
