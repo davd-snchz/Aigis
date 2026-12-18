@@ -22,8 +22,11 @@ _Evitar_: VAD abierto (el VAD es una pieza, no el modo).
 Una intervención completa de un hablante (usuario o asistente).
 
 **Interrupción**
-Cuando el usuario toma la palabra mientras el asistente está hablando; el asistente se calla. En push-to-talk la dispara pulsar el control; en manos libres, la voz detectada.
+Cuando el usuario toma la palabra mientras el asistente piensa o habla; el asistente se calla y descarta lo que no llegó a decir. En push-to-talk la dispara pulsar el control; en manos libres, la voz detectada.
 _Evitar_: barge-in (en prosa en español).
+
+**Interrupción falsa**
+En manos libres, un ruido, una tos o un eco que parecía una **Interrupción** pero no contenía palabras; el asistente reanuda donde iba.
 
 **Delegación**
 Cuando el LLM del asistente encarga una tarea a un agente externo más capaz a través de MCP.
