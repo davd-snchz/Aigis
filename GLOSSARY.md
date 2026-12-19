@@ -28,5 +28,9 @@ _Evitar_: barge-in (en prosa en español).
 **Interrupción falsa**
 En manos libres, un ruido, una tos o un eco que parecía una **Interrupción** pero no contenía palabras; el asistente reanuda donde iba.
 
+**Bucle de voz**
+El ciclo que convierte lo que dice el usuario en la respuesta hablada del asistente: escuchar, transcribir, pensar y hablar, con la **Interrupción** incluida. La **Delegación** queda fuera: el Bucle de voz la lanza, pero no la contiene.
+_Evitar_: pipeline, orquestador (en prosa).
+
 **Delegación**
 Cuando el LLM del asistente encarga una tarea a un agente externo más capaz a través de MCP.
