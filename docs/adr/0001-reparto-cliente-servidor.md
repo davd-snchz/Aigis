@@ -1,0 +1,9 @@
+# El cliente no ejecuta modelos: VAD, detector de turno y STT van en el servidor
+
+La app debe funcionar desde cualquier dispositivo (escritorio, Android, iPhone) contra el backend del PC. Por eso el reparto entre cliente y servidor es único, igual en todos los dispositivos. El cliente (la PWA) solo captura el micro con el procesado de señal del navegador (cancelación de eco, supresión de ruido, control de ganancia) y lo envía por WebRTC. También reproduce el audio que recibe y manda eventos de control por el canal de datos. El VAD (Silero), el detector de turno (Smart Turn, en CPU) y el STT (en GPU) corren en el servidor. Hay una excepción: en push-to-talk, al pulsar mientras el asistente habla, el cliente vacía su cola de reproducción al instante, sin esperar al servidor. El servidor sigue decidiendo qué llegó a decirse.
+
+## Considered Options
+
+- **VAD en el navegador con `@ricky0123/vad-web`**, como recomendaban las investigaciones de VAD (#5) y del stack de la app (#7). Se descarta porque habría dos sitios que mantener y sincronizar con el detector de turno y la Interrupción, y porque obliga al móvil a cargar un modelo en WASM. En la LAN o en Tailscale, la latencia de red (unos 10–40 ms) no compensa. Solo se volverá a plantear, como VAD complementario en el cliente, si el prototipo de la Interrupción demuestra que tarda demasiado.
+- **Reparto según el dispositivo** (más etapas en el cliente cuando el hardware lo permita). Se descarta porque multiplica las pruebas y WebGPU no es fiable en el hardware del usuario. Los puertos permitirían añadir adaptadores en el cliente más adelante, pero no forman parte del diseño base.
+- **Audio en PCM por WebSocket.** Se descarta porque la cancelación de eco solo está garantizada sobre `RTCPeerConnection`, y el modo manos libres la necesita (#6).
