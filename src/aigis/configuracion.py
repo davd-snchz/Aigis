@@ -5,12 +5,23 @@ discriminada): cambiar de pieza es cambiar ese valor. Los umbrales del dominio
 no son configuración; viven en `aigis.umbrales`.
 """
 
+import os
 import tomllib
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, PositiveFloat, PositiveInt
-from pydantic import ValidationError
+from pydantic import (
+    AfterValidator,
+    AnyHttpUrl,
+    BaseModel,
+    ConfigDict,
+    Field,
+    PositiveFloat,
+    PositiveInt,
+    ValidationError,
+    ValidationInfo,
+)
+from pydantic_core import PydanticCustomError
 
 RUTA_POR_DEFECTO = Path("config.toml")
 
@@ -23,6 +34,31 @@ class ConfiguracionInvalida(Exception):
         self.errores = errores
 
 
+def _resolver(ruta: Path, info: ValidationInfo) -> Path:
+    """Expande `~` y resuelve la ruta relativa al directorio del fichero de configuración."""
+    base = (info.context or {}).get("base", Path.cwd())
+    return base / ruta.expanduser()
+
+
+def _existe(ruta: Path) -> Path:
+    if not ruta.exists():
+        raise PydanticCustomError("ruta_inexistente", "no existe {ruta}", {"ruta": str(ruta)})
+    return ruta
+
+
+def _es_ejecutable(ruta: Path) -> Path:
+    if not (ruta.is_file() and os.access(ruta, os.X_OK)):
+        raise PydanticCustomError(
+            "binario_no_ejecutable", "no existe {ruta} o no es ejecutable", {"ruta": str(ruta)}
+        )
+    return ruta
+
+
+Ruta = Annotated[Path, AfterValidator(_resolver)]
+RutaExistente = Annotated[Ruta, AfterValidator(_existe)]
+Ejecutable = Annotated[Ruta, AfterValidator(_es_ejecutable)]
+
+
 class _Seccion(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -30,8 +66,8 @@ class _Seccion(BaseModel):
 class Servidor(_Seccion):
     """Cómo lanzar el servidor de un puerto de modelo."""
 
-    binario: Path
-    modelo: Path
+    binario: Ejecutable
+    modelo: RutaExistente
     dispositivo: Literal["vulkan", "cpu"] = "vulkan"
     args_extra: list[str] = []
     entorno: dict[str, str] = {}
@@ -117,7 +153,7 @@ def cargar(ruta: Path) -> Configuracion:
     except tomllib.TOMLDecodeError as error:
         raise ConfiguracionInvalida([f"{ruta}: TOML mal formado ({error})"]) from error
     try:
-        return Configuracion.model_validate(datos)
+        return Configuracion.model_validate(datos, context={"base": ruta.parent.absolute()})
     except ValidationError as error:
         raise ConfiguracionInvalida(_describir(error, datos)) from error
 
