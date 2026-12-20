@@ -1,0 +1,34 @@
+"""Umbrales de las reglas del dominio.
+
+Son decisiones de la spec, no ajustes del usuario: viven aquí como constantes
+con nombre y no en `config.toml`. Cambiar uno es un cambio de código, con su
+commit y sus tests.
+"""
+
+# Bucle de voz
+
+UMBRAL_VAD = 0.7
+"""Confianza mínima de Silero para considerar que hay voz (la de Pipecat por defecto)."""
+
+GANANCIA_INTERRUPCION_FALSA = 0.2
+"""Ganancia de reproducción del cliente mientras se decide si una Interrupción es falsa."""
+
+PALABRAS_PARA_CONFIRMAR_INTERRUPCION = 1
+"""Palabras transcritas que confirman una Interrupción en manos libres."""
+
+VOZ_CONTINUA_PARA_CONFIRMAR_INTERRUPCION_S = 1.5
+"""Segundos de voz continua que confirman una Interrupción aunque el STT no dé palabras."""
+
+# Supervisor de servidores de modelos
+
+INACTIVIDAD_HASTA_DORMIR_S = 10 * 60
+"""Segundos sin Dispositivo activo hasta pasar a Dormido."""
+
+REINICIOS_ANTES_DE_AVERIA = 3
+"""Caídas de un servidor de modelos que se toleran dentro de la ventana antes de la avería."""
+
+VENTANA_DE_REINICIOS_S = 2 * 60
+"""Ventana, en segundos, en la que se cuentan las caídas."""
+
+ESPERA_ENTRE_SIGTERM_Y_SIGKILL_S = 5
+"""Segundos que tiene un servidor para terminar tras SIGTERM antes de recibir SIGKILL."""
