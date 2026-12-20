@@ -200,6 +200,15 @@ class Configuracion(_Seccion):
     agente_delegado: AgenteDelegado
     web: Web = Web()
 
+    @property
+    def system_prompt(self) -> str:
+        """El prompt de la Persona con `nombre_producto` en el hueco `{nombre}`.
+
+        Se rellena con `replace` y no con `str.format`: el prompt puede llevar otras llaves.
+        """
+        prompt = self.persona.prompt.read_text().strip()
+        return prompt.replace(HUECO_NOMBRE, self.nombre_producto)
+
 
 def cargar(ruta: Path) -> Configuracion:
     """Lee y valida la configuración. Lanza `ConfiguracionInvalida` con todos los errores."""
