@@ -97,7 +97,8 @@ class Instalacion:
     def con_puertos_libres(self) -> "Instalacion":
         """Pone los servidores de modelos y la web en puertos libres de esta máquina."""
         for puerto in ("llm", "stt", "tts"):
-            self.config[puerto]["url"] = f"http://127.0.0.1:{_puerto_libre()}"
+            if "url" in self.config[puerto]:
+                self.config[puerto]["url"] = f"http://127.0.0.1:{_puerto_libre()}"
         self.config["web"]["puerto"] = _puerto_libre()
         return self
 

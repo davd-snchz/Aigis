@@ -44,23 +44,40 @@ def lanzamientos(configuracion: Configuracion) -> list[Lanzamiento]:
     ]
 
 
+LLAMA_FIJOS = [
+    "-ngl", "99", "-c", "8192", "-fa", "on", "--jinja",
+    "--reasoning", "off", "--reasoning-budget", "0", "--reasoning-format", "deepseek",
+]  # fmt: skip
+"""Flags de llama-server que no se configuran: contexto de 8k y sin razonamiento."""
+
+# `dispositivo` traducido a cada servidor. Con dos dispositivos Vulkan (la dGPU y
+# la iGPU) hay que fijar `Vulkan0`; si no, llama.cpp reparte capas con la iGPU.
+LLAMA_DISPOSITIVO = {"vulkan": ["-dev", "Vulkan0"], "cpu": ["-dev", "none"]}
+PARAKEET_DISPOSITIVO = {"vulkan": "Vulkan0", "cpu": "cpu"}  # entorno PARAKEET_DEVICE
+QWENTTS_DISPOSITIVO = {"vulkan": "Vulkan0", "cpu": "CPU"}  # entorno GGML_BACKEND
+
+
 def _lanzamiento(nombre: str, puerto: PuertoDeModelo) -> Lanzamiento:
     servidor = puerto.servidor
     escucha = ["--host", puerto.url.host, "--port", str(puerto.url.port)]
     match puerto:
         case LlmOpenai():
-            argv = ["-m", str(servidor.modelo), *escucha]
+            argv = ["-m", str(servidor.modelo), *escucha, *LLAMA_FIJOS]
+            argv += LLAMA_DISPOSITIVO[servidor.dispositivo]
+            entorno = {}
             salud = ("/health", "/v1/models")
         case SttParakeet():
             argv = ["--model", str(servidor.modelo), *escucha]
+            entorno = {"PARAKEET_DEVICE": PARAKEET_DISPOSITIVO[servidor.dispositivo]}
             salud = ("/health",)  # parakeet-server no tiene /v1/models
         case TtsQwentts():
             argv = ["--model", str(servidor.modelo), "--codec", str(servidor.codec), *escucha]
+            entorno = {"GGML_BACKEND": QWENTTS_DISPOSITIVO[servidor.dispositivo]}
             salud = ("/health", "/v1/models")
     return Lanzamiento(
         nombre=nombre,
         argv=[str(servidor.binario), *argv, *servidor.args_extra],
-        entorno=dict(servidor.entorno),
+        entorno=entorno | servidor.entorno,
         url=str(puerto.url).rstrip("/"),
         salud=salud,
     )

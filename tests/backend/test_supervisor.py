@@ -55,3 +55,88 @@ async def test_registra_la_voz_de_la_persona_cuando_los_tres_estan_listos(instal
     assert registro["voz"]["name"] == VOZ_PERSONA
     assert registro["voz"]["ref_text"] == "Hola, ¿qué tal?"
     assert base64.b64decode(registro["voz"]["wav_b64"]) == b"RIFF"
+
+
+def contiene(argv: list[str], *trozo: str) -> bool:
+    """`trozo` aparece seguido dentro de `argv`."""
+    n = len(trozo)
+    return any(argv[i : i + n] == list(trozo) for i in range(len(argv) - n + 1))
+
+
+async def despertar_y_leer_arranques(instalacion) -> dict[str, dict]:
+    async with backend_en_marcha(instalacion) as backend:
+        await backend.conectar_dispositivo()
+        await backend.esperar_estado("despierto")
+    return {e["servidor"]: e for e in instalacion.registro("arranque")}
+
+
+LLAMA_FIJOS = (
+    "-ngl 99 -c 8192 -fa on --jinja --reasoning off --reasoning-budget 0 --reasoning-format deepseek"
+)
+
+
+async def test_la_linea_de_comandos_lleva_los_flags_fijos_el_dispositivo_y_lo_extra(instalacion):
+    instalacion.config["llm"]["servidor"].update(
+        dispositivo="vulkan", args_extra=["-np", "1"], entorno={"LLAMA_X": "1"}
+    )
+    instalacion.config["stt"]["servidor"].update(dispositivo="cpu", args_extra=["--threads", "8"])
+    instalacion.config["tts"]["servidor"].update(
+        dispositivo="vulkan",
+        args_extra=["--lang", "spanish"],
+        entorno={"GGML_VK_VISIBLE_DEVICES": "0"},
+    )
+
+    arranques = await despertar_y_leer_arranques(instalacion)
+
+    raiz, config = instalacion.raiz, instalacion.config
+    llama = arranques["llama-server"]
+    assert llama["argv"][0] == str(raiz / "bin/llama-server")
+    assert contiene(llama["argv"], "-m", str(raiz / "modelos/llm.gguf"))
+    assert contiene(llama["argv"], *LLAMA_FIJOS.split())
+    assert contiene(llama["argv"], "-dev", "Vulkan0")
+    host, puerto = config["llm"]["url"].removeprefix("http://").split(":")
+    assert contiene(llama["argv"], "--host", host, "--port", puerto)
+    assert llama["argv"][-2:] == ["-np", "1"]
+    assert llama["entorno"]["LLAMA_X"] == "1"
+
+    parakeet = arranques["parakeet-server"]
+    assert contiene(parakeet["argv"], "--model", str(raiz / "modelos/stt.gguf"))
+    assert parakeet["entorno"]["PARAKEET_DEVICE"] == "cpu"
+    assert parakeet["argv"][-2:] == ["--threads", "8"]
+
+    tts = arranques["tts-server"]
+    assert contiene(tts["argv"], "--model", str(raiz / "modelos/tts.gguf"))
+    assert contiene(tts["argv"], "--codec", str(raiz / "modelos/codec.gguf"))
+    assert tts["entorno"]["GGML_BACKEND"] == "Vulkan0"
+    assert tts["entorno"]["GGML_VK_VISIBLE_DEVICES"] == "0"
+    assert tts["argv"][-2:] == ["--lang", "spanish"]
+
+
+async def test_el_dispositivo_cpu_se_traduce_para_cada_servidor(instalacion):
+    instalacion.config["llm"]["servidor"]["dispositivo"] = "cpu"
+    instalacion.config["stt"]["servidor"]["dispositivo"] = "vulkan"
+    instalacion.config["tts"]["servidor"]["dispositivo"] = "cpu"
+
+    arranques = await despertar_y_leer_arranques(instalacion)
+
+    assert contiene(arranques["llama-server"]["argv"], "-dev", "none")
+    assert "Vulkan0" not in arranques["llama-server"]["argv"]
+    assert arranques["parakeet-server"]["entorno"]["PARAKEET_DEVICE"] == "Vulkan0"
+    assert arranques["tts-server"]["entorno"]["GGML_BACKEND"] == "CPU"
+
+
+async def test_el_entorno_de_la_configuracion_va_encima_de_la_traduccion(instalacion):
+    instalacion.config["stt"]["servidor"]["entorno"] = {"PARAKEET_DEVICE": "Vulkan1"}
+
+    arranques = await despertar_y_leer_arranques(instalacion)
+
+    assert arranques["parakeet-server"]["entorno"]["PARAKEET_DEVICE"] == "Vulkan1"
+
+
+async def test_los_puertos_falsos_no_lanzan_nada(instalacion):
+    instalacion.config["stt"] = {"tipo": "falso"}
+    instalacion.config["tts"] = {"tipo": "falso"}
+
+    arranques = await despertar_y_leer_arranques(instalacion)
+
+    assert set(arranques) == {"llama-server"}
