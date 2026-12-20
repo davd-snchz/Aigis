@@ -5,7 +5,7 @@ Nombre definitivo del producto: el asistente de voz local en su conjunto. Sustit
 _Evitar_: usarlo como nombre de la personalidad del asistente.
 
 **Aigis**
-Nombre de trabajo provisional del producto (repo, paquete, docs) hasta el rebranding a **Eclipse**. También es la **Persona** actual, que se retirará.
+Nombre de trabajo provisional del producto (repo, paquete, docs) hasta el rebranding a **Eclipse**. La **Persona** se presenta con este nombre hasta entonces; ya no es el personaje de ficción del prototipo.
 
 **Persona**
 Personalidad y voz del asistente: system prompt + voz de referencia que clona el TTS. Independiente del nombre del producto. No tiene nombre propio: se presenta con el nombre del producto.
