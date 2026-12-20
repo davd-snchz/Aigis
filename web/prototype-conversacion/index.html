@@ -7,6 +7,7 @@
   prototype/interfaz-conversacion y no se fusiona.
 
   Abrir: doble clic en este fichero, o `python -m http.server -d web/prototype-conversacion 8017`.
+  Variante D (C × A) es la que se abre por defecto; ?theme=light|dark o T cambian el tema.
   Teclas: espacio = pulsar (PTT) o voz simulada (manos libres) · M = cambiar modo ·
           Esc = callar · R = ruido (Interrupción falsa) · ← → = variante.
 -->
@@ -186,6 +187,82 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
   .C .note{left:20px;bottom:12px}
   .C .sect,.C .log{padding-left:20px;padding-right:20px}
   .C .top{flex-wrap:wrap}
+}
+
+/* =================== VARIANTE D · Noche + eclipse (mezcla de C y A) =================== */
+.D{--bg:var(--ink);--fg:var(--paper);--fg-2:var(--muted-on-ink);--rule:#222;--rule-2:#333;--hold:#111;--off:#3a3a3a;
+  position:absolute;inset:0;background:var(--bg);color:var(--fg);display:grid;grid-template-columns:1.5fr 1fr;grid-template-rows:auto 1fr;transition:background .3s,color .3s}
+.D.light{--bg:var(--paper);--fg:var(--ink);--fg-2:var(--muted);--rule:var(--line);--rule-2:#D6D6D6;--hold:var(--paper-2);--off:#C8C8C8}
+.D.light::before{content:"";position:absolute;inset:0;background:var(--grain);opacity:.10;mix-blend-mode:multiply;pointer-events:none}
+.D .muted{color:var(--fg-2)}
+.D .top{position:relative;grid-column:1/-1;display:flex;align-items:center;gap:16px;padding:20px 28px;border-bottom:1px solid var(--rule);margin-top:3px}
+.D .top .sp{flex:1}
+.D .switch{display:flex;align-items:center;gap:10px}
+.D .switch .track{width:44px;height:24px;border:1px solid var(--fg-2);border-radius:9999px;position:relative}
+.D .switch .track::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--fg);transition:left .2s}
+.D .switch.on .track::after{left:23px}
+.D .cbtn{border:1px solid var(--rule-2);border-radius:var(--r-btn);padding:8px 12px;white-space:nowrap}
+.D .cbtn:hover{border-color:var(--fg)}
+.D .cbtn:disabled{opacity:.3;border-color:var(--rule-2);cursor:default}
+.D .theme{display:flex;align-items:center;gap:8px}
+.D .theme svg{width:16px;height:16px}
+.D .stagepad{position:relative;display:flex;flex-direction:column;justify-content:center;padding:28px 48px 90px;border-right:1px solid var(--rule);
+  touch-action:none;-webkit-user-select:none;user-select:none;cursor:pointer;min-height:0;overflow:hidden;transition:background .2s}
+.D .stagepad.hold{background:var(--hold)}
+.D .stagepad .corner{position:absolute;top:24px;left:48px}
+.D .hero{display:flex;align-items:center;gap:clamp(16px,3vw,40px)}
+.D .ecl{width:clamp(120px,17vw,230px);aspect-ratio:1;flex:none}
+.D .ecl svg{width:100%;height:100%;overflow:visible}
+.D .word{font-size:clamp(52px,8.5vw,124px);line-height:.95;position:relative;display:inline-block}
+.D .word.struck::after{content:"";position:absolute;left:-4%;right:-4%;top:55%;height:3px;background:var(--eclipse);animation:strike .35s ease-out}
+.D canvas{width:100%;height:110px;margin:20px 0 8px}
+.D .capt{font-size:20px;line-height:1.4;min-height:84px;max-width:760px}
+.D .capt .u{color:var(--fg-2);font-size:14px}
+.D .capt .cut{color:var(--eclipse)}
+.D:not(.light) .capt .cut{color:var(--fg)}
+.D .note{position:absolute;bottom:96px;left:48px}
+.D .side{display:flex;flex-direction:column;min-height:0}
+.D .sect{padding:20px 28px;border-bottom:1px solid var(--rule)}
+.D .sect h3{margin:0 0 12px;font-weight:400}
+.D .loopv{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.D .loopv div{border-top:2px solid var(--rule-2);padding-top:6px;color:var(--off);transition:all .2s}
+.D .loopv div.on{border-top-color:var(--fg);color:var(--fg)}
+.D .drow{display:grid;grid-template-columns:auto 1fr auto;gap:2px 12px;padding:10px 0;border-top:1px solid var(--rule);align-items:center}
+.D .drow .sat{width:14px;height:14px}
+.D .drow .bar{grid-column:1/-1;height:2px;background:var(--rule);position:relative;overflow:hidden}
+.D .drow .bar b{position:absolute;inset:0 auto 0 0;background:var(--fg)}
+.D .drow.done .bar b{background:var(--eclipse)}
+.D .drow ul{grid-column:1/-1;margin:6px 0 0;padding-left:16px;font-family:var(--f-mono);font-size:12px;color:var(--fg-2)}
+.D .log{flex:1;overflow:auto;padding:12px 28px 90px;display:flex;flex-direction:column;gap:10px;font-size:14px}
+.D .log .l{color:var(--fg-2)}
+/* eclipse (de A), coloreado por tema */
+.D .sun{fill:none;stroke:var(--fg);stroke-width:2.4}
+.D .rim{fill:none;stroke:var(--eclipse);stroke-width:12;stroke-linecap:round;transition:opacity .3s}
+.D .moon{fill:var(--fg);transition:transform .7s cubic-bezier(.6,0,.2,1)}
+.D .spin{transform-origin:200px 200px}
+.D .think .spin{animation:spin 2.4s linear infinite}
+.D .listen .moon{transform:translateX(150px)}
+.D .listen .rim{opacity:0}
+.D .rays line{stroke:var(--fg);stroke-width:2;stroke-linecap:round}
+.D .orbit{fill:none;stroke:var(--rule-2);stroke-dasharray:2 8}
+.D .sat-w{fill:var(--fg)}
+.D .sat-d{fill:var(--bg);stroke:var(--fg);stroke-width:2}
+.D .off .moon{fill:none;stroke:var(--off);stroke-width:2;stroke-dasharray:6 8}
+.D .off .rim{opacity:0}
+.D .off .sun{stroke:var(--off)}
+.D .paused .rim{stroke-dasharray:2 14}
+@media (max-width:800px){
+  body{overflow:auto}
+  .D{position:relative;display:block;min-height:100%}
+  .D .top{flex-wrap:wrap;padding:16px 20px;row-gap:14px}
+  .D .top::after{content:"";flex-basis:100%;order:4}
+  .D #d-theme{order:3}.D #d-theme span{display:none}
+  .D .switch{order:5}.D #d-stop{order:6;margin-left:auto}
+  .D .stagepad{min-height:66vh;padding:56px 20px 48px;border-right:0}
+  .D .stagepad .corner{left:20px;right:20px}
+  .D .hero{flex-direction:column;align-items:flex-start}
+  .D .note{left:20px;bottom:12px}
+  .D .sect,.D .log{padding-left:20px;padding-right:20px}
 }
 
 /* =================== Herramientas del prototipo (no son diseño) =================== */
@@ -637,13 +714,136 @@ const VariantC = {
   },
 };
 
+/* ======================================================================
+   VARIANTE D · mezcla de C y A: el panel nocturno de C con el eclipse de A
+   como indicador de estado y las Delegaciones como satélites. Tema oscuro
+   por defecto, con cambio a claro (T).
+   ====================================================================== */
+let theme = new URLSearchParams(location.search).get('theme') === 'light' ? 'light' : 'dark';
+const SUN_ICON = '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.2"/><g stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6 13 13M3 13l1.4-1.4M11.6 4.4 13 3"/></g></svg>';
+const MOON_ICON = '<svg viewBox="0 0 16 16"><path d="M13 10.2A5.6 5.6 0 0 1 5.8 3a5.6 5.6 0 1 0 7.2 7.2Z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>';
+function setTheme(t) {
+  theme = t; const u = new URL(location.href); u.searchParams.set('theme', t); history.replaceState(null, '', u);
+  if (current === 'D') { root().querySelector('.D').classList.toggle('light', t === 'light'); VariantD.rev = -1; }
+}
+const satSVG = (d, x, y, r) => d.status === 'hecho'
+  ? `<circle class="sat-d" cx="${x}" cy="${y}" r="${r}"/><path d="M ${x - r * .45} ${y - r * .9} A ${r} ${r} 0 0 0 ${x - r * .45} ${y + r * .9}" stroke="#6B1F17" stroke-width="${r * .3}" fill="none" stroke-linecap="round"/><circle class="sat-w" cx="${x + r * .3}" cy="${y}" r="${r * .9}"/>`
+  : `<circle class="sat-w" cx="${x}" cy="${y}" r="${r * .8}"/>`;
+const VariantD = {
+  name: 'Noche + eclipse (C × A)',
+  mount(root) {
+    const rays = Array.from({ length: 48 }, (_, i) => { const a = i / 48 * Math.PI * 2; return `<line data-a="${a}" x1="${200 + Math.cos(a) * 126}" y1="${200 + Math.sin(a) * 126}" x2="${200 + Math.cos(a) * 126}" y2="${200 + Math.sin(a) * 126}"/>`; }).join('');
+    root.innerHTML = `<div class="D ${theme === 'light' ? 'light' : ''}"><div class="toprule"></div>
+      <div class="top"><span id="d-mark"></span><span style="font-weight:600">Aigis</span><span class="sp"></span>
+        <button class="switch mono" id="d-mode"><span>Push-to-talk</span><span class="track"></span><span>Manos libres</span></button>
+        <button class="cbtn mono" id="d-stop">Callar</button>
+        <button class="cbtn mono theme" id="d-theme" title="Cambiar tema (T)"></button></div>
+      <div class="stagepad" id="d-pad"><div class="corner mono muted" id="d-corner"></div>
+        <div class="hero">
+          <div class="ecl"><svg viewBox="0 0 400 400" id="d-svg">
+            <circle class="orbit" cx="200" cy="200" r="182"/>
+            <g class="rays" id="d-rays">${rays}</g>
+            <circle class="sun" cx="200" cy="200" r="110" id="d-sun"/>
+            <g class="spin"><path class="rim" id="d-rim" d="M 156 98.8 A 110 110 0 0 0 156 301.2"/><circle class="moon" cx="233" cy="200" r="104"/></g>
+            <g id="d-sats"></g></svg></div>
+          <span class="serif word" id="d-word"></span></div>
+        <canvas id="d-osc" width="1200" height="220"></canvas>
+        <div class="capt" id="d-cap"></div>
+        <div class="mono note" id="d-note"></div></div>
+      <div class="side">
+        <div class="sect"><h3 class="mono muted">Bucle de voz</h3><div class="loopv mono" id="d-loop"><div data-s="escuchar">escuchar</div><div data-s="transcribir">transcribir</div><div data-s="pensar">pensar</div><div data-s="hablar">hablar</div></div></div>
+        <div class="sect"><h3 class="mono muted">Delegaciones</h3><div id="d-dels"></div></div>
+        <div class="log" id="d-log"></div>
+      </div></div>`;
+    const $ = id => root.querySelector('#' + id); this.$ = $; this.rev = -1; this.rays = [...root.querySelectorAll('#d-rays line')];
+    const pad = $('d-pad');
+    pad.addEventListener('pointerdown', e => {
+      if (S.phase === 'desconectado') { retake(); e.stopImmediatePropagation(); }
+      else if (S.mode === 'manos') { callar(); e.stopImmediatePropagation(); } }, true);
+    hold(pad);
+    $('d-mode').onclick = () => setMode(S.mode === 'ptt' ? 'manos' : 'ptt');
+    $('d-stop').onclick = callar;
+    $('d-theme').onclick = () => setTheme(theme === 'dark' ? 'light' : 'dark');
+    $('d-dels').onclick = e => { const id = e.target.closest('[data-del]')?.dataset.del; if (id) { const d = S.dels.find(d => d.id == id); d.open = !d.open; bump(); } };
+  },
+  update() {
+    const $ = this.$, t = now(), light = theme === 'light';
+    // eclipse
+    const svg = $('d-svg');
+    svg.classList.toggle('listen', S.phase === 'escuchando');
+    svg.classList.toggle('think', S.phase === 'pensando');
+    svg.classList.toggle('off', S.phase === 'desconectado');
+    svg.classList.toggle('paused', S.paused);
+    $('d-sun').setAttribute('r', 110 + (S.phase === 'escuchando' ? S.level * 14 : 0));
+    $('d-rim').style.strokeWidth = S.phase === 'hablando' ? 8 + S.level * 14 : 12;
+    const speaking = S.phase === 'hablando' && !S.paused;
+    this.rays.forEach((l, i) => {
+      const a = +l.dataset.a, len = speaking ? (4 + S.level * 30 * (0.4 + 0.6 * Math.abs(Math.sin(t / 140 + i * 1.7)))) : 0;
+      l.setAttribute('x2', 200 + Math.cos(a) * (126 + len)); l.setAttribute('y2', 200 + Math.sin(a) * (126 + len));
+    });
+    $('d-sats').innerHTML = S.dels.map((d, i) => {
+      const ang = (d.status === 'hecho' ? -Math.PI / 2 : t / 4000) + i * 0.9;
+      return satSVG(d, 200 + Math.cos(ang) * 182, 200 + Math.sin(ang) * 182, 16);
+    }).join('');
+    // onda
+    const c = $('d-osc'), g = c.getContext('2d');
+    g.clearRect(0, 0, c.width, c.height); g.strokeStyle = S.phase === 'desconectado' ? (light ? '#C8C8C8' : '#333') : (light ? '#0A0A0A' : '#fff'); g.lineWidth = 2; g.beginPath();
+    const amp = S.level * 80 + (S.phase === 'pensando' ? 6 : 0);
+    for (let x = 0; x <= c.width; x += 4) {
+      const k = x / c.width, env = Math.sin(Math.PI * k);
+      const y = 110 + env * amp * (Math.sin(x / 23 + t / 90) * 0.6 + Math.sin(x / 7.3 - t / 50) * 0.4) * (S.phase === 'pensando' ? Math.sin(t / 300 + k * 6) : 1);
+      x ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+    g.stroke();
+    if (this.rev === S.rev) { this.timers(); return; } this.rev = S.rev;
+    $('d-mark').innerHTML = light ? MARK(20) : `<span style="color:#fff">${MARK(20)}</span>`;
+    $('d-theme').innerHTML = light ? `${MOON_ICON}<span>Oscuro</span>` : `${SUN_ICON}<span>Claro</span>`;
+    const w = $('d-word');
+    w.textContent = S.paused ? 'un momento' : S.mode === 'manos' && S.phase === 'reposo' ? 'te escucho' : STATE_WORD[S.phase];
+    const cutNow = S.note && /Interrupción|Callado/.test(S.note.txt) && !/falsa|\?/.test(S.note.txt);
+    w.classList.toggle('struck', !!cutNow);
+    $('d-pad').classList.toggle('hold', S.pressed);
+    $('d-corner').textContent = S.phase === 'desconectado' ? 'toca para hablar desde aquí'
+      : S.mode === 'ptt' ? (S.phase === 'hablando' ? 'pulsa para interrumpir · espacio' : 'toca y mantén en cualquier parte del panel · espacio') : 'micro abierto · toca para callar';
+    $('d-note').textContent = S.note ? S.note.txt : '';
+    $('d-mode').classList.toggle('on', S.mode === 'manos');
+    $('d-stop').disabled = !(S.phase === 'hablando' || S.phase === 'pensando');
+    const stage = S.transcribing ? 'transcribir' : { escuchando: 'escuchar', pensando: 'pensar', hablando: 'hablar' }[S.phase];
+    $('d-loop').querySelectorAll('div').forEach(d => d.classList.toggle('on', d.dataset.s === stage));
+    const lastA = [...S.turns].reverse().find(x => x.who === 'asst'), lastU = [...S.turns].reverse().find(x => x.who === 'user');
+    let cap = '';
+    if (lastU) { const { base, j } = userText(lastU); cap += `<div class="u">${userVisible(lastU) ? esc(base + (j ? ' ' + j : '')) : (S.transcribing ? 'transcribiendo…' : '· · ·')}</div>`; }
+    if (lastA && S.turns.indexOf(lastA) > S.turns.indexOf(lastU)) cap += `<div>${esc(asstText(lastA))}${lastA.cut ? ' <span class="cut">—</span>' : ''}</div>`;
+    $('d-cap').innerHTML = cap;
+    $('d-dels').innerHTML = S.dels.map(d => `<div class="drow mono ${d.status === 'hecho' ? 'done' : ''}" data-del="${d.id}" style="cursor:pointer">
+        <svg class="sat" viewBox="0 0 40 40">${satSVG(d, 20, 20, 13)}</svg>
+        <span style="text-transform:none;letter-spacing:0;font-family:var(--f-text);font-size:14px">${esc(d.encargo)}</span>
+        <span class="muted" data-timer="${d.id}"></span>
+        <span></span><span class="muted">${esc(d.agente)} · ${d.status === 'hecho' ? (d.anunciada ? 'anunciado' : 'esperando Reposo') : 'trabajando'}</span><span></span>
+        <div class="bar"><b data-bar="${d.id}"></b></div>
+        ${d.open && d.status === 'hecho' ? `<ul>${d.detalle.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}</div>`).join('') || '<div class="muted" style="font-size:14px">Nada delegado.</div>';
+    $('d-log').innerHTML = S.turns.slice().reverse().map(x => {
+      if (x.who === 'user') { const { base, j } = userText(x); return `<div><div class="mono l">Tú · ${hhmm(x.at)}</div>${userVisible(x) ? esc(base) + (j ? ' + ' + esc(j) : '') : '…'}</div>`; }
+      return `<div><div class="mono l">Aigis${x.kind === 'anuncio' ? ' · aviso' : ''} · ${hhmm(x.at)}</div>${esc(asstText(x))}${x.cut ? ' —' : ''}</div>`;
+    }).join('');
+    this.timers();
+  },
+  timers() {
+    for (const d of S.dels) {
+      const el = this.$('d-dels').querySelector(`[data-timer="${d.id}"]`), b = this.$('d-dels').querySelector(`[data-bar="${d.id}"]`);
+      if (el) el.textContent = secs((d.end || now()) - d.start);
+      if (b) b.style.width = d.status === 'hecho' ? '100%' : `${Math.min(92, (now() - d.start) / d.dur * 100)}%`;
+    }
+  },
+};
+
 /* ---------- conmutador de variantes y teclado ---------- */
-const VARIANTS = { A: VariantA, B: VariantB, C: VariantC };
+const VARIANTS = { A: VariantA, B: VariantB, C: VariantC, D: VariantD };
 const KEYS = Object.keys(VARIANTS);
 const root = () => document.getElementById('app');
 let current;
 function show(k) {
-  current = VARIANTS[k] ? k : 'A';
+  current = VARIANTS[k] ? k : 'D';
   const u = new URL(location.href); u.searchParams.set('variant', current); history.replaceState(null, '', u);
   VARIANTS[current].mount(root()); VARIANTS[current].rev = -1;
   document.getElementById('sw-label').textContent = `${current} · ${VARIANTS[current].name}`;
@@ -659,6 +859,7 @@ addEventListener('keydown', e => {
   else if (e.key === 'Escape') callar();
   else if (e.key === 'm' || e.key === 'M') setMode(S.mode === 'ptt' ? 'manos' : 'ptt');
   else if (e.key === 'r' || e.key === 'R') noise();
+  else if (e.key === 't' || e.key === 'T') setTheme(theme === 'dark' ? 'light' : 'dark');
 });
 addEventListener('keyup', e => { if (e.code === 'Space') { e.preventDefault(); release(); } });
 // panel de simulación
@@ -671,7 +872,7 @@ document.getElementById('dv-reset').onclick = () => { reset(); show(current); };
 
 
 reset();
-show(new URLSearchParams(location.search).get('variant') || 'A');
+show(new URLSearchParams(location.search).get('variant') || 'D');
 (function loop() {
   tick();
   VARIANTS[current].update();
