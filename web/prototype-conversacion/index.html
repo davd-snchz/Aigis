@@ -206,14 +206,14 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 .D .cbtn:disabled{opacity:.3;border-color:var(--rule-2);cursor:default}
 .D .theme{display:flex;align-items:center;gap:8px}
 .D .theme svg{width:16px;height:16px}
-.D .stagepad{position:relative;display:flex;flex-direction:column;justify-content:center;padding:28px 48px 90px;border-right:1px solid var(--rule);
+.D .stagepad{container-type:inline-size;position:relative;display:flex;flex-direction:column;justify-content:center;padding:28px 48px 90px;border-right:1px solid var(--rule);
   touch-action:none;-webkit-user-select:none;user-select:none;cursor:pointer;min-height:0;overflow:hidden;transition:background .2s}
 .D .stagepad.hold{background:var(--hold)}
 .D .stagepad .corner{position:absolute;top:24px;left:48px}
-.D .hero{display:flex;align-items:center;gap:clamp(16px,3vw,40px)}
-.D .ecl{width:clamp(120px,17vw,230px);aspect-ratio:1;flex:none}
+.D .hero{display:flex;align-items:center;gap:3cqi}
+.D .ecl{width:clamp(110px,26cqi,230px);aspect-ratio:1;flex:none}
 .D .ecl svg{width:100%;height:100%;overflow:visible}
-.D .word{font-size:clamp(52px,8.5vw,124px);line-height:.95;position:relative;display:inline-block}
+.D .word{margin-left:calc(clamp(110px,26cqi,230px) * .24);font-size:clamp(40px,10.5cqi,124px);line-height:.95;position:relative;display:inline-block}
 .D .word.struck::after{content:"";position:absolute;left:-4%;right:-4%;top:55%;height:3px;background:var(--eclipse);animation:strike .35s ease-out}
 .D canvas{width:100%;height:110px;margin:20px 0 8px}
 .D .capt{font-size:20px;line-height:1.4;min-height:84px;max-width:760px}
@@ -237,7 +237,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 .D .log .l{color:var(--fg-2)}
 /* eclipse (de A), coloreado por tema */
 .D .sun{fill:none;stroke:var(--fg);stroke-width:2.4}
-.D .rim{fill:none;stroke:var(--eclipse);stroke-width:12;stroke-linecap:round;transition:opacity .3s}
+.D .rim{fill:var(--eclipse);stroke:none;transition:opacity .3s}
 .D .moon{fill:var(--fg);transition:transform .7s cubic-bezier(.6,0,.2,1)}
 .D .spin{transform-origin:200px 200px}
 .D .think .spin{animation:spin 2.4s linear infinite}
@@ -250,7 +250,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 .D .off .moon{fill:none;stroke:var(--off);stroke-width:2;stroke-dasharray:6 8}
 .D .off .rim{opacity:0}
 .D .off .sun{stroke:var(--off)}
-.D .paused .rim{stroke-dasharray:2 14}
+.D .paused .rim{opacity:.4}
 @media (max-width:800px){
   body{overflow:auto}
   .D{position:relative;display:block;min-height:100%}
@@ -261,6 +261,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
   .D .stagepad{min-height:66vh;padding:56px 20px 48px;border-right:0}
   .D .stagepad .corner{left:20px;right:20px}
   .D .hero{flex-direction:column;align-items:flex-start}
+  .D .word{margin-left:0;font-size:clamp(44px,14cqi,96px)}
   .D .note{left:20px;bottom:12px}
   .D .sect,.D .log{padding-left:20px;padding-right:20px}
 }
@@ -726,8 +727,15 @@ function setTheme(t) {
   theme = t; const u = new URL(location.href); u.searchParams.set('theme', t); history.replaceState(null, '', u);
   if (current === 'D') { root().querySelector('.D').classList.toggle('light', t === 'light'); VariantD.rev = -1; }
 }
+// Borde rojo como media luna rellena: grosor w en el centro y punta en los extremos,
+// sobre la circunferencia del sol (radio R), en el mismo arco que la marca (±113,6°).
+function crescent(cx, cy, R, w) {
+  const Ro = R + w / 2, ex = cx - 0.4 * Ro, ey = 0.92 * Ro;       // extremos: cos 113,6° ≈ -0,4 · sin ≈ 0,92
+  const sag = ex - (cx - Ro + w), ri = (ey * ey + sag * sag) / (2 * sag);
+  return `M ${ex} ${cy - ey} A ${Ro} ${Ro} 0 0 0 ${ex} ${cy + ey} A ${ri} ${ri} 0 0 1 ${ex} ${cy - ey} Z`;
+}
 const satSVG = (d, x, y, r) => d.status === 'hecho'
-  ? `<circle class="sat-d" cx="${x}" cy="${y}" r="${r}"/><path d="M ${x - r * .45} ${y - r * .9} A ${r} ${r} 0 0 0 ${x - r * .45} ${y + r * .9}" stroke="#6B1F17" stroke-width="${r * .3}" fill="none" stroke-linecap="round"/><circle class="sat-w" cx="${x + r * .3}" cy="${y}" r="${r * .9}"/>`
+  ? `<circle class="sat-d" cx="${x}" cy="${y}" r="${r}"/><path class="rim" d="${crescent(x, y, r, r * .32)}"/><circle class="sat-w" cx="${x + r * .3}" cy="${y}" r="${r * .9}"/>`
   : `<circle class="sat-w" cx="${x}" cy="${y}" r="${r * .8}"/>`;
 const VariantD = {
   name: 'Noche + eclipse (C × A)',
@@ -744,7 +752,7 @@ const VariantD = {
             <circle class="orbit" cx="200" cy="200" r="182"/>
             <g class="rays" id="d-rays">${rays}</g>
             <circle class="sun" cx="200" cy="200" r="110" id="d-sun"/>
-            <g class="spin"><path class="rim" id="d-rim" d="M 156 98.8 A 110 110 0 0 0 156 301.2"/><circle class="moon" cx="233" cy="200" r="104"/></g>
+            <g class="spin"><path class="rim" id="d-rim" d="${crescent(200, 200, 110, 12)}"/><circle class="moon" cx="233" cy="200" r="104"/></g>
             <g id="d-sats"></g></svg></div>
           <span class="serif word" id="d-word"></span></div>
         <canvas id="d-osc" width="1200" height="220"></canvas>
@@ -775,7 +783,7 @@ const VariantD = {
     svg.classList.toggle('off', S.phase === 'desconectado');
     svg.classList.toggle('paused', S.paused);
     $('d-sun').setAttribute('r', 110 + (S.phase === 'escuchando' ? S.level * 14 : 0));
-    $('d-rim').style.strokeWidth = S.phase === 'hablando' ? 8 + S.level * 14 : 12;
+    $('d-rim').setAttribute('d', crescent(200, 200, 110, S.phase === 'hablando' ? 10 + S.level * 14 : 12));
     const speaking = S.phase === 'hablando' && !S.paused;
     this.rays.forEach((l, i) => {
       const a = +l.dataset.a, len = speaking ? (4 + S.level * 30 * (0.4 + 0.6 * Math.abs(Math.sin(t / 140 + i * 1.7)))) : 0;
