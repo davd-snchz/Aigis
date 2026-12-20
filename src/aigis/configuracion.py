@@ -102,6 +102,12 @@ class Servidor(_Seccion):
     entorno: dict[str, str] = {}
 
 
+class ServidorQwentts(Servidor):
+    """tts-server de qwentts.cpp: además del talker (`modelo`) exige el codec."""
+
+    codec: RutaExistente
+
+
 class _PuertoDeModelo(_Seccion):
     url: AnyHttpUrl
     servidor: Servidor
@@ -123,6 +129,7 @@ class SttParakeet(_PuertoDeModelo):
 
 class TtsQwentts(_PuertoDeModelo):
     tipo: Literal["qwentts"]
+    servidor: ServidorQwentts
 
 
 class VadSilero(_Seccion):

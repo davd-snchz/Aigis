@@ -24,7 +24,8 @@ class Instalacion:
             self.crear_binario(f"bin/{nombre}")
         self.crear_fichero("modelos/llm.gguf")
         self.crear_fichero("modelos/stt.gguf")
-        (raiz / "modelos/tts").mkdir(parents=True)
+        self.crear_fichero("modelos/tts.gguf")
+        self.crear_fichero("modelos/codec.gguf")
         self.crear_fichero("persona/prompt.txt", "Eres el asistente {nombre}.")
         self.crear_fichero("persona/referencia.wav", "RIFF")
         self.crear_fichero("persona/referencia.txt", "Hola, ¿qué tal?")
@@ -54,7 +55,8 @@ class Instalacion:
                 "url": "http://127.0.0.1:8083",
                 "servidor": {
                     "binario": "bin/tts-server",
-                    "modelo": "modelos/tts",
+                    "modelo": "modelos/tts.gguf",
+                    "codec": "modelos/codec.gguf",
                     "args_extra": ["--lang", "spanish"],
                     "entorno": {"GGML_VK_VISIBLE_DEVICES": "0"},
                 },

@@ -177,3 +177,22 @@ def test_un_toml_mal_formado_se_rechaza(instalacion):
 
     assert salida.codigo != 0
     assert "roto.toml" in salida.texto
+
+
+def test_el_tts_qwentts_pide_el_codec(instalacion):
+    del instalacion.config["tts"]["servidor"]["codec"]
+
+    salida = instalacion.validar_config()
+
+    assert salida.codigo != 0
+    assert " tts.servidor.codec:" in salida.texto
+
+
+def test_un_codec_que_falta_se_rechaza_con_su_ruta(instalacion):
+    instalacion.config["tts"]["servidor"]["codec"] = "modelos/no-existe.gguf"
+
+    salida = instalacion.validar_config()
+
+    assert salida.codigo != 0
+    assert " tts.servidor.codec:" in salida.texto
+    assert str(instalacion.raiz / "modelos/no-existe.gguf") in salida.texto
