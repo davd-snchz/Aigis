@@ -39,5 +39,9 @@ Cuando el LLM del asistente encarga una tarea a un **Agente delegado**. Siempre 
 Agente externo, más capaz que el asistente, que recibe un encargo y devuelve un resultado sin preguntar nada a mitad de camino. Puede ser local o de la nube.
 _Evitar_: subagente, worker.
 
+**Dispositivo activo**
+El único dispositivo desde el que se habla con el asistente en un momento dado. Hay una sola conversación: al conectarse otro dispositivo, este pasa a ser el Dispositivo activo y el anterior se desconecta. La conversación y las **Delegaciones** en curso siguen en el nuevo.
+_Evitar_: sesión, cliente (en prosa).
+
 **Reposo**
 Momento en que nadie tiene la palabra: el asistente no está hablando, el usuario no habla y no hay ningún control de push-to-talk pulsado. Solo en Reposo el asistente toma la palabra por iniciativa propia, por ejemplo para anunciar el resultado de una **Delegación**.
