@@ -119,11 +119,22 @@ def cargar(ruta: Path) -> Configuracion:
     try:
         return Configuracion.model_validate(datos)
     except ValidationError as error:
-        raise ConfiguracionInvalida(_describir(error)) from error
+        raise ConfiguracionInvalida(_describir(error, datos)) from error
 
 
-def _describir(error: ValidationError) -> list[str]:
+def _describir(error: ValidationError, datos: dict) -> list[str]:
     return [
-        f"{'.'.join(str(p) for p in detalle['loc'])}: {detalle['msg']}"
+        f"{_clave(detalle['loc'], datos)}: {detalle['msg']}"
         for detalle in error.errors(include_url=False)
     ]
+
+
+def _clave(loc: tuple, datos: dict) -> str:
+    """La clave tal como se escribe en el TOML, sin la etiqueta de la unión de `tipo`."""
+    partes, nodo = [], datos
+    for parte in loc:
+        if isinstance(nodo, dict) and parte not in nodo and nodo.get("tipo") == parte:
+            continue
+        partes.append(str(parte))
+        nodo = nodo.get(parte) if isinstance(nodo, dict) else None
+    return ".".join(partes)
