@@ -1,0 +1,30 @@
+Hola, ¿qué tal estás hoy?
+¿Qué hora es?
+Pon un temporizador de diez minutos.
+Recuérdame mañana a las ocho que tengo que llamar al médico.
+Para, para, para.
+No, espera, mejor déjalo para luego.
+¿Cuánto es doscientos cuarenta y siete por treinta y ocho?
+Delega en el agente que revise los issues abiertos del repositorio de Aigis.
+Pídele a Claude que me haga un resumen de los últimos commits de la rama main.
+¿Cómo va la tarea que te encargué antes?
+Cancela la búsqueda de vuelos, ya no la necesito.
+Busca en internet el horario del Real Madrid contra el Barcelona del domingo.
+Explícame en dos frases qué es un transformer.
+Abre una pull request con los cambios y ponle de título arreglar el detector de voz.
+¿Cuál es la diferencia entre ROCm y Vulkan en llama punto cpp?
+Escribe un correo a Laura diciéndole que llegaré un cuarto de hora tarde.
+El jueves diecisiete de diciembre de dos mil veintiséis tengo la entrevista.
+Apúntame en la lista de la compra leche, huevos, aguacates y papel de cocina.
+¿Qué tiempo va a hacer este fin de semana en Valencia?
+Vale, perfecto, muchas gracias.
+Cambia al modo manos libres.
+Baja un poco el volumen y habla más despacio.
+Me parece que el resultado no es correcto, vuelve a comprobarlo.
+Lanza los tests de Python con pytest y dime cuáles fallan.
+¿Me puedes recomendar una película de ciencia ficción que no sea demasiado larga?
+Traduce al inglés: el perro de San Roque no tiene rabo.
+Instala la dependencia pipecat ai con uv y fija la versión.
+Resume la reunión de esta mañana en tres puntos.
+Oye, una cosa, ¿te acuerdas de lo que te dije sobre el viaje a Granada?
+Apaga todo y hasta mañana.
