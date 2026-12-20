@@ -1,29 +1,14 @@
 [project]
 name = "Aigis"
 version = "0.1.0"
-description = "Add your description here"
+description = "Asistente de voz local en español"
 readme = "README.md"
 authors = [
     { name = "david", email = "davidsanchezpalomino200603@gmail.com" }
 ]
 requires-python = ">=3.12"
-dependencies = [
-    "llama-cpp-python>=0.3.38",
-    "optimum-onnx>=0.1.0",
-    "python-dotenv>=1.2.4",
-    "qwen-tts>=0.1.1",
-    "sounddevice>=0.5.6",
-    "torch>=2.6.0",
-    "torchaudio>=2.6.0",
-    "torchvision>=0.21.0",
-]
-
-[project.scripts]
-ai-larping = "ai_larping:main"
-
-[[tool.uv.index]]
-url = "https://download.pytorch.org/whl/rocm6.1"
+dependencies = []
 
 [build-system]
-requires = ["uv_build>=0.12.5,<0.13.0"]
+requires = ["uv_build>=0.12.5,<0.14.0"]
 build-backend = "uv_build"
