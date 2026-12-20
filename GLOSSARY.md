@@ -21,6 +21,9 @@ _Evitar_: VAD abierto (el VAD es una pieza, no el modo).
 **Turno**
 Una intervención completa de un hablante (usuario o asistente).
 
+**Latencia de respuesta**
+Tiempo desde que el usuario termina de hablar (suelta el control o deja de hablar) hasta que oye el primer audio del asistente. Se mide desde el oído del usuario, no desde lo que marca el servidor.
+
 **Interrupción**
 Cuando el usuario toma la palabra mientras el asistente piensa o habla; el asistente se calla y descarta lo que no llegó a decir. En push-to-talk la dispara pulsar el control; en manos libres, la voz detectada.
 _Evitar_: barge-in (en prosa en español).
