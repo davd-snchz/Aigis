@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - name: Instalar dependencias
+        run: uv sync --locked
+      - name: El backend no depende de torch ni de ROCm
+        run: |
+          if grep -nE '^name = "(torch|torchaudio|torchvision|qwen-tts|llama-cpp-python)"$|download\.pytorch\.org' uv.lock; then
+            echo "uv.lock vuelve a traer torch, ROCm o llama-cpp-python" >&2
+            exit 1
+          fi
+      - name: Tests
+        run: uv run pytest
