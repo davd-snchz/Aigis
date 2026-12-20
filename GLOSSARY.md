@@ -26,7 +26,7 @@ Cuando el usuario toma la palabra mientras el asistente piensa o habla; el asist
 _Evitar_: barge-in (en prosa en español).
 
 **Interrupción falsa**
-En manos libres, un ruido, una tos o un eco que parecía una **Interrupción** pero no contenía palabras; el asistente reanuda donde iba.
+En manos libres, un ruido, una tos o un eco que parecía una **Interrupción** pero no contenía palabras. Mientras se decide, el asistente baja la voz sin callarse; si resulta falsa, recupera el volumen y sigue.
 
 **Bucle de voz**
 El ciclo que convierte lo que dice el usuario en la respuesta hablada del asistente: escuchar, transcribir, pensar y hablar, con la **Interrupción** incluida. La **Delegación** queda fuera: el Bucle de voz la lanza, pero no la contiene.
