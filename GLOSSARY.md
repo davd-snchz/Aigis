@@ -8,7 +8,7 @@ _Evitar_: usarlo como nombre de la personalidad del asistente.
 Nombre de trabajo provisional del producto (repo, paquete, docs) hasta el rebranding a **Eclipse**. También es la **Persona** actual, que se retirará.
 
 **Persona**
-Personalidad y voz del asistente: system prompt + voz de referencia que clona el TTS. Independiente del nombre del producto.
+Personalidad y voz del asistente: system prompt + voz de referencia que clona el TTS. Independiente del nombre del producto. No tiene nombre propio: se presenta con el nombre del producto.
 _Evitar_: personaje, avatar.
 
 **Modo push-to-talk**
