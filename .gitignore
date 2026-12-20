@@ -8,3 +8,5 @@ modelos/*
 *.rvq
 TODOs.txt
 *.gguf
+# La voz de la Persona sí se versiona.
+!/persona/*.wav
