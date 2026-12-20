@@ -1,0 +1,687 @@
+<!doctype html>
+<!--
+  PROTOTIPO DESECHABLE · ticket «Interfaz de conversación con la marca» (#17).
+  Tres variantes de la pantalla de conversación, cambiables con ?variant=A|B|C
+  (barra inferior o flechas ← →). No hay backend: un motor simulado recorre
+  un guion en español. No es código de producción; vive en la rama
+  prototype/interfaz-conversacion y no se fusiona.
+
+  Abrir: doble clic en este fichero, o `python -m http.server -d web/prototype-conversacion 8017`.
+  Teclas: espacio = pulsar (PTT) o voz simulada (manos libres) · M = cambiar modo ·
+          Esc = callar · R = ruido (Interrupción falsa) · ← → = variante.
+-->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PROTOTIPO · Interfaz de conversación</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet">
+<style>
+/* ---------- tokens de la marca (brand/tokens.json v0.4) ---------- */
+:root{
+  --paper:#FFFFFF; --paper-2:#FAFAFA; --line:#EAEAEA; --muted:#555555; --muted-on-ink:#A3A3A3;
+  --ink:#0A0A0A; --eclipse:#6B1F17;
+  --f-text:"Geist",system-ui,sans-serif; --f-accent:"Instrument Serif",Georgia,serif; --f-mono:"Geist Mono",ui-monospace,monospace;
+  --track-label:.06em; --r-btn:6px;
+  --grain:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:16px/1.5 var(--f-text);color:var(--ink);background:var(--paper);-webkit-font-smoothing:antialiased;overflow:hidden}
+::selection{background:var(--eclipse);color:var(--paper)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+.mono{font-family:var(--f-mono);font-size:12px;letter-spacing:var(--track-label);text-transform:uppercase}
+.serif{font-family:var(--f-accent);font-style:italic;letter-spacing:-.02em;font-weight:400}
+.muted{color:var(--muted)}
+#app{position:fixed;inset:0}
+.toprule{position:absolute;top:0;left:0;right:0;height:3px;background:var(--eclipse);z-index:5}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r-btn);overflow:hidden;background:var(--paper)}
+.seg button{padding:8px 12px;white-space:nowrap}
+.btn{white-space:nowrap}
+@media (max-width:520px){#a-dev{display:none}.A footer{flex-wrap:wrap}}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.btn{border:1px solid var(--line);border-radius:var(--r-btn);padding:8px 12px;background:var(--paper)}
+.btn:hover{border-color:var(--ink)}
+.btn:disabled{opacity:.35;cursor:default;border-color:var(--line)}
+.cut{color:var(--eclipse);font-weight:600}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* =================== VARIANTE A · Eclipse central =================== */
+.A{position:absolute;inset:0;display:grid;grid-template-rows:auto 1fr auto;background:var(--paper)}
+.A::before{content:"";position:absolute;inset:0;background:var(--grain);opacity:.10;mix-blend-mode:multiply;pointer-events:none}
+.A .screentone{position:absolute;right:0;bottom:0;width:46vmin;height:46vmin;pointer-events:none;opacity:.20;
+  background:radial-gradient(circle,var(--ink) 1.6px,transparent 1.8px) 0 0/12px 12px;
+  -webkit-mask:radial-gradient(circle at 100% 100%,#000 0,transparent 70%);mask:radial-gradient(circle at 100% 100%,#000 0,transparent 70%)}
+.A header{position:relative;display:flex;align-items:center;gap:16px;padding:20px 24px 0}
+.A header .name{font-weight:600;letter-spacing:-.02em}
+.A header .sp{flex:1}
+.A main{position:relative;display:grid;place-items:center;min-height:0}
+.A .stage{display:flex;flex-direction:column;align-items:center;gap:8px;width:min(92vw,720px)}
+.A .ptt{width:min(62vmin,360px);aspect-ratio:1;touch-action:none;-webkit-user-select:none;user-select:none;border-radius:50%}
+.A .ptt:focus-visible{outline:1px dashed var(--ink);outline-offset:8px}
+.A .stateword{font-size:40px;line-height:1;height:40px}
+.A .hint{color:var(--muted);height:18px}
+.A .caption{min-height:96px;text-align:center;max-width:640px;margin-top:8px}
+.A .caption .u{color:var(--muted);font-size:14px;margin-bottom:6px}
+.A .caption .a{font-size:20px;line-height:1.4}
+.A .dels{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;min-height:34px}
+.A .del{display:flex;align-items:center;gap:8px;border:1px solid var(--line);padding:6px 10px;background:var(--paper)}
+.A .del.done{border-color:var(--ink)}
+.A .del .dot{width:8px;height:8px;border-radius:50%;background:var(--ink)}
+.A .del.done .dot{background:none;border:1px solid var(--ink);box-shadow:inset -3px 0 0 var(--eclipse)}
+.A footer{position:relative;display:flex;justify-content:center;align-items:center;gap:12px;padding:0 24px 72px}
+.A .note{position:absolute;top:8px;left:50%;transform:translateX(-50%);white-space:nowrap}
+/* SVG */
+.A .ptt svg{width:100%;height:100%;overflow:visible}
+.A .sun{fill:none;stroke:var(--ink);stroke-width:1.4;transition:r .12s}
+.A .rim{fill:none;stroke:var(--eclipse);stroke-width:12;stroke-linecap:round;transition:stroke-width .1s}
+.A .moon{fill:var(--ink);transition:transform .7s cubic-bezier(.6,0,.2,1),fill .3s}
+.A .spin{transform-origin:200px 200px}
+.A .think .spin{animation:spin 2.4s linear infinite}
+.A .listen .moon{transform:translateX(150px)}
+.A .listen .rim{opacity:0;transition:opacity .3s}
+.A .rays line{stroke:var(--ink);stroke-width:1.2;stroke-linecap:round}
+.A .orbit{fill:none;stroke:var(--line);stroke-dasharray:2 6}
+.A .off .moon{fill:none;stroke:var(--muted);stroke-dasharray:4 6}
+.A .off .rim{opacity:0}
+.A .off .sun{stroke:var(--muted)}
+.A .paused .rim{stroke-dasharray:2 10}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* drawer */
+.A .drawer{position:absolute;top:0;right:0;bottom:0;width:min(420px,100vw);background:var(--paper);border-left:1px solid var(--line);
+  transform:translateX(100%);transition:transform .35s;display:flex;flex-direction:column;z-index:6}
+.A .drawer.open{transform:none}
+.A .drawer .hd{display:flex;justify-content:space-between;align-items:center;padding:20px 20px 12px;border-bottom:1px solid var(--line)}
+.A .drawer .bd{overflow:auto;padding:12px 20px 80px;display:flex;flex-direction:column;gap:14px}
+.A .drawer .t .l{color:var(--muted);margin-bottom:2px}
+.A .drawer .t.asst .x{padding-left:12px;border-left:1px solid var(--ink)}
+.A .drawer .t.anuncio .x{border-left-color:var(--eclipse)}
+
+/* =================== VARIANTE B · Documento =================== */
+.B{position:absolute;inset:0;display:grid;grid-template-rows:auto 1fr auto;background:var(--paper)}
+.B .bar{display:flex;align-items:center;gap:16px;padding:16px 24px;border-bottom:1px solid var(--line);margin-top:3px;background:var(--paper)}
+.B .bar .logo{display:flex;align-items:center;gap:8px;font-weight:600}
+.B .loop{display:flex;gap:0;align-items:center;flex:1;justify-content:center}
+.B .loop span{padding:4px 10px;color:#BDBDBD;transition:color .2s}
+.B .loop i{width:18px;height:1px;background:var(--line)}
+.B .loop span.on{color:var(--ink)}
+.B .loop span.on::before{content:"● ";color:var(--eclipse)}
+.B .scroll{overflow:auto;min-height:0;
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:64px 64px;background-position:center top}
+.B .doc{max-width:760px;margin:0 auto;background:var(--paper);min-height:100%;border-left:1px solid var(--line);border-right:1px solid var(--line);padding:48px 48px 200px}
+.B .doc h1{font-weight:600;font-size:32px;letter-spacing:-.04em;line-height:1.05;margin:0 0 6px}
+.B .doc .sub{color:var(--muted);margin-bottom:40px}
+.B .turn{display:grid;grid-template-columns:120px 1fr;gap:16px;padding:14px 0;border-top:1px solid var(--line)}
+.B .turn .who{color:var(--muted);padding-top:3px}
+.B .turn.user .x{color:var(--muted)}
+.B .turn.asst .who{color:var(--ink)}
+.B .turn .x .tag{margin-left:8px;color:var(--eclipse)}
+.B .turn .joined{display:block;margin-top:4px}
+.B .turn .joined::before{content:"+ ";color:var(--eclipse)}
+.B .caret{display:inline-block;width:8px;height:1.1em;background:var(--ink);vertical-align:-2px;margin-left:2px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.B .delblock{border:1px solid var(--ink);padding:12px 14px;margin-top:10px;background:var(--paper-2)}
+.B .delblock .r{display:flex;justify-content:space-between;gap:12px}
+.B .prog{height:2px;background:var(--line);margin-top:10px;overflow:hidden;position:relative}
+.B .prog::after{content:"";position:absolute;inset:0;width:30%;background:var(--ink);animation:indet 1.4s ease-in-out infinite}
+.B .delblock.done .prog::after{width:100%;animation:none;background:var(--eclipse)}
+@keyframes indet{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}
+.B .delblock ul{margin:10px 0 0;padding-left:18px;font-family:var(--f-mono);font-size:12px}
+.B .dock{position:relative;border-top:1px solid var(--line);background:var(--paper);padding:16px 24px 72px;display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center}
+.B .key{height:64px;border:1px solid var(--ink);border-bottom-width:4px;border-radius:var(--r-btn);display:flex;align-items:center;justify-content:center;gap:12px;
+  touch-action:none;-webkit-user-select:none;user-select:none;transition:transform .05s,border-bottom-width .05s;background:var(--paper)}
+.B .key.down{transform:translateY(3px);border-bottom-width:1px;background:var(--ink);color:var(--paper)}
+.B .key.open{border-style:dashed;border-bottom-width:1px;cursor:default}
+.B .key canvas{width:160px;height:28px}
+.B .note{position:absolute;top:-34px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:6px 10px;white-space:nowrap}
+@media (max-width:640px){
+  .B .loop{display:none}.B .doc{padding:28px 18px 200px;border:0}.B .turn{grid-template-columns:1fr;gap:2px}
+  .B .dock{grid-template-columns:1fr 1fr}.B .key{grid-column:1/-1;order:-1}
+}
+
+/* =================== VARIANTE C · Noche (panel) =================== */
+.C{position:absolute;inset:0;background:var(--ink);color:var(--paper);display:grid;grid-template-columns:1.5fr 1fr;grid-template-rows:auto 1fr;}
+.C .top{grid-column:1/-1;display:flex;align-items:center;gap:16px;padding:20px 28px;border-bottom:1px solid #222;margin-top:3px}
+.C .top .sp{flex:1}
+.C .muted,.C .mono.muted{color:var(--muted-on-ink)}
+.C .switch{display:flex;align-items:center;gap:10px}
+.C .switch .track{width:44px;height:24px;border:1px solid var(--muted-on-ink);border-radius:9999px;position:relative}
+.C .switch .track::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--paper);transition:left .2s}
+.C .switch.on .track::after{left:23px}
+.C .cbtn{border:1px solid #333;border-radius:var(--r-btn);padding:8px 12px}
+.C .cbtn:hover{border-color:var(--paper)}
+.C .cbtn:disabled{opacity:.3;border-color:#333;cursor:default}
+.C .stagepad{position:relative;display:flex;flex-direction:column;justify-content:center;padding:28px 48px 90px;border-right:1px solid #222;
+  touch-action:none;-webkit-user-select:none;user-select:none;cursor:pointer;min-height:0;overflow:hidden}
+.C .stagepad.hold{background:#111}
+.C .stagepad .corner{position:absolute;top:24px;left:48px}
+.C .word{font-size:clamp(56px,10vw,132px);line-height:.95;position:relative;display:inline-block}
+.C .word.struck::after{content:"";position:absolute;left:-4%;right:-4%;top:55%;height:3px;background:var(--eclipse);animation:strike .35s ease-out}
+@keyframes strike{from{transform:scaleX(0);transform-origin:left}}
+.C canvas{width:100%;height:120px;margin:24px 0 8px}
+.C .capt{font-size:20px;line-height:1.4;min-height:84px;max-width:760px}
+.C .capt .u{color:var(--muted-on-ink);font-size:14px}
+.C .side{display:flex;flex-direction:column;min-height:0}
+.C .sect{padding:20px 28px;border-bottom:1px solid #222}
+.C .sect h3{margin:0 0 12px;font-weight:400}
+.C .loopv{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.C .loopv div{border-top:2px solid #333;padding-top:6px;color:#666;transition:all .2s}
+.C .loopv div.on{border-top-color:var(--paper);color:var(--paper)}
+.C .drow{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 0;border-top:1px solid #222}
+.C .drow .bar{grid-column:1/-1;height:2px;background:#222;position:relative;overflow:hidden}
+.C .drow .bar b{position:absolute;inset:0 auto 0 0;background:var(--paper)}
+.C .drow.done .bar b{background:var(--eclipse)}
+.C .drow ul{grid-column:1/-1;margin:6px 0 0;padding-left:16px;font-family:var(--f-mono);font-size:12px;color:var(--muted-on-ink)}
+.C .log{flex:1;overflow:auto;padding:12px 28px 90px;display:flex;flex-direction:column;gap:10px;font-size:14px}
+.C .log .l{color:var(--muted-on-ink)}
+.C .note{position:absolute;bottom:96px;left:48px}
+@media (max-width:800px){
+  body{overflow:auto}
+  .C{position:relative;display:block;min-height:100%}
+  .C .stagepad{min-height:62vh;padding:24px 20px 40px;border-right:0}
+  .C .stagepad .corner{left:20px}
+  .C .note{left:20px;bottom:12px}
+  .C .sect,.C .log{padding-left:20px;padding-right:20px}
+  .C .top{flex-wrap:wrap}
+}
+
+/* =================== Herramientas del prototipo (no son diseño) =================== */
+#switcher{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:50;display:flex;align-items:center;gap:4px;
+  background:#1d1dff;color:#fff;border-radius:9999px;padding:4px;font:600 13px/1 system-ui;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+#switcher button{color:#fff;width:32px;height:32px;border-radius:50%}
+#switcher button:hover{background:rgba(255,255,255,.18)}
+#switcher span{padding:0 10px;white-space:nowrap}
+#dev{position:fixed;left:12px;bottom:12px;z-index:50;font:12px/1.35 ui-monospace,monospace;background:#fffbd6;color:#222;border:2px dashed #c9a400;max-width:300px}
+#dev summary{cursor:pointer;padding:6px 10px;font-weight:700}
+#dev .in{padding:0 10px 10px;display:flex;flex-direction:column;gap:6px}
+#dev button{background:#fff;border:1px solid #c9a400;padding:4px 6px;text-align:left;font:inherit}
+#dev pre{margin:0;max-height:170px;overflow:auto;background:#fff;padding:6px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<details id="dev">
+  <summary>⚙ prototipo · simulación</summary>
+  <div class="in">
+    <button id="dv-voice">Mantener: voz simulada (= espacio)</button>
+    <button id="dv-noise">Ruido / tos en manos libres (R)</button>
+    <button id="dv-take">Otro dispositivo toma la conversación</button>
+    <button id="dv-fast">Delegación rápida (3 s) sin hablar</button>
+    <button id="dv-reset">Reiniciar</button>
+    <pre id="dv-state"></pre>
+  </div>
+</details>
+
+<div id="switcher"><button id="sw-prev" aria-label="Variante anterior">←</button><span id="sw-label"></span><button id="sw-next" aria-label="Variante siguiente">→</button></div>
+
+<script>
+/* ======================================================================
+   MOTOR SIMULADO · sigue GLOSSARY.md y los ADR 0001/0002 y las decisiones
+   del mapa: Interrupción, unión de Turnos, Interrupción falsa, callar,
+   Delegación asíncrona anunciada en Reposo, Dispositivo activo.
+   ====================================================================== */
+const T = { WORD_USER: 260, TRANSCRIBE: 350, THINK: 1100, WORD_ASST: 200, SMART_TURN: 700, FALSE_PAUSE: 900, ANNOUNCE_QUIET: 1200 };
+
+const SCRIPT = [
+  { user: '¿Qué tiempo hará mañana en Córdoba?',
+    asst: ['Mañana en Córdoba, cielo despejado.', 'Máxima de dieciocho grados y mínima de seis.', 'Buen día para salir sin paraguas.'] },
+  { user: 'Pídele a Claude que revise el PR de la rama de transporte.',
+    asst: ['Hecho: le encargo a Claude revisar el PR de la rama de transporte.', 'Te aviso cuando termine.'],
+    delegate: { agente: 'Claude', encargo: 'Revisar el PR de la rama de transporte', dur: 16000,
+      resumen: ['Claude ha terminado de revisar el PR de la rama de transporte.', 'Hay dos detalles menores y uno a mirar en el reconector; lo tienes en la app.'],
+      detalle: ['transport/webrtc.py:88 · el reconector no limpia el temporizador al cerrar', 'transport/webrtc.py:142 · nombre de variable poco claro', 'tests/ · falta un caso para la pérdida de ICE'] } },
+  { user: 'Explícame cómo funciona la cancelación del eco.',
+    asst: ['La cancelación del eco resta del micrófono lo que suena por tus altavoces.', 'El navegador conoce la señal que reproduce, así que estima cómo vuelve al micro y la quita.', 'Por eso puedo oírte mientras hablo sin escucharme a mí mismo.', 'Solo está garantizada sobre WebRTC, que es el transporte que usamos.'] },
+  { user: '¿Cómo va lo de Claude?', asst: () => {
+      const d = S.dels.find(d => d.status === 'trabajando');
+      return d ? [`${d.agente} sigue con ello; lleva ${Math.round((now() - d.start) / 1000)} segundos.`, 'Te aviso en cuanto acabe.']
+               : ['Ahora mismo no hay nada delegado.']; } },
+];
+const JOIN_ADDENDUM = 'Y dímelo en una frase.';
+
+const now = () => performance.now();
+const S = {};
+let tUserTick, tEnd, tThink, tSpeak, tFalse, curUser = null, curAsst = null, pending = null, wasInterrupt = false;
+
+function reset() {
+  [tUserTick, tEnd, tThink, tSpeak, tFalse].forEach(t => { clearInterval(t); clearTimeout(t); });
+  Object.assign(S, { mode: 'ptt', phase: 'reposo', pressed: false, paused: false, transcribing: false,
+    turns: [], dels: [], level: 0, note: null, rev: 0, script: 0, quietSince: now() });
+  curUser = curAsst = pending = null; bump();
+}
+function bump() { S.rev++; }
+function note(txt) { S.note = { txt, at: now() }; bump(); }
+function setPhase(p) { S.phase = p; if (p === 'reposo') S.quietSince = now(); bump(); }
+
+function press() {
+  if (S.phase === 'desconectado' || S.pressed) return;
+  S.pressed = true; clearTimeout(tEnd); wasInterrupt = false;
+  if (S.phase === 'escuchando' && curUser) { startUserTick(); bump(); return; } // manos libres: sigue hablando antes de que Smart Turn cierre
+  if (S.phase === 'hablando') { interrupt(S.mode === 'ptt' ? 'Interrupción: has pulsado' : 'Interrupción: te he oído'); wasInterrupt = true; }
+  if (S.phase === 'pensando') {
+    clearTimeout(tThink); wasInterrupt = true;
+    const last = [...S.turns].reverse().find(t => t.who === 'user');
+    curUser = last; last.partial = true; last.joinedWords = JOIN_ADDENDUM.split(' '); last.joinedShown = 0; last.joined = true;
+    note('Interrupción mientras pensaba: lo nuevo se une a tu Turno');
+  } else {
+    pending = SCRIPT[S.script % SCRIPT.length];
+    curUser = { who: 'user', words: pending.user.split(' '), shown: 0, partial: true, at: new Date() };
+    S.turns.push(curUser);
+  }
+  setPhase('escuchando'); startUserTick();
+}
+function startUserTick() {
+  clearInterval(tUserTick);
+  tUserTick = setInterval(() => {
+    if (!S.pressed) return;
+    const u = curUser; if (!u) return;
+    if (u.joined) { if (u.joinedShown < u.joinedWords.length) { u.joinedShown++; bump(); } }
+    else if (u.shown < u.words.length) { u.shown++; bump(); }
+  }, T.WORD_USER);
+}
+function release() {
+  if (!S.pressed) return;
+  S.pressed = false; bump();
+  if (S.phase !== 'escuchando') return;
+  if (S.mode === 'ptt') endUser(); else tEnd = setTimeout(endUser, T.SMART_TURN);
+}
+function endUser() {
+  clearInterval(tUserTick);
+  const u = curUser; curUser = null;
+  const spoke = u && (u.joined ? u.joinedShown > 0 : u.shown > 0);
+  if (!spoke) {
+    if (u && !u.joined) S.turns.splice(S.turns.indexOf(u), 1);
+    if (u && u.joined) { u.joined = false; u.partial = false; S.script++; pending = null; } // pulsar sin hablar mientras pensaba: se cancela
+    note(wasInterrupt ? 'Pulsar sin hablar: solo calla' : 'Nada que transcribir');
+    setPhase('reposo'); return;
+  }
+  S.transcribing = S.mode === 'ptt'; bump();
+  setTimeout(() => { S.transcribing = false; u.partial = false; bump(); }, S.mode === 'ptt' ? T.TRANSCRIBE : 0);
+  setPhase('pensando'); think(!!u.joined);
+}
+function think(joined) {
+  const entry = pending || SCRIPT[S.script % SCRIPT.length];
+  tThink = setTimeout(() => {
+    S.script++; pending = null;
+    let lines = typeof entry.asst === 'function' ? entry.asst() : entry.asst;
+    if (joined) lines = lines.slice(0, 1);
+    speak(lines, 'respuesta', entry.delegate);
+  }, T.THINK + (S.mode === 'ptt' ? T.TRANSCRIBE : 0));
+}
+function speak(sentences, kind, delegate, delRef) {
+  const words = sentences.join(' ').split(' ');
+  curAsst = { who: 'asst', kind, words, shown: 0, cut: false, at: new Date(), del: delRef };
+  S.turns.push(curAsst); S.paused = false; setPhase('hablando');
+  if (delegate) { startDelegation(delegate); S.dels[S.dels.length - 1].spawnedBy = curAsst; }
+  clearInterval(tSpeak);
+  tSpeak = setInterval(() => {
+    if (S.paused) return;
+    curAsst.shown++; bump();
+    if (curAsst.shown >= curAsst.words.length) { clearInterval(tSpeak); curAsst = null; setPhase('reposo'); }
+  }, T.WORD_ASST);
+}
+function interrupt(txt) {
+  clearInterval(tSpeak); clearTimeout(tFalse);
+  if (curAsst) { curAsst.cut = true; curAsst = null; }
+  S.paused = false; note(txt);
+}
+function callar() {
+  if (S.phase === 'hablando') { interrupt('Callado'); setPhase('reposo'); }
+  else if (S.phase === 'pensando') { clearTimeout(tThink); S.script++; pending = null; note('Callado mientras pensaba'); setPhase('reposo'); }
+}
+function noise() {
+  if (S.mode !== 'manos' || S.phase !== 'hablando' || S.paused) return;
+  S.paused = true; note('¿Interrupción? Pausa…');
+  tFalse = setTimeout(() => { S.paused = false; note('Interrupción falsa: sigo donde iba'); }, T.FALSE_PAUSE);
+}
+function setMode(m) {
+  if (S.mode === m || S.phase === 'desconectado') return;
+  if (S.phase === 'escuchando') { S.pressed = false; endUser(); }
+  S.mode = m; note(m === 'ptt' ? 'Modo push-to-talk' : 'Modo manos libres: micro abierto'); bump();
+}
+function takeover() {
+  [tUserTick, tEnd, tThink, tSpeak, tFalse].forEach(t => { clearInterval(t); clearTimeout(t); });
+  if (curAsst) { curAsst.cut = true; curAsst = null; }
+  S.pressed = false; S.paused = false; setPhase('desconectado'); note('Otro dispositivo ha tomado la conversación');
+}
+function retake() { if (S.phase === 'desconectado') { setPhase('reposo'); note('Este es ahora el Dispositivo activo'); } }
+let delId = 0;
+function startDelegation(d) {
+  S.dels.push({ id: ++delId, ...d, start: now(), status: 'trabajando', anunciada: false, open: false }); bump();
+}
+function tick() {
+  const t = now();
+  // nivel de audio simulado
+  const voiced = (S.phase === 'escuchando' && S.pressed) || (S.phase === 'hablando' && !S.paused);
+  const target = voiced ? 0.35 + Math.random() * 0.65 : 0;
+  S.level += (target - S.level) * (voiced ? 0.35 : 0.12);
+  // Delegaciones
+  for (const d of S.dels) if (d.status === 'trabajando' && t - d.start > d.dur) { d.status = 'hecho'; d.end = t; bump(); }
+  // anuncio solo en Reposo
+  if (S.phase === 'reposo' && !S.pressed && t - S.quietSince > T.ANNOUNCE_QUIET) {
+    const d = S.dels.find(d => d.status === 'hecho' && !d.anunciada);
+    if (d) { d.anunciada = true; speak(d.resumen, 'anuncio', null, d.id); }
+  }
+  if (S.note && t - S.note.at > 2600) { S.note = null; bump(); }
+}
+
+/* ---------- utilidades compartidas (solo texto) ---------- */
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const hhmm = d => d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const secs = ms => { const s = Math.floor(ms / 1000); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+function userText(u) {
+  const base = u.words.slice(0, u.shown).join(' ');
+  const j = u.joined || u.joinedShown ? u.joinedWords.slice(0, u.joinedShown).join(' ') : '';
+  return { base, j };
+}
+const asstText = a => a.words.slice(0, a.shown).join(' ');
+const userVisible = u => !(u.partial && S.mode === 'ptt'); // en PTT el STT (Parakeet) transcribe al soltar
+const STATE_WORD = { reposo: 'en reposo', escuchando: 'escuchando', pensando: 'pensando', hablando: 'hablando', desconectado: 'en otro dispositivo' };
+const working = () => S.dels.filter(d => d.status === 'trabajando');
+const MARK = (s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 64 64" aria-hidden="true"><circle cx="30" cy="32" r="20" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M 22 13.6 A 20 20 0 0 0 22 50.4" fill="none" stroke="#6B1F17" stroke-width="4" stroke-linecap="round"/><circle cx="36" cy="32" r="19" fill="currentColor"/></svg>`;
+function hold(el) { // pulsar y mantener con puntero
+  el.addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); el.setPointerCapture(e.pointerId); el._held = true; press(); });
+  const up = () => { if (el._held) { el._held = false; release(); } };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+}
+
+/* ======================================================================
+   VARIANTE A · Eclipse central: la marca ES el control y el estado.
+   Transcripción en un cajón; las Delegaciones orbitan el eclipse.
+   ====================================================================== */
+const VariantA = {
+  name: 'Eclipse central',
+  mount(root) {
+    const rays = Array.from({ length: 56 }, (_, i) => { const a = i / 56 * Math.PI * 2; return `<line data-a="${a}" x1="${200 + Math.cos(a) * 124}" y1="${200 + Math.sin(a) * 124}" x2="${200 + Math.cos(a) * 124}" y2="${200 + Math.sin(a) * 124}"/>`; }).join('');
+    root.innerHTML = `<div class="A">
+      <div class="toprule"></div><div class="screentone"></div>
+      <header>${MARK(22)}<span class="name">Aigis</span><span class="sp"></span>
+        <span class="mono muted" id="a-dev">Dispositivo activo · este</span>
+        <button class="btn mono" id="a-tr">Transcripción</button></header>
+      <main><div class="mono note" id="a-note"></div>
+        <div class="stage">
+          <button class="ptt" id="a-ptt" aria-label="Mantén pulsado para hablar">
+            <svg viewBox="0 0 400 400" id="a-svg">
+              <circle class="orbit" cx="200" cy="200" r="178"/>
+              <g class="rays" id="a-rays">${rays}</g>
+              <circle class="sun" id="a-sun" cx="200" cy="200" r="110"/>
+              <g class="spin"><path class="rim" id="a-rim" d="M 156 98.8 A 110 110 0 0 0 156 301.2"/><circle class="moon" cx="233" cy="200" r="104"/></g>
+              <g id="a-sats"></g>
+            </svg>
+          </button>
+          <div class="serif stateword" id="a-word"></div>
+          <div class="mono hint" id="a-hint"></div>
+          <div class="caption" id="a-cap"></div>
+          <div class="dels" id="a-dels"></div>
+        </div></main>
+      <footer>
+        <div class="seg mono" id="a-mode"><button data-m="ptt">Push-to-talk</button><button data-m="manos">Manos libres</button></div>
+        <button class="btn mono" id="a-stop">Callar · Esc</button>
+        <button class="btn mono" id="a-retake" hidden>Hablar desde aquí</button>
+      </footer>
+      <aside class="drawer" id="a-drawer"><div class="hd"><span class="mono">Transcripción</span><button class="btn mono" id="a-close">Cerrar</button></div><div class="bd" id="a-log"></div></aside>
+    </div>`;
+    const $ = id => root.querySelector('#' + id);
+    this.$ = $; this.rev = -1; this.rays = [...root.querySelectorAll('#a-rays line')];
+    const ptt = $('a-ptt');
+    ptt.addEventListener('pointerdown', e => {
+      if (S.phase === 'desconectado') { retake(); e.stopImmediatePropagation(); }
+      else if (S.mode === 'manos') { callar(); e.stopImmediatePropagation(); } }, true);
+    hold(ptt);
+    $('a-mode').onclick = e => e.target.dataset.m && setMode(e.target.dataset.m);
+    $('a-stop').onclick = callar; $('a-retake').onclick = retake;
+    $('a-tr').onclick = () => $('a-drawer').classList.add('open'); $('a-close').onclick = () => $('a-drawer').classList.remove('open');
+    $('a-dels').onclick = () => $('a-drawer').classList.add('open');
+  },
+  update() {
+    const $ = this.$, t = now();
+    const svg = $('a-svg');
+    svg.classList.toggle('listen', S.phase === 'escuchando');
+    svg.classList.toggle('think', S.phase === 'pensando');
+    svg.classList.toggle('off', S.phase === 'desconectado');
+    svg.classList.toggle('paused', S.paused);
+    $('a-sun').setAttribute('r', 110 + (S.phase === 'escuchando' ? S.level * 14 : 0));
+    $('a-rim').style.strokeWidth = S.phase === 'hablando' ? 6 + S.level * 14 : 12;
+    const speaking = S.phase === 'hablando' && !S.paused;
+    this.rays.forEach((l, i) => {
+      const a = +l.dataset.a, len = speaking ? (4 + S.level * 26 * (0.4 + 0.6 * Math.abs(Math.sin(t / 140 + i * 1.7)))) : 0;
+      l.setAttribute('x2', 200 + Math.cos(a) * (124 + len)); l.setAttribute('y2', 200 + Math.sin(a) * (124 + len));
+    });
+    // satélites = Delegaciones
+    $('a-sats').innerHTML = S.dels.map((d, i) => {
+      const ang = (d.status === 'hecho' ? -Math.PI / 2 : t / 4000) + i * 0.9;
+      const x = 200 + Math.cos(ang) * 178, y = 200 + Math.sin(ang) * 178;
+      return d.status === 'hecho'
+        ? `<circle cx="${x}" cy="${y}" r="9" fill="#fff" stroke="#0A0A0A" stroke-width="1.2"/><path d="M ${x - 4} ${y - 8} A 9 9 0 0 0 ${x - 4} ${y + 8}" stroke="#6B1F17" stroke-width="2.5" fill="none"/><circle cx="${x + 3}" cy="${y}" r="8" fill="#0A0A0A"/>`
+        : `<circle cx="${x}" cy="${y}" r="7" fill="#0A0A0A"/>`;
+    }).join('');
+    if (this.rev === S.rev) return; this.rev = S.rev;
+    $('a-word').textContent = S.paused ? 'un momento…' : (S.mode === 'manos' && S.phase === 'reposo' ? 'te escucho' : STATE_WORD[S.phase]);
+    $('a-hint').textContent = S.phase === 'desconectado' ? 'la conversación sigue en el otro dispositivo'
+      : S.mode === 'ptt' ? (S.pressed ? 'suelta para terminar' : S.phase === 'hablando' ? 'pulsa para interrumpir' : 'mantén pulsado · espacio')
+      : (S.phase === 'hablando' ? 'habla para interrumpir · toca para callar' : 'micro abierto');
+    $('a-note').textContent = S.note ? S.note.txt : '';
+    [...$('a-mode').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.m === S.mode));
+    $('a-stop').disabled = !(S.phase === 'hablando' || S.phase === 'pensando');
+    $('a-retake').hidden = S.phase !== 'desconectado';
+    // pie de foto: último par de Turnos
+    const lastA = [...S.turns].reverse().find(x => x.who === 'asst');
+    const lastU = [...S.turns].reverse().find(x => x.who === 'user');
+    let cap = '';
+    if (S.phase === 'escuchando' || S.phase === 'pensando') {
+      if (lastU) { const { base, j } = userText(lastU); cap = `<div class="a muted">${userVisible(lastU) ? esc(base + (j ? ' ' + j : '')) : (S.transcribing ? 'transcribiendo…' : '<span class="mono">· · ·</span>')}</div>`; }
+    } else if (lastA) cap = `<div class="a">${esc(asstText(lastA))}${lastA.cut ? ' <span class="cut">—</span>' : ''}</div>`;
+    $('a-cap').innerHTML = cap;
+    $('a-dels').innerHTML = S.dels.map(d => `<div class="del mono ${d.status === 'hecho' ? 'done' : ''}"><span class="dot"></span>${esc(d.agente)} · ${d.status === 'hecho' ? 'hecho' : 'trabajando'}</div>`).join('');
+    // cajón
+    $('a-log').innerHTML = S.turns.map(x => {
+      if (x.who === 'user') { const { base, j } = userText(x); return `<div class="t user"><div class="mono l">Tú · ${hhmm(x.at)}</div><div class="x muted">${userVisible(x) ? esc(base) + (j ? ` <span class="cut">+</span> ${esc(j)}` : '') : '…'}</div></div>`; }
+      const d = x.del && S.dels.find(d => d.id === x.del);
+      return `<div class="t asst ${x.kind}"><div class="mono l">Aigis · ${x.kind === 'anuncio' ? 'aviso · ' : ''}${hhmm(x.at)}</div><div class="x">${esc(asstText(x))}${x.cut ? ' <span class="cut">—</span>' : ''}${d ? `<ul class="mono" style="padding-left:16px;margin:8px 0 0;text-transform:none;letter-spacing:0">${d.detalle.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}</div></div>`;
+    }).join('') || '<div class="muted">Aún no habéis hablado.</div>';
+  },
+};
+
+/* ======================================================================
+   VARIANTE B · Documento: la transcripción es la pantalla. Estado como
+   tira del Bucle de voz; push-to-talk como una tecla ancha abajo.
+   ====================================================================== */
+const VariantB = {
+  name: 'Documento',
+  mount(root) {
+    root.innerHTML = `<div class="B"><div class="toprule"></div>
+      <div class="bar"><span class="logo">${MARK(20)} Aigis</span>
+        <div class="loop mono" id="b-loop"><span data-s="escuchar">escuchar</span><i></i><span data-s="transcribir">transcribir</span><i></i><span data-s="pensar">pensar</span><i></i><span data-s="hablar">hablar</span></div>
+        <span class="mono muted" id="b-dev">este dispositivo</span></div>
+      <div class="scroll" id="b-scroll"><div class="doc">
+        <h1>Conversación <span class="serif" style="font-weight:400">de hoy</span></h1>
+        <div class="mono sub" id="b-sub"></div>
+        <div id="b-turns"></div></div></div>
+      <div class="dock"><div class="mono note" id="b-note" hidden></div>
+        <div class="seg mono" id="b-mode"><button data-m="ptt">PTT</button><button data-m="manos">Manos libres</button></div>
+        <div class="key mono" id="b-key"><span id="b-keylabel"></span><canvas id="b-wave" width="320" height="56"></canvas></div>
+        <button class="btn mono" id="b-stop">Callar</button>
+      </div></div>`;
+    const $ = id => root.querySelector('#' + id); this.$ = $; this.rev = -1; this.hist = [];
+    const key = $('b-key');
+    key.addEventListener('pointerdown', e => {
+      if (S.phase === 'desconectado') { retake(); e.stopImmediatePropagation(); }
+      else if (S.mode === 'manos') e.stopImmediatePropagation(); }, true);
+    hold(key);
+    $('b-mode').onclick = e => e.target.dataset.m && setMode(e.target.dataset.m);
+    $('b-stop').onclick = callar;
+    $('b-turns').onclick = e => { const id = e.target.closest('[data-del]')?.dataset.del; if (id) { const d = S.dels.find(d => d.id == id); d.open = !d.open; bump(); } };
+  },
+  update() {
+    const $ = this.$;
+    // onda
+    const c = $('b-wave'), g = c.getContext('2d'); this.hist.push(S.level); if (this.hist.length > 64) this.hist.shift();
+    g.clearRect(0, 0, c.width, c.height); g.fillStyle = S.pressed && S.mode === 'ptt' ? '#fff' : '#0A0A0A';
+    this.hist.forEach((v, i) => { const h = 2 + v * 48; g.fillRect(i * 5, (56 - h) / 2, 2, h); });
+    if (this.rev === S.rev) return; this.rev = S.rev;
+    const stage = S.transcribing ? 'transcribir' : { escuchando: 'escuchar', pensando: 'pensar', hablando: 'hablar' }[S.phase];
+    root().querySelectorAll('#b-loop span').forEach(s => s.classList.toggle('on', s.dataset.s === stage));
+    $('b-sub').textContent = S.phase === 'desconectado' ? 'Desconectado · otro dispositivo es ahora el Dispositivo activo'
+      : `${S.mode === 'ptt' ? 'Push-to-talk' : 'Manos libres · micro abierto'} · ${working().length ? working().length + ' delegación en curso' : 'sin delegaciones en curso'}`;
+    const key = $('b-key');
+    key.classList.toggle('down', S.pressed && S.mode === 'ptt');
+    key.classList.toggle('open', S.mode === 'manos');
+    $('b-keylabel').textContent = S.phase === 'desconectado' ? 'Hablar desde aquí'
+      : S.mode === 'manos' ? (S.phase === 'escuchando' ? 'Te escucho' : S.paused ? 'Pausa…' : 'Micro abierto')
+      : S.pressed ? 'Suelta para enviar' : S.phase === 'hablando' ? 'Pulsa para interrumpir' : 'Mantén pulsado · espacio';
+    [...$('b-mode').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.m === S.mode));
+    $('b-stop').disabled = !(S.phase === 'hablando' || S.phase === 'pensando');
+    const n = $('b-note'); n.hidden = !S.note; if (S.note) n.textContent = S.note.txt;
+    const live = x => x === S.turns[S.turns.length - 1];
+    $('b-turns').innerHTML = S.turns.map(x => {
+      if (x.who === 'user') {
+        const { base, j } = userText(x);
+        const txt = userVisible(x) ? esc(base) + (j ? `<span class="joined">${esc(j)}</span>` : '') : (S.transcribing && live(x) ? 'transcribiendo…' : '· · ·');
+        return `<div class="turn user"><div class="who mono">Tú<br>${hhmm(x.at)}</div><div class="x">${txt}${x.partial && live(x) && S.mode === 'manos' ? '<span class="caret"></span>' : ''}</div></div>`;
+      }
+      const dSpawned = x.kind === 'respuesta' && S.dels.find(d => d.spawnedBy === x);
+      const dAnn = x.del && S.dels.find(d => d.id === x.del);
+      const d = dSpawned || dAnn;
+      const block = d ? `<div class="delblock ${d.status === 'hecho' ? 'done' : ''}" data-del="${d.id}">
+          <div class="r mono"><span>Delegación · ${esc(d.agente)}</span><span>${d.status === 'hecho' ? 'hecho · ' + secs(d.end - d.start) : 'trabajando · <span data-timer="' + d.id + '"></span>'}</span></div>
+          <div style="margin-top:4px">${esc(d.encargo)}</div><div class="prog"></div>
+          ${d.status === 'hecho' && (d.open || dAnn) ? `<ul>${d.detalle.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : d.status === 'hecho' ? '<div class="mono muted" style="margin-top:8px">Ver detalle ↓</div>' : ''}</div>` : '';
+      return `<div class="turn asst"><div class="who mono">Aigis${x.kind === 'anuncio' ? '<br><span class="cut">aviso</span>' : ''}<br>${hhmm(x.at)}</div><div class="x">${esc(asstText(x))}${x.cut ? ' <span class="cut">—</span><span class="mono tag">interrumpido</span>' : ''}${live(x) && S.phase === 'hablando' ? '<span class="caret"></span>' : ''}${block}</div></div>`;
+    }).join('') || '<div class="muted" style="padding:14px 0;border-top:1px solid var(--line)">Mantén pulsada la tecla y habla.</div>';
+    const sc = $('b-scroll'); sc.scrollTop = sc.scrollHeight;
+  },
+  frame() { this.$ && document.querySelectorAll('[data-timer]').forEach(s => { const d = S.dels.find(d => d.id == s.dataset.timer); if (d) s.textContent = secs(now() - d.start); }); },
+};
+
+/* ======================================================================
+   VARIANTE C · Noche: panel de instrumentos en oscuro. Todo el escenario
+   es la superficie de pulsar; Delegaciones y registro en la columna.
+   ====================================================================== */
+const VariantC = {
+  name: 'Noche · panel',
+  mount(root) {
+    root.innerHTML = `<div class="C"><div class="toprule"></div>
+      <div class="top"><span style="color:#fff">${MARK(20)}</span><span style="font-weight:600">Aigis</span><span class="sp"></span>
+        <button class="switch mono" id="c-mode"><span>Push-to-talk</span><span class="track"></span><span>Manos libres</span></button>
+        <button class="cbtn mono" id="c-stop">Callar</button></div>
+      <div class="stagepad" id="c-pad"><div class="corner mono muted" id="c-corner"></div>
+        <div><span class="serif word" id="c-word"></span></div>
+        <canvas id="c-osc" width="1200" height="240"></canvas>
+        <div class="capt" id="c-cap"></div>
+        <div class="mono note" id="c-note"></div></div>
+      <div class="side">
+        <div class="sect"><h3 class="mono muted">Bucle de voz</h3><div class="loopv mono" id="c-loop"><div data-s="escuchar">escuchar</div><div data-s="transcribir">transcribir</div><div data-s="pensar">pensar</div><div data-s="hablar">hablar</div></div></div>
+        <div class="sect"><h3 class="mono muted">Delegaciones</h3><div id="c-dels"></div></div>
+        <div class="log" id="c-log"></div>
+      </div></div>`;
+    const $ = id => root.querySelector('#' + id); this.$ = $; this.rev = -1; this.lastCut = 0;
+    const pad = $('c-pad');
+    pad.addEventListener('pointerdown', e => { if (S.phase === 'desconectado') { retake(); e.stopImmediatePropagation(); } }, true);
+    pad.addEventListener('pointerdown', e => { if (S.mode === 'manos') { callar(); e.stopImmediatePropagation(); } }, true);
+    hold(pad);
+    $('c-mode').onclick = () => setMode(S.mode === 'ptt' ? 'manos' : 'ptt');
+    $('c-stop').onclick = callar;
+    $('c-dels').onclick = e => { const id = e.target.closest('[data-del]')?.dataset.del; if (id) { const d = S.dels.find(d => d.id == id); d.open = !d.open; bump(); } };
+  },
+  update() {
+    const $ = this.$, t = now();
+    const c = $('c-osc'), g = c.getContext('2d');
+    g.clearRect(0, 0, c.width, c.height); g.strokeStyle = S.phase === 'desconectado' ? '#333' : '#fff'; g.lineWidth = 2; g.beginPath();
+    const amp = S.level * 90 + (S.phase === 'pensando' ? 6 : 0);
+    for (let x = 0; x <= c.width; x += 4) {
+      const k = x / c.width, env = Math.sin(Math.PI * k);
+      const y = 120 + env * amp * (Math.sin(x / 23 + t / 90) * 0.6 + Math.sin(x / 7.3 - t / 50) * 0.4) * (S.phase === 'pensando' ? Math.sin(t / 300 + k * 6) : 1);
+      x ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+    g.stroke();
+    if (this.rev === S.rev) { this.timers(); return; } this.rev = S.rev;
+    const w = $('c-word');
+    w.textContent = S.paused ? 'un momento' : S.mode === 'manos' && S.phase === 'reposo' ? 'te escucho' : STATE_WORD[S.phase];
+    const cutNow = S.note && /Interrupción|Callado/.test(S.note.txt) && !/falsa|\?/.test(S.note.txt);
+    w.classList.toggle('struck', !!cutNow);
+    $('c-pad').classList.toggle('hold', S.pressed);
+    $('c-corner').textContent = S.phase === 'desconectado' ? 'toca para hablar desde aquí'
+      : S.mode === 'ptt' ? 'toca y mantén en cualquier parte del panel · espacio' : 'micro abierto · toca para callar';
+    $('c-note').textContent = S.note ? S.note.txt : '';
+    $('c-mode').classList.toggle('on', S.mode === 'manos');
+    $('c-stop').disabled = !(S.phase === 'hablando' || S.phase === 'pensando');
+    const stage = S.transcribing ? 'transcribir' : { escuchando: 'escuchar', pensando: 'pensar', hablando: 'hablar' }[S.phase];
+    $('c-loop').querySelectorAll('div').forEach(d => d.classList.toggle('on', d.dataset.s === stage));
+    const lastA = [...S.turns].reverse().find(x => x.who === 'asst'), lastU = [...S.turns].reverse().find(x => x.who === 'user');
+    let cap = '';
+    if (lastU) { const { base, j } = userText(lastU); cap += `<div class="u">${userVisible(lastU) ? esc(base + (j ? ' ' + j : '')) : (S.transcribing ? 'transcribiendo…' : '· · ·')}</div>`; }
+    if (lastA && S.turns.indexOf(lastA) > S.turns.indexOf(lastU)) cap += `<div>${esc(asstText(lastA))}${lastA.cut ? ' —' : ''}</div>`;
+    $('c-cap').innerHTML = cap;
+    $('c-dels').innerHTML = S.dels.map(d => `<div class="drow mono ${d.status === 'hecho' ? 'done' : ''}" data-del="${d.id}" style="cursor:pointer">
+        <span style="text-transform:none;letter-spacing:0;font-family:var(--f-text);font-size:14px">${esc(d.encargo)}</span>
+        <span class="muted" data-timer="${d.id}"></span>
+        <span class="muted">${esc(d.agente)} · ${d.status === 'hecho' ? (d.anunciada ? 'anunciado' : 'esperando Reposo') : 'trabajando'}</span><span></span>
+        <div class="bar"><b data-bar="${d.id}"></b></div>
+        ${d.open && d.status === 'hecho' ? `<ul>${d.detalle.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}</div>`).join('') || '<div class="muted" style="font-size:14px">Nada delegado.</div>';
+    $('c-log').innerHTML = S.turns.slice().reverse().map(x => {
+      if (x.who === 'user') { const { base, j } = userText(x); return `<div><div class="mono l">Tú · ${hhmm(x.at)}</div>${userVisible(x) ? esc(base) + (j ? ' + ' + esc(j) : '') : '…'}</div>`; }
+      return `<div><div class="mono l">Aigis${x.kind === 'anuncio' ? ' · aviso' : ''} · ${hhmm(x.at)}</div>${esc(asstText(x))}${x.cut ? ' —' : ''}</div>`;
+    }).join('');
+    this.timers();
+  },
+  timers() {
+    for (const d of S.dels) {
+      const el = this.$('c-dels').querySelector(`[data-timer="${d.id}"]`), b = this.$('c-dels').querySelector(`[data-bar="${d.id}"]`);
+      if (el) el.textContent = secs((d.end || now()) - d.start);
+      if (b) b.style.width = d.status === 'hecho' ? '100%' : `${Math.min(92, (now() - d.start) / d.dur * 100)}%`;  // la barra es estimada, no real
+    }
+  },
+};
+
+/* ---------- conmutador de variantes y teclado ---------- */
+const VARIANTS = { A: VariantA, B: VariantB, C: VariantC };
+const KEYS = Object.keys(VARIANTS);
+const root = () => document.getElementById('app');
+let current;
+function show(k) {
+  current = VARIANTS[k] ? k : 'A';
+  const u = new URL(location.href); u.searchParams.set('variant', current); history.replaceState(null, '', u);
+  VARIANTS[current].mount(root()); VARIANTS[current].rev = -1;
+  document.getElementById('sw-label').textContent = `${current} · ${VARIANTS[current].name}`;
+}
+const cycle = d => show(KEYS[(KEYS.indexOf(current) + d + KEYS.length) % KEYS.length]);
+document.getElementById('sw-prev').onclick = () => cycle(-1);
+document.getElementById('sw-next').onclick = () => cycle(1);
+const typing = () => document.activeElement?.matches?.('input,textarea,[contenteditable]');
+addEventListener('keydown', e => {
+  if (typing()) return;
+  if (e.key === 'ArrowLeft') cycle(-1); else if (e.key === 'ArrowRight') cycle(1);
+  else if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) { if (S.phase === 'desconectado') retake(); else press(); } }
+  else if (e.key === 'Escape') callar();
+  else if (e.key === 'm' || e.key === 'M') setMode(S.mode === 'ptt' ? 'manos' : 'ptt');
+  else if (e.key === 'r' || e.key === 'R') noise();
+});
+addEventListener('keyup', e => { if (e.code === 'Space') { e.preventDefault(); release(); } });
+// panel de simulación
+hold(document.getElementById('dv-voice'));
+document.getElementById('dv-noise').onclick = noise;
+document.getElementById('dv-take').onclick = takeover;
+document.getElementById('dv-fast').onclick = () => startDelegation({ agente: 'Agente local', encargo: 'Resumir las notas de la reunión', dur: 3000,
+  resumen: ['Ya tienes el resumen de las notas de la reunión en la app.'], detalle: ['3 decisiones', '2 tareas para ti', '1 pregunta abierta'] });
+document.getElementById('dv-reset').onclick = () => { reset(); show(current); };
+
+
+reset();
+show(new URLSearchParams(location.search).get('variant') || 'A');
+(function loop() {
+  tick();
+  VARIANTS[current].update();
+  VARIANTS[current].frame?.();
+  document.getElementById('dv-state').textContent = JSON.stringify({
+    modo: S.mode, fase: S.phase, pulsado: S.pressed, pausa: S.paused, transcribiendo: S.transcribing,
+    delegaciones: S.dels.map(d => `${d.agente}: ${d.status}${d.anunciada ? ' (anunciada)' : ''}`),
+    turnos: S.turns.length, aviso: S.note?.txt ?? null }, null, 1);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
