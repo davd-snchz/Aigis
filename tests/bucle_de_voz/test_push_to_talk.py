@@ -24,3 +24,16 @@ async def test_el_historial_guarda_el_turno_del_usuario_y_el_del_asistente(voz):
         {"role": "user", "content": "hola qué tal"},
         {"role": "assistant", "content": "Hola. Todo bien por aquí."},
     ]
+
+
+async def test_pulsar_y_soltar_sin_voz_no_genera_turno_ni_respuesta(voz):
+    voz.stt.guion.append("")
+
+    await voz.pulsar()
+    await voz.soltar()
+    await voz.esperar(lambda: voz.mensajes_al_cliente("user-stopped-speaking"))
+    await voz.durante(0.3)
+
+    assert voz.historial == []
+    assert voz.peticiones_llm == []
+    assert voz.tts.textos == []
