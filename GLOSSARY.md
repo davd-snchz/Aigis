@@ -45,3 +45,11 @@ _Evitar_: sesión, cliente (en prosa).
 
 **Reposo**
 Momento en que nadie tiene la palabra: el asistente no está hablando, el usuario no habla y no hay ningún control de push-to-talk pulsado. Solo en Reposo el asistente toma la palabra por iniciativa propia, por ejemplo para anunciar el resultado de una **Delegación**.
+_Evitar_: confundirlo con **Dormido**.
+
+**Dormido**
+Estado del asistente sin modelos cargados: no puede escuchar ni hablar, pero sigue llevando las **Delegaciones** en curso. Se duerme al pasar un tiempo sin **Dispositivo activo** o cuando el usuario lo pide.
+_Evitar_: confundirlo con **Reposo**, apagado.
+
+**Despertar**
+Pasar de **Dormido** a poder conversar. Mientras despierta, el asistente no acepta voz.
