@@ -1,5 +1,7 @@
 """`validar-config`: valida la configuración sin arrancar nada."""
 
+from tests.backend.cli import ejecutar_cli
+
 
 def test_una_configuracion_valida_sale_con_cero(instalacion):
     salida = instalacion.validar_config()
@@ -136,3 +138,42 @@ def test_el_agente_falso_no_pide_api_key(instalacion):
     salida = instalacion.validar_config()
 
     assert salida.codigo == 0, salida.texto
+
+
+def test_todos_los_errores_salen_juntos(instalacion):
+    instalacion.config["llm"]["tipo"] = "ollama"
+    instalacion.config["stt"]["servidor"]["modelo"] = "modelos/no-existe.gguf"
+    instalacion.config["tts"]["servidor"]["dispositivo"] = "rocm"
+    instalacion.config["web"]["puerto_web"] = 8000
+    (instalacion.raiz / "persona/referencia.txt").unlink()
+    del instalacion.entorno["ANTHROPIC_API_KEY"]
+
+    salida = instalacion.validar_config()
+
+    assert salida.codigo != 0
+    for clave in (
+        " llm:",
+        " stt.servidor.modelo:",
+        " tts.servidor.dispositivo:",
+        " web.puerto_web:",
+        " persona.carpeta:",
+        " agente_delegado:",
+    ):
+        assert clave in salida.texto
+
+
+def test_un_fichero_de_configuracion_que_no_existe_se_rechaza(tmp_path):
+
+    salida = ejecutar_cli("validar-config", "--config", str(tmp_path / "no-existe.toml"))
+
+    assert salida.codigo != 0
+    assert "no-existe.toml" in salida.texto
+
+
+def test_un_toml_mal_formado_se_rechaza(instalacion):
+    ruta = instalacion.crear_fichero("roto.toml", "[llm\ntipo = 'falso'\n")
+
+    salida = ejecutar_cli("validar-config", "--config", str(ruta))
+
+    assert salida.codigo != 0
+    assert "roto.toml" in salida.texto

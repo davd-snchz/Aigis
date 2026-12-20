@@ -5,21 +5,13 @@ Cada test monta en un directorio temporal una instalación completa y válida
 estropea en un punto y lanza el CLI de verdad en un subproceso.
 """
 
-import os
 import stat
-import subprocess
-import sys
-from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 import tomli_w
 
-
-@dataclass
-class Salida:
-    codigo: int
-    texto: str
+from tests.backend.cli import Salida, ejecutar_cli
 
 
 class Instalacion:
@@ -98,19 +90,6 @@ class Instalacion:
     def validar_config(self, *args: str) -> Salida:
         ruta = self.escribir_config()
         return ejecutar_cli("validar-config", "--config", str(ruta), *args, entorno=self.entorno)
-
-
-def ejecutar_cli(*args: str, entorno: dict[str, str] | None = None) -> Salida:
-    variables = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
-    variables.update(entorno or {})
-    proceso = subprocess.run(
-        [sys.executable, "-m", "aigis", *args],
-        capture_output=True,
-        text=True,
-        env=variables,
-        timeout=30,
-    )
-    return Salida(proceso.returncode, proceso.stdout + proceso.stderr)
 
 
 @pytest.fixture
