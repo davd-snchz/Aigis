@@ -117,3 +117,22 @@ def test_un_prompt_sin_el_hueco_del_nombre_se_rechaza(instalacion):
     assert salida.codigo != 0
     assert " persona.carpeta:" in salida.texto
     assert "{nombre}" in salida.texto
+
+
+def test_el_agente_claude_sin_api_key_se_rechaza(instalacion):
+    del instalacion.entorno["ANTHROPIC_API_KEY"]
+
+    salida = instalacion.validar_config()
+
+    assert salida.codigo != 0
+    assert " agente_delegado:" in salida.texto
+    assert "ANTHROPIC_API_KEY" in salida.texto
+
+
+def test_el_agente_falso_no_pide_api_key(instalacion):
+    del instalacion.entorno["ANTHROPIC_API_KEY"]
+    instalacion.config["agente_delegado"] = {"tipo": "falso"}
+
+    salida = instalacion.validar_config()
+
+    assert salida.codigo == 0, salida.texto

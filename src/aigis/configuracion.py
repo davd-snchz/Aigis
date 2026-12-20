@@ -8,7 +8,7 @@ no son configuración; viven en `aigis.umbrales`.
 import os
 import tomllib
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, ClassVar, Literal
 
 from pydantic import (
     AfterValidator,
@@ -20,6 +20,7 @@ from pydantic import (
     PositiveInt,
     ValidationError,
     ValidationInfo,
+    model_validator,
 )
 from pydantic_core import PydanticCustomError
 
@@ -141,6 +142,20 @@ class AgenteClaude(_Seccion):
     max_turns: PositiveInt
     max_budget_usd: PositiveFloat
     herramientas_permitidas: list[str]
+
+    # Los secretos solo viven en variables de entorno, nunca en config.toml.
+    secretos: ClassVar[tuple[str, ...]] = ("ANTHROPIC_API_KEY",)
+
+    @model_validator(mode="after")
+    def _con_secretos(self, info: ValidationInfo) -> "AgenteClaude":
+        entorno = (info.context or {}).get("entorno", os.environ)
+        if faltan := [s for s in self.secretos if not entorno.get(s)]:
+            raise PydanticCustomError(
+                "secreto_ausente",
+                "el tipo {tipo} necesita la variable de entorno {faltan}",
+                {"tipo": self.tipo, "faltan": ", ".join(faltan)},
+            )
+        return self
 
 
 class Web(_Seccion):
