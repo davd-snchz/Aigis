@@ -59,6 +59,34 @@ RutaExistente = Annotated[Ruta, AfterValidator(_existe)]
 Ejecutable = Annotated[Ruta, AfterValidator(_es_ejecutable)]
 
 
+PROMPT_PERSONA = "prompt.txt"
+AUDIO_REFERENCIA = "referencia.wav"
+TRANSCRIPCION_REFERENCIA = "referencia.txt"
+HUECO_NOMBRE = "{nombre}"
+
+
+def _es_carpeta_de_persona(carpeta: Path) -> Path:
+    if not carpeta.is_dir():
+        raise PydanticCustomError(
+            "persona_inexistente", "no existe la carpeta {ruta}", {"ruta": str(carpeta)}
+        )
+    ficheros = (PROMPT_PERSONA, AUDIO_REFERENCIA, TRANSCRIPCION_REFERENCIA)
+    problemas = [f"falta {f}" for f in ficheros if not (carpeta / f).is_file()]
+    prompt = carpeta / PROMPT_PERSONA
+    if prompt.is_file() and HUECO_NOMBRE not in prompt.read_text():
+        problemas.append(f"{PROMPT_PERSONA} no tiene el hueco {HUECO_NOMBRE}")
+    if problemas:
+        raise PydanticCustomError(
+            "persona_incompleta",
+            "{problemas} en {ruta}",
+            {"problemas": "; ".join(problemas), "ruta": str(carpeta)},
+        )
+    return carpeta
+
+
+CarpetaDePersona = Annotated[Ruta, AfterValidator(_es_carpeta_de_persona)]
+
+
 class _Seccion(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -121,7 +149,21 @@ class Web(_Seccion):
 
 
 class Persona(_Seccion):
-    carpeta: Path
+    """Carpeta con el system prompt, el audio de referencia de la voz y su transcripción."""
+
+    carpeta: CarpetaDePersona
+
+    @property
+    def prompt(self) -> Path:
+        return self.carpeta / PROMPT_PERSONA
+
+    @property
+    def audio_referencia(self) -> Path:
+        return self.carpeta / AUDIO_REFERENCIA
+
+    @property
+    def transcripcion_referencia(self) -> Path:
+        return self.carpeta / TRANSCRIPCION_REFERENCIA
 
 
 # Registro cerrado de adaptadores por puerto.

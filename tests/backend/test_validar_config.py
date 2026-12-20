@@ -84,3 +84,36 @@ def test_las_rutas_son_relativas_al_fichero_de_configuracion_y_admiten_virgulill
     salida = instalacion.validar_config()
 
     assert salida.codigo == 0, salida.texto
+
+
+def test_los_ficheros_de_la_persona_que_faltan_se_nombran_todos(instalacion):
+    (instalacion.raiz / "persona/referencia.wav").unlink()
+    (instalacion.raiz / "persona/referencia.txt").unlink()
+
+    salida = instalacion.validar_config()
+
+    assert salida.codigo != 0
+    assert " persona.carpeta:" in salida.texto
+    assert "referencia.wav" in salida.texto
+    assert "referencia.txt" in salida.texto
+    assert "prompt.txt" not in salida.texto
+
+
+def test_una_carpeta_de_persona_que_no_existe_se_rechaza(instalacion):
+    instalacion.config["persona"]["carpeta"] = "otra-persona"
+
+    salida = instalacion.validar_config()
+
+    assert salida.codigo != 0
+    assert " persona.carpeta:" in salida.texto
+    assert str(instalacion.raiz / "otra-persona") in salida.texto
+
+
+def test_un_prompt_sin_el_hueco_del_nombre_se_rechaza(instalacion):
+    instalacion.crear_fichero("persona/prompt.txt", "Eres Aigis, una androide.")
+
+    salida = instalacion.validar_config()
+
+    assert salida.codigo != 0
+    assert " persona.carpeta:" in salida.texto
+    assert "{nombre}" in salida.texto
