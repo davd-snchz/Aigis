@@ -33,4 +33,11 @@ El ciclo que convierte lo que dice el usuario en la respuesta hablada del asiste
 _Evitar_: pipeline, orquestador (en prosa).
 
 **Delegación**
-Cuando el LLM del asistente encarga una tarea a un agente externo más capaz a través de MCP.
+Cuando el LLM del asistente encarga una tarea a un **Agente delegado**. Siempre es asíncrona: el asistente acusa el encargo, la conversación sigue y el resultado se anuncia más tarde, en **Reposo**.
+
+**Agente delegado**
+Agente externo, más capaz que el asistente, que recibe un encargo y devuelve un resultado sin preguntar nada a mitad de camino. Puede ser local o de la nube.
+_Evitar_: subagente, worker.
+
+**Reposo**
+Momento en que nadie tiene la palabra: el asistente no está hablando, el usuario no habla y no hay ningún control de push-to-talk pulsado. Solo en Reposo el asistente toma la palabra por iniciativa propia, por ejemplo para anunciar el resultado de una **Delegación**.
