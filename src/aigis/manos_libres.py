@@ -94,12 +94,15 @@ class FinTrasSmartTurn(TurnAnalyzerUserTurnStopStrategy):
     """En manos libres, el Turno acaba cuando Smart Turn da la frase por terminada.
 
     Una pausa que juzga a mitad de frase no cierra el Turno; tras
-    `SmartTurnParams.stop_secs` de silencio, sí. En push-to-talk no mira nada.
+    `SmartTurnParams.stop_secs` de silencio, sí. Un Turno cuyos segmentos no han
+    tenido palabras se cierra en cuanto el STT lo confirma. En push-to-talk no
+    mira nada.
     """
 
     def __init__(self, modo: ModoDeEscucha, detector_de_turno: BaseTurnAnalyzer):
         super().__init__(turn_analyzer=detector_de_turno)
         self._modo = modo
+        self._con_palabras = False
 
     @property
     def requires_vad(self) -> bool:
@@ -108,6 +111,7 @@ class FinTrasSmartTurn(TurnAnalyzerUserTurnStopStrategy):
         return False
 
     async def handle_user_turn_started(self):
+        self._con_palabras = False
         # Una Interrupción confirmada por las palabras del STT abre el Turno
         # cuando el segmento ya ha terminado: lo que Smart Turn concluyó de él
         # sigue valiendo para cerrar el Turno.
@@ -117,7 +121,15 @@ class FinTrasSmartTurn(TurnAnalyzerUserTurnStopStrategy):
     async def process_frame(self, frame: Frame):
         if not self._modo.manos_libres:
             return None
-        return await super().process_frame(frame)
+        await super().process_frame(frame)
+        if isinstance(frame, TranscriptionFrame) and frame.text.strip():
+            self._con_palabras = True
+        elif isinstance(frame, TranscriptionFinalizedFrame) and not self._con_palabras:
+            # Solo ha habido una tos, un ruido o un eco: el Turno se cierra ya,
+            # vacío y sin respuesta, en lugar de esperar a `user_turn_stop_timeout`.
+            if not self._vad_user_speaking:
+                await self.report_user_turn_stopped()
+        return None
 
 
 def mensaje_de_posible_interrupcion() -> dict:
