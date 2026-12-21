@@ -23,10 +23,22 @@ from typing import Protocol, assert_never
 from loguru import logger
 from pipecat.adapters.llm.schemas.function_schema import FunctionSchema
 from pipecat.adapters.llm.schemas.tools_schema import ToolsSchema
+from pipecat.frames.frames import (
+    CancelFrame,
+    EndFrame,
+    Frame,
+    InterruptionFrame,
+    LLMFullResponseEndFrame,
+    LLMMessagesAppendFrame,
+    StartFrame,
+)
 from pipecat.processors.aggregators.llm_context import LLMContext
+from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
+from pipecat.processors.frameworks.rtvi.frames import RTVIServerMessageFrame
 from pipecat.services.llm_service import FunctionCallParams, LLMService
 
 from aigis import configuracion as cfg
+from aigis.umbrales import REPOSO_ANTES_DE_UN_AVISO_S
 
 
 @dataclass(frozen=True)
@@ -123,11 +135,21 @@ class GestorDeDelegaciones:
         self._ids = itertools.count(1)
         self._delegaciones: dict[str, Delegacion] = {}
         self._trabajos: set[asyncio.Task] = set()
+        self._bandeja: deque[Delegacion] = deque()
+        """Los avisos pendientes de anunciar, en orden de llegada."""
 
     def instalar(self, llm: LLMService, contexto: LLMContext) -> None:
         """Ofrece al LLM las tools de la Delegación."""
         contexto.set_tools(ToolsSchema(standard_tools=[DELEGAR_TAREA]))
         llm.register_function(DELEGAR_TAREA.name, self._delegar_tarea)
+
+    def anunciador(self, acepta_voz: Callable[[], bool]) -> "Anunciador":
+        """El processor que anuncia los avisos en el Bucle de voz de una conexión.
+
+        Va justo detrás del processor que manda el estado del asistente al cliente.
+        `acepta_voz` dice si el asistente puede hablar (no está Dormido ni despertando).
+        """
+        return Anunciador(self, acepta_voz)
 
     async def cerrar(self) -> None:
         """Cancela los trabajos en curso (al parar el backend)."""
@@ -166,3 +188,94 @@ class GestorDeDelegaciones:
         delegacion.resultado = resultado
         delegacion.estado = Estado.TERMINADA if resultado.ok else Estado.FALLIDA
         delegacion.fin = self._ahora()
+        self._bandeja.append(delegacion)
+
+    def _siguiente_aviso(self) -> Delegacion | None:
+        """Saca el aviso más antiguo de la bandeja: desde ya cuenta como entregado."""
+        return self._bandeja.popleft() if self._bandeja else None
+
+
+def mensaje_de_aviso(delegacion: Delegacion) -> dict:
+    """El mensaje que pide al LLM anunciar el Resultado de una Delegación.
+
+    El LLM redacta el resumen hablado a partir del Resultado completo.
+    """
+    resultado = delegacion.resultado
+    assert resultado is not None
+    if resultado.ok:
+        desenlace = f"Ha terminado. Resultado:\n{resultado.texto}"
+    else:
+        desenlace = f"Ha fallado. Motivo: {resultado.texto}"
+    return {
+        "role": "developer",
+        "content": (
+            "Aviso de una Delegación: anúnciaselo ahora al usuario en una o dos frases y dile"
+            f" que el detalle está en la app. Encargo: «{delegacion.descripcion}». {desenlace}"
+        ),
+    }
+
+
+TIPO_ESTADO = "estado"
+REPOSO = "reposo"
+"""Los `server-message` de estado del asistente que manda el Bucle de voz."""
+
+
+class Anunciador(FrameProcessor):
+    """Dice los avisos de la bandeja, uno por Reposo, como Turnos del asistente.
+
+    El Reposo lo saca del estado del asistente que pasa hacia el cliente
+    (escuchando, pensando, hablando o reposo): ni el usuario habla o tiene el
+    control pulsado, ni el asistente piensa o habla. Tiene que durar
+    `REPOSO_ANTES_DE_UN_AVISO_S`, para no pisar una respuesta que está a punto
+    de empezar (el acuse va justo detrás de la tool) ni al usuario que va a
+    contestar. Tras un aviso hace falta otro Reposo para el siguiente.
+
+    Solo existe mientras hay una conexión: sin Dispositivo activo, los avisos esperan.
+    """
+
+    def __init__(self, gestor: GestorDeDelegaciones, acepta_voz: Callable[[], bool]):
+        super().__init__()
+        self._gestor = gestor
+        self._acepta_voz = acepta_voz
+        self._estado = REPOSO
+        self._reposo_desde: float | None = None
+        self._vigilante: asyncio.Task | None = None
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection):
+        await super().process_frame(frame, direction)
+        await self.push_frame(frame, direction)
+        match frame:
+            case StartFrame():
+                self._reposo_desde = self._ahora()
+                self._vigilante = self.create_task(self._vigilar())
+            case EndFrame() | CancelFrame():
+                if self._vigilante:
+                    await self.cancel_task(self._vigilante)
+            case RTVIServerMessageFrame(data={"tipo": "estado", "estado": estado}):
+                self._estado = estado
+                self._reposo_desde = self._ahora() if estado == REPOSO else None
+            case LLMFullResponseEndFrame() | InterruptionFrame() if (
+                self._estado == REPOSO and self._reposo_desde is None
+            ):
+                # Un aviso que no llegó a decir nada no cambia el estado: el Reposo vuelve a empezar.
+                self._reposo_desde = self._ahora()
+
+    def _ahora(self) -> float:
+        return asyncio.get_running_loop().time()
+
+    async def _vigilar(self):
+        while True:
+            await asyncio.sleep(0.1)
+            if self._en_reposo() and (aviso := self._gestor._siguiente_aviso()):
+                self._reposo_desde = None
+                await self.push_frame(
+                    LLMMessagesAppendFrame(messages=[mensaje_de_aviso(aviso)], run_llm=True),
+                    FrameDirection.UPSTREAM,
+                )
+
+    def _en_reposo(self) -> bool:
+        return (
+            self._reposo_desde is not None
+            and self._ahora() - self._reposo_desde >= REPOSO_ANTES_DE_UN_AVISO_S
+            and self._acepta_voz()
+        )

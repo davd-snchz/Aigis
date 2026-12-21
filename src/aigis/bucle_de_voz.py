@@ -13,6 +13,7 @@ transporte que se le pasa y el `tipo` de cada puerto en la configuración.
     → RecorteDelContexto     descarta los Turnos más antiguos para caber en el contexto del LLM
     → llm
     → EstadoDelAsistente     escuchando / pensando / hablando / reposo → server-message RTVI
+    → Anunciador             en Reposo, dice un aviso de Delegación; eventos de Delegación → RTVI
     → tts
     → transporte.output()
     → agregador del asistente  escribe lo que llegó a decirse (va detrás de la salida)
@@ -185,6 +186,7 @@ def montar_bucle_de_voz(
             ),
             llm,
             estado,
+            delegaciones.anunciador(acepta_voz),
             tts,
             transporte.output(),
             asistente,

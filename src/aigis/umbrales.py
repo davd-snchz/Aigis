@@ -31,6 +31,14 @@ CARACTERES_POR_TOKEN = 3
 La habitual es 4 caracteres por token; con 3 el recorte se queda corto antes que pasarse.
 """
 
+# Delegación
+
+REPOSO_ANTES_DE_UN_AVISO_S = 1.0
+"""Segundos de Reposo antes de anunciar un aviso de Delegación.
+
+Deja sitio a la respuesta que está a punto de empezar y al usuario que va a contestar.
+"""
+
 # Supervisor de servidores de modelos
 
 INACTIVIDAD_HASTA_DORMIR_S = 10 * 60
