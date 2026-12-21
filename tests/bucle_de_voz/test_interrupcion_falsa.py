@@ -81,3 +81,22 @@ async def test_un_segmento_sin_palabras_recupera_el_volumen_y_el_asistente_acaba
     ]
     assert _avisos(voz, "corte") == []
     assert len(voz.peticiones_llm) == 1
+
+
+async def test_si_el_asistente_acaba_mientras_se_decide_su_turno_queda_entero_y_lo_dicho_es_un_turno(
+    voz,
+):
+    await _hablando_en_manos_libres(voz, "Vale, ya está hecho.")
+    voz.llm.guion.append("Claro, dime.")
+
+    await voz.decir("y otra cosa", segundos=0.8)
+    await voz.esperar(lambda: len(voz.historial) == 4)
+
+    assert voz.historial == [
+        {"role": "user", "content": "cuéntame algo"},
+        {"role": "assistant", "content": "Vale, ya está hecho."},
+        {"role": "user", "content": "y otra cosa"},
+        {"role": "assistant", "content": "Claro, dime."},
+    ]
+    assert _avisos(voz, "corte") == []
+    assert _avisos(voz, "recuperar_volumen") == [{"tipo": "recuperar_volumen"}]

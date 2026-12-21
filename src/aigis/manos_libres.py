@@ -135,7 +135,11 @@ class InicioDelTurno(BaseUserTurnStartStrategy):
     En manos libres, si el asistente está hablando, la voz no lo interrumpe en el
     acto: puede ser una tos, un ruido o un eco (Interrupción falsa). Se avisa al
     cliente de la posible Interrupción, para que baje la voz, y se decide después:
-    la confirman una palabra del STT o un rato de voz continua.
+    la confirman una palabra del STT o un rato de voz continua. Si el segmento
+    acaba sin palabras, se avisa al cliente de que recupere el volumen.
+
+    Si el asistente acaba de hablar mientras se decide, su Turno queda entero y
+    lo dicho con palabras es un Turno normal, sin Interrupción.
     """
 
     def __init__(self, modo: ModoDeEscucha):
@@ -143,6 +147,7 @@ class InicioDelTurno(BaseUserTurnStartStrategy):
         self._modo = modo
         self._asistente_habla = False
         self._decidiendo = False
+        self._volumen_bajo = False
         self._tope_de_voz: asyncio.Task | None = None
         self._asistente_cerrado = asyncio.Event()
 
@@ -156,6 +161,8 @@ class InicioDelTurno(BaseUserTurnStartStrategy):
                 self._asistente_habla = True
             case BotStoppedSpeakingFrame():
                 self._asistente_habla = False
+                if self._decidiendo:
+                    await self._asistente_acabado_mientras_se_decide()
             case ProposedUserStartedSpeakingFrame():
                 await self._voz_empezada()
             case VADUserStoppedSpeakingFrame():
@@ -169,7 +176,8 @@ class InicioDelTurno(BaseUserTurnStartStrategy):
                 await self._descartar_si_ya_no_habla()
 
     async def handle_user_turn_started(self):
-        self._decidiendo = False
+        # Con la Interrupción, el cliente recupera el volumen por su cuenta.
+        self._decidiendo = self._volumen_bajo = False
         await self._parar_tope_de_voz()
 
     async def cleanup(self):
@@ -186,9 +194,15 @@ class InicioDelTurno(BaseUserTurnStartStrategy):
             return
         if not self._decidiendo:
             self._decidiendo = True
-            await self.push_frame(RTVIServerMessageFrame(data=mensaje_de_posible_interrupcion()))
+            await self._bajar_volumen()
         await self._parar_tope_de_voz()
         self._tope_de_voz = self.create_task(self._confirmar_al_tope_de_voz(), "tope_de_voz")
+
+    async def _asistente_acabado_mientras_se_decide(self):
+        await self._recuperar_volumen()
+        if self._tope_de_voz:
+            # El usuario sigue hablando: ya es su Turno.
+            await self._abrir_turno()
 
     async def _descartar_si_ya_no_habla(self):
         """El segmento no tenía palabras: si no sigue la voz, la Interrupción era falsa."""
@@ -197,12 +211,12 @@ class InicioDelTurno(BaseUserTurnStartStrategy):
         self._decidiendo = False
         # Por si el STT dio algo sin palabras (puntuación): no es de ningún Turno.
         await self.trigger_reset_aggregation()
-        await self.push_frame(RTVIServerMessageFrame(data=MENSAJE_DE_RECUPERAR_VOLUMEN))
+        await self._recuperar_volumen()
 
     async def _confirmar_al_tope_de_voz(self):
         await asyncio.sleep(VOZ_CONTINUA_PARA_CONFIRMAR_INTERRUPCION_S)
         self._tope_de_voz = None
-        await self.report_user_turn_started()
+        await self._abrir_turno()
 
     async def _parar_tope_de_voz(self):
         tarea, self._tope_de_voz = self._tope_de_voz, None
@@ -210,15 +224,31 @@ class InicioDelTurno(BaseUserTurnStartStrategy):
             await self.cancel_task(tarea)
 
     async def _confirmar_tras_el_segmento(self):
-        """Hace la Interrupción y abre el Turno del usuario con el segmento ya transcrito.
+        """Abre el Turno del usuario con el segmento ya transcrito.
 
-        Ese Turno puede cerrarse enseguida: antes hay que esperar a que el Turno
-        interrumpido del asistente quede escrito, o el del usuario llegaría antes
-        al historial.
+        Ese Turno puede cerrarse enseguida: si interrumpe al asistente, antes hay
+        que esperar a que el Turno interrumpido quede escrito, o el del usuario
+        llegaría antes al historial.
         """
+        interrumpe = self._asistente_habla
         self._asistente_cerrado.clear()
-        await self.report_user_turn_started()
+        await self._abrir_turno()
+        if not interrumpe:
+            return
         try:
             await asyncio.wait_for(self._asistente_cerrado.wait(), ESPERA_AL_TURNO_INTERRUMPIDO_S)
         except TimeoutError:
             logger.warning("El Turno interrumpido del asistente no se cerró a tiempo")
+
+    async def _abrir_turno(self):
+        """Abre el Turno del usuario; interrumpe al asistente si aún habla."""
+        await self.report_user_turn_started(enable_interruptions=self._asistente_habla)
+
+    async def _bajar_volumen(self):
+        self._volumen_bajo = True
+        await self.push_frame(RTVIServerMessageFrame(data=mensaje_de_posible_interrupcion()))
+
+    async def _recuperar_volumen(self):
+        if self._volumen_bajo:
+            self._volumen_bajo = False
+            await self.push_frame(RTVIServerMessageFrame(data=MENSAJE_DE_RECUPERAR_VOLUMEN))
