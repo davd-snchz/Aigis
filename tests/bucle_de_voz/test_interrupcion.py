@@ -30,13 +30,14 @@ async def test_pulsar_mientras_habla_deja_su_turno_con_solo_lo_dicho_y_la_marca_
 
 
 async def _pensando(voz):
-    """Un Turno cuya respuesta el LLM aún está generando, sin que haya sonado nada."""
-    voz.llm.retraso_entre_trozos = 0.5
+    """Un Turno cuya respuesta el LLM ha empezado a generar, sin que haya sonado nada."""
+    voz.llm.retraso_entre_trozos = 0.3
     voz.stt.guion.append("cuéntame algo")
     voz.llm.guion.append("Una respuesta que nunca llega a decirse.")
     await voz.pulsar()
     await voz.soltar()
     await voz.esperar(lambda: voz.peticiones_llm)
+    await voz.durante(0.5)  # ya ha generado «Una»
 
 
 async def test_pulsar_mientras_piensa_une_lo_nuevo_al_turno_anterior_sin_rastro_de_la_respuesta(
@@ -152,3 +153,14 @@ async def test_interrumpir_descarta_la_tool_call_que_aun_no_se_ha_ejecutado(voz)
     assert llamadas == []
     assert voz.historial == [{"role": "user", "content": "qué hora es"}]
     assert len(voz.peticiones_llm) == 1
+
+
+async def test_la_respuesta_cortada_mientras_piensa_no_llega_al_cliente(voz):
+    await _pensando(voz)
+
+    await voz.mensaje_cliente("callar")
+    await voz.esperar(lambda: voz.estados[-1] == "reposo")
+    await voz.durante(0.5)
+
+    assert voz.tts.textos == []
+    assert voz.mensajes_al_cliente("bot-output") == []

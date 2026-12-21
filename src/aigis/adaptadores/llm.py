@@ -7,10 +7,13 @@ falso (el valor por defecto), al historial. Es la tercera capa contra el chain
 of thought, tras la plantilla de `--jinja` y los flags `--reasoning off` de llama.
 """
 
+import asyncio
 from collections.abc import Callable
 
 from openai import APITimeoutError
+from pipecat.frames.frames import Frame, LLMFullResponseEndFrame
 from pipecat.processors.aggregators.llm_context import LLMContext
+from pipecat.processors.frame_processor import FrameDirection
 from pipecat.services.nvidia.llm import NvidiaLLMService
 
 MODELO = "local"
@@ -57,3 +60,13 @@ class LlmLocal(NvidiaLLMService):
             if self._al_agotar_plazo:
                 self._al_agotar_plazo(f"llama-server no ha respondido en {PLAZO_S} s")
             raise
+
+    async def push_frame(self, frame: Frame, direction: FrameDirection = FrameDirection.DOWNSTREAM):
+        # Al interrumpir, Pipecat cancela la generación y su `finally` emite el fin
+        # de la respuesta *antes* de pasar la Interrupción al TTS. El TTS lo toma
+        # como «ya no llega más texto» y dice lo que tenía a medias: la respuesta
+        # descartada sonaría. El fin de una respuesta cancelada no se emite.
+        tarea = asyncio.current_task()
+        if isinstance(frame, LLMFullResponseEndFrame) and tarea and tarea.cancelling():
+            return
+        await super().push_frame(frame, direction)
