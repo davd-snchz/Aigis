@@ -66,8 +66,11 @@ export class Medidor {
     this.bucle = requestAnimationFrame(this.medir);
   };
 
+  /** Suelta el audio. Se puede volver a usar después (el doble montaje de StrictMode lo hace). */
   cerrar(): void {
     cancelAnimationFrame(this.bucle);
     void this.contexto?.close();
+    this.contexto = null;
+    this.analizadores.clear();
   }
 }
