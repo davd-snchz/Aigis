@@ -219,7 +219,7 @@ async def test_la_app_recibe_el_alta_el_cambio_de_estado_con_el_resultado_y_el_a
 
     alta, cambio, anuncio = _eventos_de_delegacion(voz)
     assert [e["evento"] for e in (alta, cambio, anuncio)] == ["alta", "estado", "anunciada"]
-    assert alta["delegacion"] | {"inicio": None} == {
+    assert alta["delegacion"] | {"inicio": None, "segundos_en_curso": None} == {
         "id": "1",
         "descripcion": "revisar los logs",
         "encargo": ENCARGO,
@@ -227,11 +227,13 @@ async def test_la_app_recibe_el_alta_el_cambio_de_estado_con_el_resultado_y_el_a
         "estado": "en_curso",
         "inicio": None,
         "fin": None,
+        "segundos_en_curso": None,
         "resultado": None,
         "anunciada": False,
         "arranque": alta["delegacion"]["arranque"],
     }
     assert datetime.fromisoformat(alta["delegacion"]["inicio"]).tzinfo is not None
+    assert 0 <= alta["delegacion"]["segundos_en_curso"] < 1
     assert cambio["delegacion"]["estado"] == "terminada"
     assert cambio["delegacion"]["resultado"] == {"ok": True, "texto": RESULTADO}
     assert datetime.fromisoformat(cambio["delegacion"]["fin"]) >= datetime.fromisoformat(
@@ -249,7 +251,10 @@ async def test_la_app_puede_pedir_las_delegaciones_del_arranque_actual_del_backe
 
     vista = voz.delegaciones.para_la_app()
 
-    assert vista["delegaciones"] == [alta["delegacion"]]
+    [delegacion] = vista["delegaciones"]
+    # Igual que en el alta, salvo lo que lleva en curso, que sigue contando.
+    assert delegacion | {"segundos_en_curso": None} == alta["delegacion"] | {"segundos_en_curso": None}
+    assert delegacion["segundos_en_curso"] >= alta["delegacion"]["segundos_en_curso"]
     # Tras reiniciar el backend el arranque es otro: la app sabe que las que tenía se perdieron.
     assert alta["delegacion"]["arranque"] == vista["arranque"]
     otro_arranque = GestorDeDelegaciones(voz.agente).para_la_app()
@@ -492,3 +497,25 @@ async def test_un_resultado_muy_largo_no_hace_que_el_aviso_ni_estado_tareas_pase
     assert larguisimo[:200] in peticion["messages"][-1]["content"]
     [cambio] = [e for e in _eventos_de_delegacion(voz) if e["evento"] == "estado"]
     assert cambio["delegacion"]["resultado"]["texto"] == larguisimo
+
+
+async def test_la_app_recibe_cuanto_lleva_en_curso_medido_con_el_reloj_del_backend(config_de_prueba):
+    # La app no resta su reloj al del backend: cuenta desde lo que este le dice.
+    reloj = _Reloj(datetime(2026, 12, 21, 9, 41, tzinfo=timezone.utc))
+    configuracion = config_de_prueba.cargar()
+    agente = crear_agente_delegado(configuracion.agente_delegado)
+    delegaciones = GestorDeDelegaciones(agente, ahora=reloj)
+    async with Costura(configuracion, agente=agente, delegaciones=delegaciones) as voz:
+        voz.agente.segundos = 60
+        await _encargar(voz)
+        await voz.esperar(lambda: _eventos_de_delegacion(voz))
+        reloj.hora = reloj.hora.replace(minute=44, second=30)
+
+        [en_curso] = delegaciones.para_la_app()["delegaciones"]
+    await delegaciones.cerrar()
+    [cancelada] = delegaciones.para_la_app()["delegaciones"]
+
+    [alta] = _eventos_de_delegacion(voz)
+    assert alta["delegacion"]["segundos_en_curso"] == 0
+    assert en_curso["segundos_en_curso"] == 210
+    assert cancelada["segundos_en_curso"] is None

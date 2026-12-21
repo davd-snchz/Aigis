@@ -12,6 +12,8 @@ export type DelegacionDelServidor = {
   /** ISO con zona, del reloj del backend. */
   inicio: string;
   fin: string | null;
+  /** Lo que llevaba en curso al mandarla el backend, medido con su reloj; `null` si ya no lo está. */
+  segundos_en_curso: number | null;
   resultado: { ok: boolean; texto: string } | null;
   /** Su aviso ya salió de la bandeja, aunque luego se interrumpiera. */
   anunciada: boolean;
@@ -23,7 +25,19 @@ export type DelegacionDelServidor = {
 export type Delegacion = DelegacionDelServidor & {
   /** Estaba en curso cuando el backend se reinició: se muestra cancelada. */
   perdida?: boolean;
+  /** Cuándo llegó lo que se sabe de ella, con el reloj de este dispositivo (`Date.now()`). */
+  recibida?: number;
 };
+
+/**
+ * Segundos que lleva en curso en el instante `ahora` (`Date.now()`): lo que dijo el
+ * backend más lo que ha pasado desde entonces en este dispositivo. Nunca se restan
+ * los relojes de dos máquinas.
+ */
+export function segundosEnCurso(d: Delegacion, ahora: number): number | undefined {
+  if (d.segundos_en_curso == null || d.recibida === undefined) return undefined;
+  return d.segundos_en_curso + (ahora - d.recibida) / 1000;
+}
 
 /** Lo que dice la fila de una Delegación. */
 export type Situacion = "trabajando" | "esperando Reposo" | "anunciado" | "cancelada";
@@ -62,10 +76,10 @@ function leer(): Delegacion[] {
  * Los eventos y la lista pedida por HTTP pueden llegar desordenados: una
  * Delegación nunca vuelve a estar en curso ni deja de estar anunciada.
  */
-function fundir(sabida: Delegacion | undefined, llega: DelegacionDelServidor): Delegacion {
-  if (!sabida) return llega;
+function fundir(sabida: Delegacion | undefined, llega: DelegacionDelServidor, recibida: number): Delegacion {
+  if (!sabida) return { ...llega, recibida };
   const atrasada = sabida.estado !== "en_curso" && llega.estado === "en_curso";
-  return { ...(atrasada ? sabida : llega), anunciada: sabida.anunciada || llega.anunciada };
+  return { ...(atrasada ? sabida : { ...llega, recibida }), anunciada: sabida.anunciada || llega.anunciada };
 }
 
 /** Las que seguían en curso en un arranque anterior del backend se perdieron con él. */
@@ -91,7 +105,8 @@ export function useDelegaciones(listo: boolean): Delegacion[] {
   const recibir = useCallback((arranque: string, llegan: DelegacionDelServidor[]) => {
     setDelegaciones((actuales) => {
       const porClave = new Map(actuales.map((d) => [clave(d), d]));
-      for (const d of llegan) porClave.set(clave(d), fundir(porClave.get(clave(d)), d));
+      const recibida = Date.now();
+      for (const d of llegan) porClave.set(clave(d), fundir(porClave.get(clave(d)), d, recibida));
       return recortar(marcarPerdidas([...porClave.values()], arranque));
     });
   }, []);

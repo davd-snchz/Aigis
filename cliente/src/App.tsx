@@ -2,7 +2,7 @@ import marcaPequena from "@marca/assets/mark-eclipse-small.svg?raw";
 import { useEffect, useState, type PointerEvent } from "react";
 
 import { useAsistente, type Entrada, type Latencias, type Visual } from "./asistente";
-import { situacion, useDelegaciones, type Delegacion } from "./delegaciones";
+import { segundosEnCurso, situacion, useDelegaciones, type Delegacion } from "./delegaciones";
 import { Eclipse } from "./Eclipse";
 import { Onda } from "./Onda";
 import { IconoDeDelegacion } from "./Satelite";
@@ -260,9 +260,15 @@ function duracion(segundosTotales: number): string {
   return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
 }
 
-/** Cuánto lleva (en curso) o cuánto tardó. Las dos marcas son del reloj del backend salvo «ahora». */
+/**
+ * Cuánto lleva (en curso, contado con el reloj de este dispositivo desde lo que dijo
+ * el backend) o cuánto tardó (las dos marcas, del reloj del backend).
+ */
 function tiempo(d: Delegacion, ahora: number): string {
-  if (d.estado === "en_curso") return duracion((ahora - Date.parse(d.inicio)) / 1000);
+  if (d.estado === "en_curso") {
+    const segundos = segundosEnCurso(d, ahora);
+    return segundos === undefined ? "" : duracion(segundos);
+  }
   if (d.fin) return duracion((Date.parse(d.fin) - Date.parse(d.inicio)) / 1000);
   return "";
 }

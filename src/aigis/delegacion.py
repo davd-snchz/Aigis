@@ -117,8 +117,15 @@ class Delegacion:
     arranque: str = ""
     """El arranque del backend que la lleva: si la app ve otro, sabe que esta se perdió."""
 
-    def a_dict(self) -> dict:
-        """Tal como la ve la app."""
+    def a_dict(self, ahora: datetime) -> dict:
+        """Tal como la ve la app en el instante `ahora` (del reloj del backend).
+
+        `segundos_en_curso` es lo que lleva trabajando: la app cuenta desde ahí con
+        su propio reloj, sin restar marcas de dos máquinas. Si ya no está en curso, `None`.
+        """
+        en_curso = (
+            (ahora - self.inicio).total_seconds() if self.estado is Estado.EN_CURSO else None
+        )
         return {
             "id": self.id,
             "descripcion": self.descripcion,
@@ -127,6 +134,7 @@ class Delegacion:
             "estado": self.estado.value,
             "inicio": self.inicio.isoformat(),
             "fin": self.fin.isoformat() if self.fin else None,
+            "segundos_en_curso": en_curso,
             "resultado": (
                 {"ok": self.resultado.ok, "texto": self.resultado.texto}
                 if self.resultado
@@ -143,13 +151,13 @@ ANUNCIADA = "anunciada"
 """Los eventos de una Delegación hacia la app."""
 
 
-def mensaje_de_delegacion(evento: str, delegacion: Delegacion) -> dict:
+def mensaje_de_delegacion(evento: str, delegacion: Delegacion, ahora: datetime) -> dict:
     """El `server-message` RTVI con un evento de una Delegación y cómo queda tras él.
 
     `alta` al encargarla; `estado` al terminar, fallar o cancelarse, con el
     Resultado completo; `anunciada` cuando su aviso sale de la bandeja.
     """
-    return {"tipo": "delegacion", "evento": evento, "delegacion": delegacion.a_dict()}
+    return {"tipo": "delegacion", "evento": evento, "delegacion": delegacion.a_dict(ahora)}
 
 
 DELEGAR_TAREA = FunctionSchema(
@@ -239,7 +247,7 @@ class GestorDeDelegaciones:
         """Las Delegaciones de este arranque del backend, tal como las ve la app."""
         return {
             "arranque": self._arranque,
-            "delegaciones": [d.a_dict() for d in self._delegaciones.values()],
+            "delegaciones": [d.a_dict(self._ahora()) for d in self._delegaciones.values()],
         }
 
     def suscribir(self, al_ocurrir: Callable[[dict], None]) -> Callable[[], None]:
@@ -254,17 +262,17 @@ class GestorDeDelegaciones:
         Delegaciones igual que si hubiera estado conectado desde el principio.
         Cada uno lleva la Delegación tal como está ahora.
         """
-        mensajes = []
+        mensajes, ahora = [], self._ahora()
         for delegacion in self._delegaciones.values():
-            mensajes.append(mensaje_de_delegacion(ALTA, delegacion))
+            mensajes.append(mensaje_de_delegacion(ALTA, delegacion, ahora))
             if delegacion.estado is not Estado.EN_CURSO:
-                mensajes.append(mensaje_de_delegacion(CAMBIO_DE_ESTADO, delegacion))
+                mensajes.append(mensaje_de_delegacion(CAMBIO_DE_ESTADO, delegacion, ahora))
             if delegacion.anunciada:
-                mensajes.append(mensaje_de_delegacion(ANUNCIADA, delegacion))
+                mensajes.append(mensaje_de_delegacion(ANUNCIADA, delegacion, ahora))
         return mensajes
 
     def _avisar(self, evento: str, delegacion: Delegacion) -> None:
-        mensaje = mensaje_de_delegacion(evento, delegacion)
+        mensaje = mensaje_de_delegacion(evento, delegacion, self._ahora())
         for al_ocurrir in list(self._suscriptores):
             al_ocurrir(mensaje)
 
