@@ -73,3 +73,38 @@ async def test_pulsar_y_soltar_sin_voz_mientras_habla_solo_lo_calla(voz):
         {"role": "assistant", "content": "Primera frase.—"},
     ]
     assert len(voz.peticiones_llm) == 1
+
+
+async def test_callar_mientras_habla_lo_calla_con_la_marca_de_corte(voz):
+    await _hablando(voz, "Primera frase. Segunda frase, que ya no llega a decirse.", 0.6)
+
+    await voz.mensaje_cliente("callar")
+    await voz.esperar(lambda: voz.estados[-1] == "reposo")
+    await voz.durante(0.5)
+
+    assert voz.historial == [
+        {"role": "user", "content": "cuéntame algo"},
+        {"role": "assistant", "content": "Primera frase.—"},
+    ]
+    assert len(voz.peticiones_llm) == 1
+
+
+async def test_callar_mientras_piensa_descarta_la_respuesta_sin_rastro(voz):
+    await _pensando(voz)
+
+    await voz.mensaje_cliente("callar")
+    await voz.esperar(lambda: voz.estados[-1] == "reposo")
+    await voz.durante(1.0)
+
+    assert voz.historial == [{"role": "user", "content": "cuéntame algo"}]
+    assert voz.tts.textos == []
+    assert len(voz.peticiones_llm) == 1
+
+
+async def test_callar_en_reposo_no_hace_nada(voz):
+    await voz.mensaje_cliente("callar")
+    await voz.durante(0.3)
+
+    assert voz.historial == []
+    assert voz.peticiones_llm == []
+    assert voz.estados == []

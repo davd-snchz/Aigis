@@ -6,6 +6,7 @@ transporte que se le pasa y el `tipo` de cada puerto en la configuración.
     transporte.input()
     → PuertaDeVoz            sin modelos listos (Dormido, despertando…) se descarta la voz
     → ControlPushToTalk      pulsar/soltar (client-message RTVI) → frames de Turno y de voz
+    → ControlCallar          callar (client-message RTVI) → Interrupción
     → stt
     → agregador del usuario  escribe el Turno del usuario en el contexto
     → UnionDeTurnos          funde el Turno del usuario con el anterior si no hubo respuesta
@@ -84,6 +85,9 @@ margen, el final de lo dicho se quedaría fuera del segmento que transcribe el S
 PULSAR = "pulsar"
 SOLTAR = "soltar"
 """Tipos de los `client-message` RTVI de push-to-talk."""
+
+CALLAR = "callar"
+"""Tipo del `client-message` RTVI del control para callar (la barra y Esc)."""
 
 
 AlCaer = Callable[[str, str], None]
@@ -165,6 +169,7 @@ def montar_bucle_de_voz(
             transporte.input(),
             PuertaDeVoz(acepta_voz, al_pulsar_sin_voz),
             ControlPushToTalk(),
+            ControlCallar(),
             stt,
             usuario,
             UnionDeTurnos(),
@@ -324,6 +329,19 @@ class ControlPushToTalk(FrameProcessor):
         self._soltando = None
         await self.push_frame(VADUserStoppedSpeakingFrame())
         await self.push_frame(ProposedUserStoppedSpeakingFrame())
+
+
+class ControlCallar(FrameProcessor):
+    """Callar: la misma Interrupción que pulsar, pero sin Turno del usuario.
+
+    No pasa por las estrategias de turno, así que funciona igual en los dos Modos.
+    """
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection):
+        await super().process_frame(frame, direction)
+        await self.push_frame(frame, direction)
+        if isinstance(frame, RTVIClientMessageFrame) and frame.type == CALLAR:
+            await self.broadcast_interruption()
 
 
 class FinAlSoltar(BaseUserTurnStopStrategy):
