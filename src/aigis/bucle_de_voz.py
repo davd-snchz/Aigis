@@ -85,6 +85,10 @@ SOLTAR = "soltar"
 """Tipos de los `client-message` RTVI de push-to-talk."""
 
 
+AlCaer = Callable[[str, str], None]
+"""`al_caer(puerto, motivo)`: el servidor de `puerto` ("llm", "stt" o "tts") no contesta."""
+
+
 @dataclass
 class BucleDeVoz:
     """Un Bucle de voz montado, listo para `WorkerRunner.add_workers(bucle.worker)`."""
@@ -111,17 +115,22 @@ def montar_bucle_de_voz(
     *,
     acepta_voz: Callable[[], bool] = lambda: True,
     al_pulsar_sin_voz: Callable[[], Awaitable[None]] | None = None,
+    al_caer: AlCaer | None = None,
 ) -> BucleDeVoz:
     """Monta el Bucle de voz sobre `transporte`.
 
     `acepta_voz` dice si los servidores de modelos están listos (el supervisor);
     mientras no lo estén, se descartan el audio y pulsar, y pulsar llama a
-    `al_pulsar_sin_voz` (para Despertar).
+    `al_pulsar_sin_voz` (para Despertar). Si el servidor de un puerto no contesta
+    a tiempo, se llama a `al_caer(puerto, motivo)` (el supervisor lo reinicia).
     """
     contexto = LLMContext()
-    stt = _crear_stt(configuracion.stt)
-    llm = _crear_llm(configuracion.llm, configuracion.system_prompt)
-    tts = _crear_tts(configuracion.tts)
+    def caida(puerto: str) -> Callable[[str], None] | None:
+        return (lambda motivo: al_caer(puerto, motivo)) if al_caer else None
+
+    stt = _crear_stt(configuracion.stt, caida("stt"))
+    llm = _crear_llm(configuracion.llm, configuracion.system_prompt, caida("llm"))
+    tts = _crear_tts(configuracion.tts, caida("tts"))
     usuario, asistente = LLMContextAggregatorPair(
         contexto,
         user_params=LLMUserAggregatorParams(
@@ -187,30 +196,34 @@ def desglose_de_latencia(desglose: LatencyBreakdown) -> str:
     return "\n".join(["Latencia del Turno:", *desglose.turn_contribution_lines()])
 
 
-def _crear_stt(stt: cfg.Stt) -> STTService:
+def _crear_stt(stt: cfg.Stt, al_agotar_plazo: Callable[[str], None] | None) -> STTService:
     match stt:
         case cfg.Falso():
             return SttFalso()
         case cfg.SttParakeet():
-            return parakeet.SttParakeet(url=str(stt.url))
+            return parakeet.SttParakeet(url=str(stt.url), al_agotar_plazo=al_agotar_plazo)
     assert_never(stt)
 
 
-def _crear_llm(llm: cfg.Llm, system_prompt: str) -> LLMService:
+def _crear_llm(
+    llm: cfg.Llm, system_prompt: str, al_agotar_plazo: Callable[[str], None] | None
+) -> LLMService:
     match llm:
         case cfg.Falso():
             return LlmFalso(system_instruction=system_prompt)
         case cfg.LlmOpenai():
-            return LlmLocal(url=str(llm.url), system_instruction=system_prompt)
+            return LlmLocal(
+                url=str(llm.url), system_instruction=system_prompt, al_agotar_plazo=al_agotar_plazo
+            )
     assert_never(llm)
 
 
-def _crear_tts(tts: cfg.Tts) -> TTSService:
+def _crear_tts(tts: cfg.Tts, al_agotar_plazo: Callable[[str], None] | None) -> TTSService:
     match tts:
         case cfg.Falso():
             return TtsFalso()
         case cfg.TtsQwentts():
-            return qwentts.TtsQwentts(url=str(tts.url))
+            return qwentts.TtsQwentts(url=str(tts.url), al_agotar_plazo=al_agotar_plazo)
     assert_never(tts)
 
 

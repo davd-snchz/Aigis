@@ -37,6 +37,7 @@ async def atender(
         transporte,
         acepta_voz=lambda: supervisor.acepta_voz,
         al_pulsar_sin_voz=pulsar_sin_voz,
+        al_caer=supervisor.servidor_caido,
     )
     worker = bucle.worker
 

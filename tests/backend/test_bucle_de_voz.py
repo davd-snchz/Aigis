@@ -7,6 +7,7 @@ dispositivo WebRTC que pulsa, habla y suelta.
 
 import asyncio
 
+from aigis.adaptadores import llm, parakeet, qwentts
 from aigis.servidores import VOZ_PERSONA
 from tests.backend.backend import backend_en_marcha, esperar_hasta
 from tests.backend.test_caidas import matar
@@ -100,3 +101,50 @@ async def test_si_se_cae_un_servidor_mientras_habla_el_turno_se_pierde(instalaci
 
         assert dispositivo.muestras_con_sonido == sonado, "el asistente se ha callado"
         assert len(instalacion.registro("chat")) == 1, "y no retoma el Turno"
+
+
+async def test_si_el_stt_no_contesta_a_tiempo_cuenta_como_caida(instalacion, monkeypatch):
+    monkeypatch.setattr(parakeet, "PLAZO_S", 0.3)
+    async with backend_en_marcha(instalacion) as backend:
+        dispositivo = await backend.conectar_dispositivo()
+        await backend.esperar_estado("despierto")
+        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["reposo"])
+        instalacion.controlar("parakeet-server", "cuelga")
+
+        dispositivo.pulsar()
+        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["escuchando"])
+        dispositivo.soltar()
+
+        await backend.esperar_estado("despertando")
+
+
+async def test_si_el_tts_no_contesta_a_tiempo_cuenta_como_caida(instalacion, monkeypatch):
+    monkeypatch.setattr(qwentts, "PLAZO_S", 0.3)
+    instalacion.crear_fichero("control/parakeet-server.texto", "hola")
+    async with backend_en_marcha(instalacion) as backend:
+        dispositivo = await backend.conectar_dispositivo()
+        await backend.esperar_estado("despierto")
+        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["reposo"])
+        instalacion.controlar("tts-server", "cuelga")
+
+        dispositivo.pulsar()
+        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["escuchando"])
+        dispositivo.soltar()
+
+        await backend.esperar_estado("despertando")
+
+
+async def test_si_el_llm_no_contesta_a_tiempo_cuenta_como_caida(instalacion, monkeypatch):
+    monkeypatch.setattr(llm, "PLAZO_S", 0.3)
+    instalacion.crear_fichero("control/parakeet-server.texto", "hola")
+    async with backend_en_marcha(instalacion) as backend:
+        dispositivo = await backend.conectar_dispositivo()
+        await backend.esperar_estado("despierto")
+        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["reposo"])
+        instalacion.controlar("llama-server", "cuelga")
+
+        dispositivo.pulsar()
+        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["escuchando"])
+        dispositivo.soltar()
+
+        await backend.esperar_estado("despertando")

@@ -7,10 +7,21 @@ falso (el valor por defecto), al historial. Es la tercera capa contra el chain
 of thought, tras la plantilla de `--jinja` y los flags `--reasoning off` de llama.
 """
 
+from collections.abc import Callable
+
+from openai import APITimeoutError
+from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.services.nvidia.llm import NvidiaLLMService
 
 MODELO = "local"
 """llama-server sirve un único modelo e ignora el `model` de la petición."""
+
+PLAZO_S = 10
+"""Tope para recibir el primer trozo de la respuesta, y entre trozo y trozo.
+
+Pasado, el servidor se da por caído: llama-server da el primero en menos de un
+segundo con el prompt en caché.
+"""
 
 
 class LlmLocal(NvidiaLLMService):
@@ -19,8 +30,30 @@ class LlmLocal(NvidiaLLMService):
     # llama-server con `--jinja` aplica la plantilla del modelo, que solo conoce `system`.
     supports_developer_role = False
 
-    def __init__(self, *, url: str, system_instruction: str):
+    def __init__(
+        self,
+        *,
+        url: str,
+        system_instruction: str,
+        al_agotar_plazo: Callable[[str], None] | None = None,
+    ):
         super().__init__(
             base_url=f"{url.rstrip('/')}/v1",
             settings=NvidiaLLMService.Settings(model=MODELO, system_instruction=system_instruction),
         )
+        self._al_agotar_plazo = al_agotar_plazo
+        """Pasado el plazo, el servidor se da por caído (lo reinicia el supervisor)."""
+
+    def create_client(self, *args, **kwargs):
+        # Sin reintentos: un servidor colgado es una caída y la gestiona el supervisor.
+        return super().create_client(*args, **kwargs).with_options(timeout=PLAZO_S, max_retries=0)
+
+    async def _process_context(self, context: LLMContext):
+        # El cliente de OpenAI da su propio `APITimeoutError`, que Pipecat no trata
+        # como timeout (`on_completion_timeout`) sino como un error cualquiera.
+        try:
+            await super()._process_context(context)
+        except APITimeoutError:
+            if self._al_agotar_plazo:
+                self._al_agotar_plazo(f"llama-server no ha respondido en {PLAZO_S} s")
+            raise
