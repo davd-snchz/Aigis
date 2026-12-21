@@ -156,3 +156,19 @@ async def test_un_aviso_interrumpido_cuenta_como_entregado_y_no_se_repite(voz):
     assert len(_peticiones_de_aviso(voz)) == 1
     assert voz.historial[-1] == {"role": "assistant", "content": "Claude ha revisado los logs.—"}
 
+
+async def test_una_interrupcion_no_cancela_un_trabajo_ya_lanzado(voz):
+    voz.agente.segundos = 1.5
+    voz.agente.guion.append(Resultado(ok=True, texto=RESULTADO))
+    voz.tts.segundos_por_palabra = 0.2
+    await _encargar(voz)
+    await voz.esperar(lambda: voz.estados[-1:] == ["hablando"])
+    await voz.durante(0.5)
+
+    await voz.mensaje_cliente("callar")
+    voz.tts.segundos_por_palabra = 0.05
+    voz.llm.guion.append(AVISO)
+
+    await voz.esperar(lambda: voz.tts.textos[-1:] == [AVISO], timeout=6)
+    [peticion] = _peticiones_de_aviso(voz)
+    assert RESULTADO in peticion["messages"][-1]["content"]
