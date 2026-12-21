@@ -34,6 +34,7 @@ from pipecat.turns.user_stop import TurnAnalyzerUserTurnStopStrategy
 from pipecat.utils.text.word_count import count_spoken_words
 
 from aigis.umbrales import (
+    ESPERA_AL_TURNO_INTERRUMPIDO_S,
     GANANCIA_INTERRUPCION_FALSA,
     PALABRAS_PARA_CONFIRMAR_INTERRUPCION,
     VOZ_CONTINUA_PARA_CONFIRMAR_INTERRUPCION_S,
@@ -41,9 +42,6 @@ from aigis.umbrales import (
 
 MODO = "modo"
 """Tipo del `client-message` RTVI con el Modo: `{"modo": "push_to_talk" | "manos_libres"}`."""
-
-ESPERA_AL_TURNO_INTERRUMPIDO_S = 0.5
-"""Lo más que se espera a que el Turno interrumpido del asistente quede en el historial."""
 
 PUSH_TO_TALK = "push_to_talk"
 MANOS_LIBRES = "manos_libres"

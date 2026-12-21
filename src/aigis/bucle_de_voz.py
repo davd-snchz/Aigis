@@ -84,21 +84,13 @@ from aigis.adaptadores.llm import LlmLocal
 from aigis.contexto import RecorteDelContexto, UnionDeTurnos
 from aigis.delegacion import GestorDeDelegaciones
 from aigis.manos_libres import DetectorDeVoz, FinTrasSmartTurn, InicioDelTurno, ModoDeEscucha
-from aigis.umbrales import UMBRAL_VAD
+from aigis.umbrales import RETRASO_FIN_DE_VOZ_S, UMBRAL_VAD
 
 FRECUENCIA_ENTRADA = 16000
 """Silero y Parakeet trabajan a 16 kHz."""
 
 FRECUENCIA_SALIDA = 24000
 """La de qwentts.cpp."""
-
-RETRASO_FIN_DE_VOZ_S = 0.15
-"""Cuánto se retrasa el fin del segmento de voz tras soltar.
-
-El «soltar» llega por el data channel antes que el último audio por RTP (y, en
-Pipecat, el audio cruza una cola que los frames de sistema se saltan): sin este
-margen, el final de lo dicho se quedaría fuera del segmento que transcribe el STT.
-"""
 
 PULSAR = "pulsar"
 SOLTAR = "soltar"

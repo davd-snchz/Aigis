@@ -44,6 +44,12 @@ from pipecat.services.llm_service import FunctionCallParams, LLMService
 from aigis import configuracion as cfg
 from aigis.umbrales import CARACTERES_DEL_RESULTADO_PARA_EL_LLM, REPOSO_ANTES_DE_UN_AVISO_S
 
+VIGILANCIA_DEL_REPOSO_S = 0.1
+"""Cada cuánto mira el Anunciador si lleva bastante Reposo para decir un aviso.
+
+Es la precisión con la que se cumple `REPOSO_ANTES_DE_UN_AVISO_S`.
+"""
+
 
 @dataclass(frozen=True)
 class Resultado:
@@ -499,7 +505,7 @@ class Anunciador(FrameProcessor):
 
     async def _vigilar(self):
         while True:
-            await asyncio.sleep(0.1)
+            await asyncio.sleep(VIGILANCIA_DEL_REPOSO_S)
             if self._en_reposo() and (aviso := self._gestor._siguiente_aviso()):
                 self._reposo_desde = None
                 await self.push_frame(
