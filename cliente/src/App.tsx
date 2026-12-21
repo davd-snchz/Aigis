@@ -56,16 +56,20 @@ function useNombreDelProducto(): string {
 
 export function App() {
   const asistente = useAsistente();
-  const { visual, conexion, pulsado, transcribiendo, registro, medidor } = asistente;
+  const { visual, conexion, pulsado, transcribiendo, tachado, registro, medidor } = asistente;
   const [tema, cambiarTema] = useTema();
   const nombre = useNombreDelProducto();
 
-  // Mantener pulsado el espacio, con la app enfocada.
+  // Mantener pulsado el espacio, con la app enfocada; Esc calla.
   useEffect(() => {
     const abajo = (evento: KeyboardEvent) => {
+      if (evento.code === "Escape") {
+        if (!evento.repeat) asistente.callar(evento.timeStamp);
+        return;
+      }
       if (evento.code !== "Space") return;
       evento.preventDefault();
-      if (!evento.repeat) asistente.pulsar();
+      if (!evento.repeat) asistente.pulsar(evento.timeStamp);
     };
     const arriba = (evento: KeyboardEvent) => {
       if (evento.code !== "Space") return;
@@ -80,7 +84,7 @@ export function App() {
       window.removeEventListener("keyup", arriba);
       window.removeEventListener("blur", asistente.soltar);
     };
-  }, [asistente.pulsar, asistente.soltar]);
+  }, [asistente.pulsar, asistente.soltar, asistente.callar]);
 
   // Todo el escenario sirve para pulsar y mantener.
   const pulsarEscenario = (evento: PointerEvent<HTMLElement>) => {
@@ -90,7 +94,7 @@ export function App() {
       return;
     }
     evento.currentTarget.setPointerCapture(evento.pointerId);
-    asistente.pulsar();
+    asistente.pulsar(evento.timeStamp);
   };
 
   const etapa = transcribiendo
@@ -118,7 +122,12 @@ export function App() {
           <span className="pista" />
           <span>Manos libres</span>
         </button>
-        <button className="boton mono callar" disabled title="Callar (Esc) llega con la Interrupción">
+        <button
+          className="boton mono callar"
+          onClick={(evento) => asistente.callar(evento.timeStamp)}
+          disabled={visual !== "hablando" && visual !== "pensando"}
+          title="Callar (Esc)"
+        >
           Callar
         </button>
         <button className="boton mono dormir" onClick={asistente.dormir} disabled={!despierto && visual !== "despertando"}>
@@ -145,7 +154,7 @@ export function App() {
           <div className="contenedor-eclipse">
             <Eclipse visual={visual} medidor={medidor} />
           </div>
-          <span className="palabra serif" aria-live="polite">
+          <span className={tachado ? "palabra serif tachada" : "palabra serif"} aria-live="polite">
             {PALABRA[visual]}
           </span>
         </div>
@@ -200,6 +209,7 @@ function latencias(l: Latencias): string[] {
   const partes = [];
   if (l.transcripcion !== undefined) partes.push(`transcrito en ${segundos(l.transcripcion)}`);
   if (l.respuesta !== undefined) partes.push(`${l.respuestaPorAviso ? "aviso de voz" : "primer audio"} en ${segundos(l.respuesta)}`);
+  if (l.silencio !== undefined) partes.push(`callado en ${Math.round(l.silencio * 1000)} ms`);
   return partes;
 }
 

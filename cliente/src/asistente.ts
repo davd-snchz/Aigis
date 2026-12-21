@@ -2,6 +2,7 @@ import { RTVIEvent, type BotOutputData, type Participant, type TranscriptData } 
 import { usePipecatClient, useRTVIClientEvent } from "@pipecat-ai/client-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { Altavoz } from "./altavoz";
 import { Medidor } from "./medidor";
 
 /** Señalización WebRTC del backend, en el mismo origen (en desarrollo, vía el proxy de Vite). */
@@ -46,6 +47,8 @@ export type Latencias = {
   respuesta?: number;
   /** La respuesta se midió al llegar el aviso de que el asistente habla, no en el audio. */
   respuestaPorAviso?: boolean;
+  /** Desde el gesto de interrumpir (pulsar o Callar) hasta que la voz queda en silencio. */
+  silencio?: number;
 };
 
 export type Entrada = {
@@ -56,6 +59,9 @@ export type Entrada = {
   latencias: Latencias;
 };
 
+/** Cuánto se ve tachada la palabra del estado tras una Interrupción. */
+const TACHADO_MS = 1500;
+
 /** Las marcas del Turno en curso, en `performance.now()` del cliente. */
 type Marcas = { soltar?: number; aviso?: number; audio?: number };
 
@@ -64,11 +70,14 @@ let siguienteId = 0;
 export function useAsistente() {
   const cliente = usePipecatClient();
   const medidor = useMemo(() => new Medidor(), []);
+  const altavoz = useMemo(() => new Altavoz(), []);
   const [conexion, setConexion] = useState<Conexion>("desconectado");
   const [servidor, setServidor] = useState<MensajeDeEstado | null>(null);
   const [pulsado, setPulsado] = useState(false);
   const [transcribiendo, setTranscribiendo] = useState(false);
   const [registro, setRegistro] = useState<Entrada[]>([]);
+  const [tachado, setTachado] = useState(false);
+  const tachadoHasta = useRef<number | undefined>(undefined);
   const pulsadoRef = useRef(false);
   const conectandoRef = useRef(false);
   const marcas = useRef<Marcas>({});
@@ -98,6 +107,17 @@ export function useAsistente() {
     },
     [actualizar],
   );
+
+  // La voz se calla en local: el registro apunta cuánto tardó, en la respuesta cortada.
+  useEffect(() => {
+    altavoz.alCallarse = (milisegundos) => {
+      const silencio = milisegundos / 1000;
+      setRegistro((r) => {
+        const cortada = [...r].reverse().find((e) => e.quien === "asistente");
+        return r.map((e) => (e === cortada ? { ...e, latencias: { ...e.latencias, silencio } } : e));
+      });
+    };
+  }, [altavoz]);
 
   useEffect(() => {
     medidor.alEmpezarAOirse = (instante) => {
@@ -130,6 +150,7 @@ export function useAsistente() {
   }, [conectar]);
 
   useEffect(() => () => medidor.cerrar(), [medidor]);
+  useEffect(() => () => altavoz.cerrar(), [altavoz]);
 
   useRTVIClientEvent(RTVIEvent.Connected, () => setConexion("conectado"));
   useRTVIClientEvent(RTVIEvent.Disconnected, () => {
@@ -138,7 +159,9 @@ export function useAsistente() {
     setTranscribiendo(false);
   });
   useRTVIClientEvent(RTVIEvent.TrackStarted, (pista: MediaStreamTrack, participante?: Participant) => {
-    if (pista.kind === "audio" && !participante?.local) medidor.escuchar("voz", pista);
+    if (pista.kind !== "audio" || participante?.local) return;
+    altavoz.reproducir(pista);
+    medidor.escuchar("voz", pista);
   });
   useRTVIClientEvent(RTVIEvent.ServerMessage, (datos: MensajeDeEstado) => {
     if (datos?.tipo !== "estado") return;
@@ -177,19 +200,49 @@ export function useAsistente() {
     }
   });
   useRTVIClientEvent(RTVIEvent.BotStartedSpeaking, () => {
+    altavoz.empiezaLaVoz();
     // Por si la voz no se oye (un TTS falso manda silencio): la llegada del aviso.
     marcas.current.aviso ??= performance.now();
   });
+  useRTVIClientEvent(RTVIEvent.BotStoppedSpeaking, () => altavoz.finDeLaVoz());
 
-  const pulsar = useCallback(() => {
+  /**
+   * Interrumpir empieza en el cliente: la voz se calla en el acto, sin esperar a que
+   * el servidor descarte lo que no llegó a decirse. `instante` es el del gesto.
+   */
+  const interrumpirEnLocal = useCallback(
+    (instante: number) => {
+      const estado = servidor?.estado;
+      altavoz.reanudar();
+      altavoz.callar(instante, estado === "hablando");
+      if (estado !== "hablando" && estado !== "pensando") return;
+      setTachado(true);
+      clearTimeout(tachadoHasta.current);
+      tachadoHasta.current = window.setTimeout(() => setTachado(false), TACHADO_MS);
+    },
+    [altavoz, servidor],
+  );
+
+  const pulsar = useCallback((instante = performance.now()) => {
     if (!cliente || conexion !== "conectado" || pulsadoRef.current) return;
     medidor.reanudar();
+    interrumpirEnLocal(instante);
     pulsadoRef.current = true;
     setPulsado(true);
     marcas.current = {};
     usuarioActual.current = asistenteActual.current = null;
     cliente.sendClientMessage("pulsar");
-  }, [cliente, conexion, medidor]);
+  }, [cliente, conexion, medidor, interrumpirEnLocal]);
+
+  /** Callar: la misma Interrupción que pulsar, sin Turno del usuario. */
+  const callar = useCallback(
+    (instante = performance.now()) => {
+      if (!cliente || conexion !== "conectado") return;
+      interrumpirEnLocal(instante);
+      cliente.sendClientMessage("callar");
+    },
+    [cliente, conexion, interrumpirEnLocal],
+  );
 
   const soltar = useCallback(() => {
     if (!cliente || !pulsadoRef.current) return;
@@ -214,11 +267,13 @@ export function useAsistente() {
     motivo: servidor?.motivo,
     pulsado,
     transcribiendo,
+    tachado,
     registro,
     medidor,
     conectar,
     pulsar,
     soltar,
+    callar,
     dormir,
     reintentar,
   };
