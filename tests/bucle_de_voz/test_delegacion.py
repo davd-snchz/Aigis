@@ -139,3 +139,20 @@ async def test_si_el_agente_delegado_se_rompe_la_delegacion_se_anuncia_como_fall
     aviso = await _aviso_de_una_delegacion_que_falla(voz, ConnectionError("sin conexión con la API"))
 
     assert "fallado" in aviso and "sin conexión con la API" in aviso
+
+
+async def test_un_aviso_interrumpido_cuenta_como_entregado_y_no_se_repite(voz):
+    voz.agente.guion.append(Resultado(ok=True, texto=RESULTADO))
+    voz.tts.segundos_por_palabra = 0.2
+    await _encargar(voz)
+    voz.llm.guion.append("Claude ha revisado los logs. Hay tres errores de conexión de las nueve.")
+    await voz.esperar(lambda: _peticiones_de_aviso(voz), timeout=6)
+    await voz.esperar(lambda: voz.estados[-1] == "hablando")
+    await voz.durante(1.4)  # ya ha dicho la primera frase, de cinco palabras
+
+    await voz.mensaje_cliente("callar")
+    await voz.durante(2.5)
+
+    assert len(_peticiones_de_aviso(voz)) == 1
+    assert voz.historial[-1] == {"role": "assistant", "content": "Claude ha revisado los logs.—"}
+
