@@ -8,6 +8,7 @@ transporte que se le pasa y el `tipo` de cada puerto en la configuración.
     → ControlPushToTalk      pulsar/soltar (client-message RTVI) → frames de Turno y de voz
     → stt
     → agregador del usuario  escribe el Turno del usuario en el contexto
+    → RecorteDelContexto     descarta los Turnos más antiguos para caber en el contexto del LLM
     → llm
     → EstadoDelAsistente     escuchando / pensando / hablando / reposo → server-message RTVI
     → tts
@@ -63,6 +64,7 @@ from aigis import configuracion as cfg
 from aigis.adaptadores import parakeet, qwentts
 from aigis.adaptadores.falsos import LlmFalso, SttFalso, TtsFalso
 from aigis.adaptadores.llm import LlmLocal
+from aigis.contexto import RecorteDelContexto
 
 FRECUENCIA_ENTRADA = 16000
 """Silero y Parakeet trabajan a 16 kHz."""
@@ -93,6 +95,14 @@ class BucleDeVoz:
     stt: STTService
     llm: LLMService
     tts: TTSService
+
+    async def perder_turno(self) -> None:
+        """Se ha caído un servidor de modelos: el Turno en curso se pierde.
+
+        Es una Interrupción: se descarta lo que no llegó a decirse, el historial
+        guarda solo lo dicho y el Turno no se reanuda al volver el servidor.
+        """
+        await self.worker.rtvi.interrupt_bot()
 
 
 def montar_bucle_de_voz(
@@ -142,6 +152,9 @@ def montar_bucle_de_voz(
             ControlPushToTalk(),
             stt,
             usuario,
+            RecorteDelContexto(
+                system_prompt=configuracion.system_prompt, contexto=configuracion.llm.contexto
+            ),
             llm,
             estado,
             tts,

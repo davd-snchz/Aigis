@@ -10,7 +10,9 @@ El tipo se saca del nombre del binario. Junto a la instalación de prueba:
   modelo (llama-server responde 503; los otros dos aún no escuchan);
 - `control/<binario>.ignora-sigterm`: el servidor no termina con SIGTERM;
 - `control/parakeet-server.texto`: lo que transcribe parakeet-server (si no, nada);
-- `control/llama-server.respuesta`: lo que responde llama-server (si no, «Vale.»).
+- `control/llama-server.respuesta`: lo que responde llama-server (si no, «Vale.»);
+- `control/<binario>.cuelga`: mientras exista, el servidor sigue vivo pero no
+  contesta a ninguna petición (como un servidor colgado).
 
 tts-server responde en PCM s16le a 24 kHz con un tono constante, no silencio,
 para que el test distinga su audio del de relleno.
@@ -59,8 +61,14 @@ def cargando() -> bool:
     return (CONTROL / f"{NOMBRE}.cargando").exists()
 
 
+def colgarse_si_toca() -> None:
+    while (CONTROL / f"{NOMBRE}.cuelga").exists():
+        time.sleep(0.02)
+
+
 class Manejador(BaseHTTPRequestHandler):
     def do_GET(self):
+        colgarse_si_toca()
         if cargando():
             return self.responder(503, {"error": {"message": "Loading model", "code": 503}})
         if self.path == "/health":
@@ -70,6 +78,7 @@ class Manejador(BaseHTTPRequestHandler):
         self.responder(404, {"error": {"message": "File Not Found"}})
 
     def do_POST(self):
+        colgarse_si_toca()
         cuerpo = self.rfile.read(int(self.headers.get("Content-Length", 0)))
         if self.path == "/v1/audio/transcriptions" and NOMBRE == "parakeet-server":
             return self.transcribir(cuerpo)

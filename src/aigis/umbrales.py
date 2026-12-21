@@ -19,16 +19,31 @@ PALABRAS_PARA_CONFIRMAR_INTERRUPCION = 1
 VOZ_CONTINUA_PARA_CONFIRMAR_INTERRUPCION_S = 1.5
 """Segundos de voz continua que confirman una Interrupción aunque el STT no dé palabras."""
 
+RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA = 512
+"""Tokens del contexto del LLM que el recorte del historial deja libres para la respuesta.
+
+Las respuestas habladas son cortas: 512 tokens son varios párrafos.
+"""
+
+CARACTERES_POR_TOKEN = 3
+"""Estimación pesimista para contar tokens sin el tokenizador del modelo.
+
+La habitual es 4 caracteres por token; con 3 el recorte se queda corto antes que pasarse.
+"""
+
 # Supervisor de servidores de modelos
 
 INACTIVIDAD_HASTA_DORMIR_S = 10 * 60
 """Segundos sin Dispositivo activo hasta pasar a Dormido."""
 
-REINICIOS_ANTES_DE_AVERIA = 3
-"""Caídas de un servidor de modelos que se toleran dentro de la ventana antes de la avería."""
+CAIDAS_HASTA_AVERIA = 3
+"""Caídas de servidores de modelos dentro de la ventana que llevan a la avería."""
 
-VENTANA_DE_REINICIOS_S = 2 * 60
+VENTANA_DE_CAIDAS_S = 2 * 60
 """Ventana, en segundos, en la que se cuentan las caídas."""
+
+ESPERA_ANTES_DE_REINICIAR_S = 1
+"""Backoff antes de relanzar un servidor caído; se dobla con cada caída dentro de la ventana."""
 
 ESPERA_ENTRE_SIGTERM_Y_SIGKILL_S = 5
 """Segundos que tiene un servidor para terminar tras SIGTERM antes de recibir SIGKILL."""

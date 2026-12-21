@@ -4,6 +4,8 @@ Sirve también el build del cliente web en el mismo origen, sin CORS.
 """
 
 import asyncio
+import time
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -30,9 +32,10 @@ def crear_app(
     configuracion: Configuracion,
     *,
     esperar: Esperar = asyncio.sleep,
+    ahora: Callable[[], float] = time.monotonic,
     cliente: Path | None = None,
 ) -> FastAPI:
-    supervisor = Supervisor(configuracion, esperar=esperar)
+    supervisor = Supervisor(configuracion, esperar=esperar, ahora=ahora)
     senalizacion = SmallWebRTCRequestHandler()
     conexiones: set[asyncio.Task] = set()
 
@@ -43,14 +46,24 @@ def crear_app(
         await supervisor.cerrar()
 
     app = FastAPI(title=configuracion.nombre_producto, lifespan=ciclo_de_vida)
+    app.state.supervisor = supervisor
 
     @app.get("/api/estado")
     async def estado() -> dict:
-        return {"estado": supervisor.estado, "acepta_voz": supervisor.acepta_voz}
+        return {
+            "estado": supervisor.estado,
+            "motivo": supervisor.cambio.motivo,
+            "acepta_voz": supervisor.acepta_voz,
+        }
 
     @app.post("/api/dormir")
     async def dormir() -> dict:
         await supervisor.dormir()
+        return {"estado": supervisor.estado}
+
+    @app.post("/api/reintentar")
+    async def reintentar() -> dict:
+        supervisor.reintentar()
         return {"estado": supervisor.estado}
 
     @app.post("/api/offer")

@@ -48,10 +48,12 @@ def lanzamientos(configuracion: Configuracion) -> list[Lanzamiento]:
 
 
 LLAMA_FIJOS = [
-    "-ngl", "99", "-c", "8192", "-fa", "on", "--jinja",
+    "-ngl", "99", "-fa", "on", "--jinja",
     "--reasoning", "off", "--reasoning-budget", "0", "--reasoning-format", "deepseek",
 ]  # fmt: skip
-"""Flags de llama-server que no se configuran: contexto de 8k y sin razonamiento."""
+"""Flags de llama-server que no se configuran: todas las capas en la GPU y sin razonamiento.
+
+El contexto (`-c`) sale de `[llm].contexto`, el mismo límite que usa el recorte del historial."""
 
 # `dispositivo` traducido a cada servidor. Con dos dispositivos Vulkan (la dGPU y
 # la iGPU) hay que fijar `Vulkan0`; si no, llama.cpp reparte capas con la iGPU.
@@ -65,7 +67,7 @@ def _lanzamiento(nombre: str, puerto: PuertoDeModelo) -> Lanzamiento:
     escucha = ["--host", puerto.url.host, "--port", str(puerto.url.port)]
     match puerto:
         case LlmOpenai():
-            argv = ["-m", str(servidor.modelo), *escucha, *LLAMA_FIJOS]
+            argv = ["-m", str(servidor.modelo), *escucha, "-c", str(puerto.contexto), *LLAMA_FIJOS]
             argv += LLAMA_DISPOSITIVO[servidor.dispositivo]
             entorno = {}
             salud = ("/health", "/v1/models")
@@ -110,6 +112,18 @@ class Proceso:
                 while not await _responde(cliente, ruta):
                     await asyncio.sleep(INTERVALO_DE_SONDEO_S)
 
+    async def esperar_fin(self) -> int:
+        """Vuelve cuando el proceso termina, con su código de salida."""
+        return await self._proceso.wait()
+
+    @property
+    def terminado(self) -> bool:
+        return self._proceso.returncode is not None
+
+    def matar(self) -> None:
+        """SIGKILL sin más: para un servidor colgado, que quizá no atienda a SIGTERM."""
+        if self._proceso.returncode is None:
+            self._proceso.kill()
 
     async def parar(self, esperar) -> None:
         """SIGTERM y, si no ha terminado a los 5 s (medidos con `esperar`), SIGKILL."""

@@ -20,6 +20,7 @@ from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
 from aiortc.mediastreams import AudioStreamTrack, MediaStreamError
 
 from aigis.configuracion import cargar
+from aigis.supervisor import Supervisor
 from aigis.web import crear_app
 
 
@@ -143,6 +144,9 @@ class Dispositivo:
 
 
 class Backend:
+    supervisor: Supervisor
+    """El del backend, para lo que en producción le dice el Bucle de voz (no el cliente)."""
+
     def __init__(self, url_base: str, reloj: RelojFalso):
         self.url_base = url_base
         self.reloj = reloj
@@ -180,9 +184,10 @@ async def backend_en_marcha(
     instalacion.con_puertos_libres()
     instalacion.config["agente_delegado"] = {"tipo": "falso"}
     configuracion = cargar(instalacion.escribir_config())
+    app = crear_app(configuracion, esperar=reloj.esperar, ahora=lambda: reloj.ahora, cliente=cliente)
     servidor = uvicorn.Server(
         uvicorn.Config(
-            crear_app(configuracion, esperar=reloj.esperar, cliente=cliente),
+            app,
             host=configuracion.web.host,
             port=configuracion.web.puerto,
             log_level="warning",
@@ -191,6 +196,7 @@ async def backend_en_marcha(
     tarea = asyncio.create_task(servidor.serve())
     await esperar_hasta(lambda: servidor.started or tarea.done())
     backend = Backend(f"http://{configuracion.web.host}:{configuracion.web.puerto}", reloj)
+    backend.supervisor = app.state.supervisor
     try:
         yield backend
     finally:
