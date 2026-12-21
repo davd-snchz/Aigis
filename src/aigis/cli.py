@@ -26,16 +26,58 @@ def _parser() -> argparse.ArgumentParser:
     )
     validar.add_argument("--config", type=Path, default=argparse.SUPPRESS)
     validar.set_defaults(orden=_validar_config)
+    servir = ordenes.add_parser(
+        "servir", help="arranca el backend (Dormido: lanza los modelos al conectar un dispositivo)"
+    )
+    servir.add_argument("--config", type=Path, default=argparse.SUPPRESS)
+    servir.set_defaults(orden=_servir)
+    dormir = ordenes.add_parser(
+        "dormir", help="descarga los modelos del backend en marcha aunque haya un dispositivo"
+    )
+    dormir.add_argument("--config", type=Path, default=argparse.SUPPRESS)
+    dormir.set_defaults(orden=_dormir)
     return parser
 
 
-def _validar_config(args: argparse.Namespace) -> int:
+def _cargar(ruta: Path) -> configuracion.Configuracion | None:
     try:
-        configuracion.cargar(args.config)
+        return configuracion.cargar(ruta)
     except configuracion.ConfiguracionInvalida as error:
-        print(f"Configuración no válida: {args.config}", file=sys.stderr)
+        print(f"Configuración no válida: {ruta}", file=sys.stderr)
         for linea in error.errores:
             print(f"  - {linea}", file=sys.stderr)
+        return None
+
+
+def _servir(args: argparse.Namespace) -> int:
+    if (cfg := _cargar(args.config)) is None:
+        return 1
+    import uvicorn
+
+    from aigis.web import crear_app
+
+    uvicorn.run(crear_app(cfg), host=cfg.web.host, port=cfg.web.puerto)
+    return 0
+
+
+def _dormir(args: argparse.Namespace) -> int:
+    if (cfg := _cargar(args.config)) is None:
+        return 1
+    import httpx
+
+    url = f"http://{cfg.web.host}:{cfg.web.puerto}/api/dormir"
+    try:
+        respuesta = httpx.post(url, timeout=30)
+        respuesta.raise_for_status()
+    except httpx.HTTPError as error:
+        print(f"No se pudo dormir el backend en {url}: {error}", file=sys.stderr)
+        return 1
+    print("Dormido.")
+    return 0
+
+
+def _validar_config(args: argparse.Namespace) -> int:
+    if _cargar(args.config) is None:
         return 1
     print(f"Configuración válida: {args.config}")
     return 0
