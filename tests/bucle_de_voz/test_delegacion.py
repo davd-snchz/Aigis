@@ -412,3 +412,35 @@ async def test_si_la_descripcion_encaja_con_varias_no_cancela_ninguna(voz):
         "pasar los tests",
     ]
     await voz.delegaciones.cerrar()
+
+
+async def test_dos_delegaciones_simultaneas_terminan_y_se_anuncian_por_separado(voz):
+    voz.agente.segundos = 1.5
+    voz.agente.guion += [
+        Resultado(ok=True, texto="Hay tres errores en los logs."),
+        Resultado(ok=True, texto="Todos los tests pasan."),
+    ]
+    await _encargar(voz, descripcion="revisar los logs", acuse="Vale, reviso los logs.")
+    await voz.esperar(lambda: voz.tts.textos[-1:] == ["Vale, reviso los logs."])
+    await _encargar(
+        voz,
+        descripcion="pasar los tests",
+        encargo="Pasa los tests del repositorio.",
+        acuse="Vale, paso los tests.",
+    )
+    # Las dos trabajan a la vez.
+    await voz.esperar(
+        lambda: _estados_de_las_delegaciones(voz)
+        == {"revisar los logs": "en_curso", "pasar los tests": "en_curso"}
+    )
+    voz.llm.guion += ["Los logs tienen tres errores.", "Los tests pasan."]
+
+    await voz.esperar(lambda: voz.tts.textos[-1:] == ["Los tests pasan."], timeout=8)
+
+    logs, tests = _peticiones_de_aviso(voz)
+    assert "revisar los logs" in logs["messages"][-1]["content"]
+    assert "Hay tres errores en los logs." in logs["messages"][-1]["content"]
+    assert "pasar los tests" in tests["messages"][-1]["content"]
+    assert "Todos los tests pasan." in tests["messages"][-1]["content"]
+    assert tests["messages"][-2] == {"role": "assistant", "content": "Los logs tienen tres errores."}
+    assert [e["evento"] for e in _eventos_de_delegacion(voz)].count("anunciada") == 2
