@@ -203,14 +203,31 @@ async def backend_en_marcha(
     backend.supervisor = app.state.supervisor
     try:
         yield backend
-    finally:
-        await backend.cerrar()
-        # Que el apagado no se quede esperando un SIGKILL del reloj falso.
-        servidor.should_exit = True
-        while not tarea.done():
-            reloj.avanzar(60)
-            await asyncio.sleep(0.02)
-        await tarea
-        for pid in {e["pid"] for e in instalacion.registro("arranque")}:
-            if vivo(pid):
-                os.kill(pid, 9)
+    except BaseException:
+        await _apagar(backend, servidor, tarea)
+        _matar_huerfanos(instalacion)
+        raise
+    await _apagar(backend, servidor, tarea)
+    # El backend apagado no deja servidores de modelos vivos.
+    huerfanos = _matar_huerfanos(instalacion)
+    assert not huerfanos, f"servidores de modelos vivos tras apagar el backend: {huerfanos}"
+
+
+async def _apagar(backend: Backend, servidor: uvicorn.Server, tarea: asyncio.Task) -> None:
+    await backend.cerrar()
+    # Que el apagado no se quede esperando un SIGKILL del reloj falso.
+    servidor.should_exit = True
+    while not tarea.done():
+        backend.reloj.avanzar(60)
+        await asyncio.sleep(0.02)
+    await tarea
+
+
+def _matar_huerfanos(instalacion) -> list[int]:
+    """Mata los servidores falsos que sigan vivos (para no dejarlos tras el test) y los devuelve."""
+    huerfanos = sorted(
+        pid for pid in {e["pid"] for e in instalacion.registro("arranque")} if vivo(pid)
+    )
+    for pid in huerfanos:
+        os.kill(pid, 9)
+    return huerfanos
