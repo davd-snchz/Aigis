@@ -42,3 +42,20 @@ async def test_el_dispositivo_que_se_conecta_sigue_la_misma_conversacion(instala
         ("assistant", "Hola."),
         ("user", "cómo me llamo"),
     ]
+
+
+def avisos_de_otro_dispositivo(dispositivo) -> list:
+    return [m for m in dispositivo.mensajes_rtvi("server-message") if m.get("tipo") == "otro_dispositivo"]
+
+
+async def test_el_dispositivo_anterior_recibe_el_aviso_y_se_desconecta(instalacion):
+    async with backend_en_marcha(instalacion) as backend:
+        pc = await en_reposo(backend)
+
+        movil = await en_reposo(backend)
+
+        await esperar_hasta(lambda: pc.conexion_cerrada())
+        assert avisos_de_otro_dispositivo(pc) == [{"tipo": "otro_dispositivo"}]
+        assert avisos_de_otro_dispositivo(movil) == []
+        assert not movil.conexion_cerrada()
+        assert (await backend.estado())["estado"] == "despierto"

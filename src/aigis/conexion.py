@@ -8,7 +8,9 @@ despierto (una caída, `dormir`), da por perdido el Turno en curso.
 """
 
 import asyncio
+from dataclasses import dataclass
 
+import pipecat.processors.frameworks.rtvi.models as RTVI
 from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.transports.base_transport import TransportParams
 from pipecat.transports.smallwebrtc.connection import SmallWebRTCConnection
@@ -21,10 +23,25 @@ from aigis.delegacion import GestorDeDelegaciones
 from aigis.supervisor import CambioDeEstado, Estado, Supervisor
 
 
+OTRO_DISPOSITIVO = "otro_dispositivo"
+"""Tipo del `server-message` RTVI con el que se avisa al dispositivo sustituido."""
+
+
+@dataclass
+class DispositivoActivo:
+    """El dispositivo desde el que se habla ahora: su conexión y su Bucle de voz."""
+
+    conexion: SmallWebRTCConnection
+    bucle: bucle_de_voz.BucleDeVoz
+    """Para actuar sobre la pipeline del Dispositivo activo (p. ej. la tecla global)."""
+
+
 class Conversacion:
     """La única conversación del backend y su Dispositivo activo.
 
-    Una conexión nueva sustituye a la anterior y sigue con el mismo historial.
+    Una conexión nueva sustituye a la anterior en vez de rechazarla: pasa a ser
+    el Dispositivo activo, con el mismo historial y las mismas Delegaciones, y
+    el anterior recibe el aviso `OTRO_DISPOSITIVO` y se desconecta.
     """
 
     def __init__(
@@ -38,76 +55,92 @@ class Conversacion:
         self._delegaciones = delegaciones
         self.contexto = LLMContext()
         """El historial: sobrevive a las conexiones."""
+        self._activo: DispositivoActivo | None = None
+
+    @property
+    def dispositivo_activo(self) -> DispositivoActivo | None:
+        """El Dispositivo activo, o `None` si no hay ningún dispositivo conectado."""
+        return self._activo
 
     async def atender(self, conexion: SmallWebRTCConnection) -> None:
         """Corre mientras dure la conexión: su dispositivo es el Dispositivo activo."""
-        await atender(
-            conexion, self._supervisor, self._configuracion, self._delegaciones, self.contexto
+        bucle = self._montar(conexion)
+        anterior, self._activo = self._activo, DispositivoActivo(conexion, bucle)
+        if anterior is not None:
+            await _ceder(anterior)
+        try:
+            runner = WorkerRunner(handle_sigint=False)
+            await runner.add_workers(bucle.worker)
+            await runner.run()
+        finally:
+            if self._activo is not None and self._activo.conexion is conexion:
+                self._activo = None
+
+    def _montar(self, conexion: SmallWebRTCConnection) -> bucle_de_voz.BucleDeVoz:
+        supervisor = self._supervisor
+        transporte = SmallWebRTCTransport(
+            webrtc_connection=conexion,
+            params=TransportParams(audio_in_enabled=True, audio_out_enabled=True),
         )
 
+        async def pulsar_sin_voz():
+            # Pulsar estando Dormido (tras `dormir`) Despierta; despertando, no hace nada.
+            if supervisor.estado is Estado.DORMIDO:
+                worker.create_task(supervisor.despertar())
 
-async def atender(
-    conexion: SmallWebRTCConnection,
-    supervisor: Supervisor,
-    configuracion: Configuracion,
-    delegaciones: GestorDeDelegaciones,
-    contexto: LLMContext | None = None,
-) -> None:
-    """Corre mientras dure la conexión."""
-    transporte = SmallWebRTCTransport(
-        webrtc_connection=conexion,
-        params=TransportParams(audio_in_enabled=True, audio_out_enabled=True),
-    )
+        bucle = bucle_de_voz.montar_bucle_de_voz(
+            self._configuracion,
+            transporte,
+            delegaciones=self._delegaciones,
+            contexto=self.contexto,
+            acepta_voz=lambda: supervisor.acepta_voz,
+            al_pulsar_sin_voz=pulsar_sin_voz,
+            al_caer=supervisor.servidor_caido,
+        )
+        worker = bucle.worker
 
-    async def pulsar_sin_voz():
-        # Pulsar estando Dormido (tras `dormir`) Despierta; despertando, no hace nada.
-        if supervisor.estado is Estado.DORMIDO:
-            worker.create_task(supervisor.despertar())
+        cambios: asyncio.Queue[CambioDeEstado] = asyncio.Queue()
+        darse_de_baja = None
+        reenvio: asyncio.Task | None = None
 
-    bucle = bucle_de_voz.montar_bucle_de_voz(
-        configuracion,
-        transporte,
-        delegaciones=delegaciones,
-        contexto=contexto,
-        acepta_voz=lambda: supervisor.acepta_voz,
-        al_pulsar_sin_voz=pulsar_sin_voz,
-        al_caer=supervisor.servidor_caido,
-    )
-    worker = bucle.worker
+        async def reenviar_cambios():
+            anterior = supervisor.cambio.estado
+            while True:
+                cambio = await cambios.get()
+                if anterior is Estado.DESPIERTO and cambio.estado is not Estado.DESPIERTO:
+                    await bucle.perder_turno()
+                anterior = cambio.estado
+                await worker.rtvi.send_server_message(mensaje_de_estado(cambio))
 
-    cambios: asyncio.Queue[CambioDeEstado] = asyncio.Queue()
-    darse_de_baja = None
-    reenvio: asyncio.Task | None = None
+        @transporte.event_handler("on_client_connected")
+        async def _conectado(_transporte, _cliente):
+            nonlocal darse_de_baja, reenvio
+            cambios.put_nowait(supervisor.cambio)
+            darse_de_baja = supervisor.suscribir(cambios.put_nowait)
+            reenvio = worker.create_task(reenviar_cambios())
+            supervisor.dispositivo_conectado()
 
-    async def reenviar_cambios():
-        anterior = supervisor.cambio.estado
-        while True:
-            cambio = await cambios.get()
-            if anterior is Estado.DESPIERTO and cambio.estado is not Estado.DESPIERTO:
-                await bucle.perder_turno()
-            anterior = cambio.estado
-            await worker.rtvi.send_server_message(mensaje_de_estado(cambio))
+        @transporte.event_handler("on_client_disconnected")
+        async def _desconectado(_transporte, _cliente):
+            if darse_de_baja:
+                darse_de_baja()
+            if reenvio:
+                await worker.cancel_task(reenvio)
+            supervisor.dispositivo_desconectado()
+            await worker.cancel()
 
-    @transporte.event_handler("on_client_connected")
-    async def _conectado(_transporte, _cliente):
-        nonlocal darse_de_baja, reenvio
-        cambios.put_nowait(supervisor.cambio)
-        darse_de_baja = supervisor.suscribir(cambios.put_nowait)
-        reenvio = worker.create_task(reenviar_cambios())
-        supervisor.dispositivo_conectado()
+        return bucle
 
-    @transporte.event_handler("on_client_disconnected")
-    async def _desconectado(_transporte, _cliente):
-        if darse_de_baja:
-            darse_de_baja()
-        if reenvio:
-            await worker.cancel_task(reenvio)
-        supervisor.dispositivo_desconectado()
-        await worker.cancel()
 
-    runner = WorkerRunner(handle_sigint=False)
-    await runner.add_workers(worker)
-    await runner.run()
+async def _ceder(anterior: DispositivoActivo) -> None:
+    """Otro dispositivo ha tomado la conversación: se avisa al anterior y se le desconecta.
+
+    El aviso va directo por el data channel, no por la pipeline, para que salga
+    antes de cerrar la conexión.
+    """
+    aviso = RTVI.ServerMessage(data={"tipo": OTRO_DISPOSITIVO})
+    anterior.conexion.send_app_message(aviso.model_dump(exclude_none=True))
+    await anterior.conexion.disconnect()
 
 
 def mensaje_de_estado(cambio: CambioDeEstado) -> dict:

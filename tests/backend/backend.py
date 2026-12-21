@@ -104,6 +104,10 @@ class Dispositivo:
             self._altavoz.cancel()
         await self._pc.close()
 
+    def conexion_cerrada(self) -> bool:
+        """El backend ha cerrado la conexión (o se ha cerrado desde aquí)."""
+        return self._pc.connectionState in ("closed", "failed")
+
     def _mandar(self, tipo: str, datos: dict) -> None:
         mensaje = {"label": "rtvi-ai", "type": tipo, "id": str(next(self._ids)), "data": datos}
         self._canal.send(json.dumps(mensaje))
