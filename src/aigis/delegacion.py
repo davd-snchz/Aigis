@@ -75,6 +75,16 @@ def crear_agente_delegado(agente: cfg.AgenteDelegado) -> AgenteDelegado:
     assert_never(agente)
 
 
+def nombre_del_agente(agente: cfg.AgenteDelegado) -> str:
+    """Cómo ve la app al Agente delegado de la configuración."""
+    match agente:
+        case cfg.Falso():
+            return "Agente falso"
+        case cfg.AgenteClaude():
+            return "Claude"
+    assert_never(agente)
+
+
 class _AgenteSinAdaptador:
     """Un `tipo` cuyo adaptador aún no existe: cada encargo falla diciéndolo."""
 
@@ -102,9 +112,13 @@ class Delegacion:
     encargo: str
     """Tal como se le pasa al Agente delegado: se entiende solo."""
     inicio: datetime
+    agente: str = ""
+    """El nombre del Agente delegado que la lleva."""
     estado: Estado = Estado.EN_CURSO
     fin: datetime | None = None
     resultado: Resultado | None = None
+    anunciada: bool = False
+    """Su aviso ya salió de la bandeja (aunque luego se interrumpiera)."""
 
     def a_dict(self) -> dict:
         """Tal como la ve la app."""
@@ -112,6 +126,7 @@ class Delegacion:
             "id": self.id,
             "descripcion": self.descripcion,
             "encargo": self.encargo,
+            "agente": self.agente,
             "estado": self.estado.value,
             "inicio": self.inicio.isoformat(),
             "fin": self.fin.isoformat() if self.fin else None,
@@ -120,6 +135,7 @@ class Delegacion:
                 if self.resultado
                 else None
             ),
+            "anunciada": self.anunciada,
         }
 
 
@@ -161,8 +177,15 @@ DELEGAR_TAREA = FunctionSchema(
 class GestorDeDelegaciones:
     """Lleva las Delegaciones del proceso. Uno por backend, no por conexión."""
 
-    def __init__(self, agente: AgenteDelegado, *, ahora: Callable[[], datetime] | None = None):
+    def __init__(
+        self,
+        agente: AgenteDelegado,
+        *,
+        nombre_del_agente: str = "Agente delegado",
+        ahora: Callable[[], datetime] | None = None,
+    ):
         self._agente = agente
+        self._nombre_del_agente = nombre_del_agente
         self._ahora = ahora or (lambda: datetime.now().astimezone())
         self._ids = itertools.count(1)
         self._delegaciones: dict[str, Delegacion] = {}
@@ -209,7 +232,11 @@ class GestorDeDelegaciones:
 
     def _delegar(self, *, descripcion: str, encargo: str) -> Delegacion:
         delegacion = Delegacion(
-            id=str(next(self._ids)), descripcion=descripcion, encargo=encargo, inicio=self._ahora()
+            id=str(next(self._ids)),
+            descripcion=descripcion,
+            encargo=encargo,
+            inicio=self._ahora(),
+            agente=self._nombre_del_agente,
         )
         self._delegaciones[delegacion.id] = delegacion
         # Una tarea propia, no de la pipeline: ni la Interrupción ni la desconexión la cancelan.
@@ -242,6 +269,7 @@ class GestorDeDelegaciones:
         if not self._bandeja:
             return None
         delegacion = self._bandeja.popleft()
+        delegacion.anunciada = True
         self._avisar(ANUNCIADA, delegacion)
         return delegacion
 

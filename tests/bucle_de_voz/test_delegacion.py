@@ -219,10 +219,12 @@ async def test_la_app_recibe_el_alta_el_cambio_de_estado_con_el_resultado_y_el_a
         "id": "1",
         "descripcion": "revisar los logs",
         "encargo": ENCARGO,
+        "agente": "Agente falso",
         "estado": "en_curso",
         "inicio": None,
         "fin": None,
         "resultado": None,
+        "anunciada": False,
     }
     assert datetime.fromisoformat(alta["delegacion"]["inicio"]).tzinfo is not None
     assert cambio["delegacion"]["estado"] == "terminada"
@@ -230,7 +232,8 @@ async def test_la_app_recibe_el_alta_el_cambio_de_estado_con_el_resultado_y_el_a
     assert datetime.fromisoformat(cambio["delegacion"]["fin"]) >= datetime.fromisoformat(
         alta["delegacion"]["inicio"]
     )
-    assert anuncio["delegacion"] == cambio["delegacion"]
+    assert cambio["delegacion"]["anunciada"] is False
+    assert anuncio["delegacion"] == cambio["delegacion"] | {"anunciada": True}
 
 
 async def test_en_manos_libres_el_aviso_espera_a_que_el_usuario_deje_de_hablar(voz):
