@@ -93,11 +93,11 @@ class Dispositivo:
         await self._pc.close()
 
     def estados(self) -> list[str]:
-        """Los estados del supervisor que han llegado por RTVI, en orden."""
+        """Los estados del asistente que han llegado por RTVI, en orden."""
         return [
             m["data"]["estado"]
             for m in self.mensajes
-            if m.get("type") == "server-message" and m["data"].get("tipo") == "supervisor"
+            if m.get("type") == "server-message" and m["data"].get("tipo") == "estado"
         ]
 
 

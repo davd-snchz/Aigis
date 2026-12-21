@@ -256,12 +256,12 @@ async def test_los_cambios_de_estado_llegan_al_cliente_por_rtvi(instalacion):
     async with backend_en_marcha(instalacion) as backend:
         dispositivo = await backend.conectar_dispositivo()
         await backend.esperar_estado("despierto")
-        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["despierto"])
+        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["reposo"])
 
         await backend.http.post("/api/dormir")
         await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["dormido"])
 
-    assert dispositivo.estados() == ["dormido", "despertando", "despierto", "dormido"]
+    assert dispositivo.estados() == ["dormido", "despertando", "reposo", "dormido"]
 
 
 async def test_mientras_despierta_no_acepta_voz(instalacion):

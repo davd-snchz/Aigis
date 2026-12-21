@@ -14,7 +14,8 @@ from pipecat.transports.smallwebrtc.connection import SmallWebRTCConnection
 from pipecat.transports.smallwebrtc.transport import SmallWebRTCTransport
 from pipecat.workers.runner import WorkerRunner
 
-from aigis.supervisor import CambioDeEstado, Supervisor
+from aigis import bucle_de_voz
+from aigis.supervisor import CambioDeEstado, Estado, Supervisor
 
 
 async def atender(conexion: SmallWebRTCConnection, supervisor: Supervisor) -> None:
@@ -56,5 +57,13 @@ async def atender(conexion: SmallWebRTCConnection, supervisor: Supervisor) -> No
 
 
 def mensaje_de_estado(cambio: CambioDeEstado) -> dict:
-    """El `server-message` RTVI con el estado del supervisor."""
-    return {"tipo": "supervisor", "estado": cambio.estado.value, "motivo": cambio.motivo}
+    """El estado del supervisor con la misma forma que los del Bucle de voz.
+
+    Despierto se anuncia como Reposo: al terminar de Despertar nadie tiene la
+    palabra, y desde ahí el Bucle de voz cuenta si escucha, piensa o habla.
+    """
+    estado = "reposo" if cambio.estado is Estado.DESPIERTO else cambio.estado.value
+    mensaje = bucle_de_voz.mensaje_de_estado(estado)
+    if cambio.motivo is not None:
+        mensaje["motivo"] = cambio.motivo
+    return mensaje
