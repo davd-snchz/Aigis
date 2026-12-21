@@ -112,3 +112,26 @@ async def test_el_agente_nunca_pide_permiso_ni_confirmacion_a_mitad_de_tarea():
     # Ni los settings ni los MCP del usuario pueden volver a activar preguntas o hooks.
     assert opciones.setting_sources == []
     assert opciones.strict_mcp_config is True
+
+
+def fin_con_error(subtype: str, *, errors: list[str], result: str | None = None) -> tuple[ResultMessage, ResultError]:
+    """Cómo acaba el SDK una sesión fallida: entrega el `ResultMessage` y luego lanza `ResultError`."""
+    datos = {
+        "type": "result",
+        "subtype": subtype,
+        "is_error": True,
+        "errors": errors,
+        "result": result,
+        "session_id": "sesion",
+    }
+    mensaje = resultado(subtype, is_error=True, errors=errors, result=result)
+    return mensaje, ResultError(f"Claude Code returned an error result: {'; '.join(errors)}", data=datos, exit_code=1)
+
+
+async def test_al_llegar_al_limite_de_turnos_el_resultado_es_un_fallo_que_lo_dice():
+    mensaje, error = fin_con_error("error_max_turns", errors=["Reached maximum number of turns (7)"])
+    sdk = SdkConGuion(mensaje, error=error)
+
+    hecho = await AgenteClaude(config(max_turns=7), consultar=sdk).ejecutar("revisa los logs")
+
+    assert hecho == Resultado(ok=False, texto="Se ha quedado sin turnos: ha llegado al límite de 7 sin terminar.")

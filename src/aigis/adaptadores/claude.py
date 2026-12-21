@@ -4,7 +4,7 @@ Cada encargo es una sesión nueva y aislada del SDK (`query`). `ANTHROPIC_API_KE
 llega al CLI del SDK desde el entorno del backend.
 """
 
-from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
+from claude_agent_sdk import ClaudeAgentOptions, ResultError, ResultMessage, query
 
 from aigis import configuracion as cfg
 from aigis.delegacion import Resultado
@@ -25,10 +25,22 @@ class AgenteClaude:
 
     async def ejecutar(self, encargo: str) -> Resultado:
         final: ResultMessage | None = None
-        async for mensaje in self._consultar(prompt=encargo, options=self._opciones()):
-            if isinstance(mensaje, ResultMessage):
-                final = mensaje
+        try:
+            async for mensaje in self._consultar(prompt=encargo, options=self._opciones()):
+                if isinstance(mensaje, ResultMessage):
+                    final = mensaje
+        except ResultError as error:
+            return self._fallo(error.subtype)
         return Resultado(ok=True, texto=final.result)
+
+    def _fallo(self, subtype: str | None) -> Resultado:
+        match subtype:
+            case "error_max_turns":
+                motivo = (
+                    f"Se ha quedado sin turnos: ha llegado al límite de "
+                    f"{self._config.max_turns} sin terminar."
+                )
+        return Resultado(ok=False, texto=motivo)
 
     def _opciones(self) -> ClaudeAgentOptions:
         herramientas = self._config.herramientas_permitidas
