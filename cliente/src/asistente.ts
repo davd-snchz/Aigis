@@ -309,6 +309,13 @@ export function useAsistente() {
     cliente.sendClientMessage("soltar");
   }, [cliente, servidor]);
 
+  /** En manos libres no se pulsa para hablar, pero pulsar estando Dormido sigue despertándolo. */
+  const despertar = useCallback(() => {
+    if (!cliente || !listo) return;
+    cliente.sendClientMessage("pulsar");
+    cliente.sendClientMessage("soltar");
+  }, [cliente, listo]);
+
   const dormir = useCallback(() => void fetch("/api/dormir", { method: "POST" }), []);
   const reintentar = useCallback(() => void fetch("/api/reintentar", { method: "POST" }), []);
 
@@ -330,6 +337,7 @@ export function useAsistente() {
     pulsar,
     soltar,
     callar,
+    despertar,
     dormir,
     reintentar,
   };
