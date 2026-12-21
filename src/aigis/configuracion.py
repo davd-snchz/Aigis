@@ -24,6 +24,8 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
+from aigis.umbrales import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
+
 RUTA_POR_DEFECTO = Path("config.toml")
 
 
@@ -113,8 +115,23 @@ class Falso(_Seccion):
     tipo: Literal["falso"]
 
 
-class LlmOpenai(_PuertoDeModelo):
+TOKENS_DE_CONTEXTO_POR_DEFECTO = 8192
+"""El contexto con el que se lanza llama-server (`-c`)."""
+
+
+class _ConContexto(_Seccion):
+    contexto: int = Field(
+        default=TOKENS_DE_CONTEXTO_POR_DEFECTO, gt=RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
+    )
+    """Tokens de contexto del LLM: el prompt y la respuesta tienen que caber en ellos."""
+
+
+class LlmOpenai(_PuertoDeModelo, _ConContexto):
     tipo: Literal["openai"]
+
+
+class LlmFalso(Falso, _ConContexto):
+    """El LLM de prueba, con el mismo límite de contexto que el de verdad."""
 
 
 class SttParakeet(_PuertoDeModelo):
@@ -182,7 +199,7 @@ class Persona(_Seccion):
 
 
 # Registro cerrado de adaptadores por puerto.
-Llm = Annotated[LlmOpenai | Falso, Field(discriminator="tipo")]
+Llm = Annotated[LlmOpenai | LlmFalso, Field(discriminator="tipo")]
 Stt = Annotated[SttParakeet | Falso, Field(discriminator="tipo")]
 Tts = Annotated[TtsQwentts | Falso, Field(discriminator="tipo")]
 AgenteDelegado = Annotated[AgenteClaude | Falso, Field(discriminator="tipo")]

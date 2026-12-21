@@ -16,6 +16,7 @@ carpeta = "persona"
 [llm]
 tipo = "openai"                              # "openai" | "falso"
 url = "http://127.0.0.1:8081"
+contexto = 8192                              # tokens; llama-server se lanza con este -c
 
 [llm.servidor]
 binario = "~/llama.cpp/build/bin/llama-server"

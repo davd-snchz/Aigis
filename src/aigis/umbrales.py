@@ -19,6 +19,12 @@ PALABRAS_PARA_CONFIRMAR_INTERRUPCION = 1
 VOZ_CONTINUA_PARA_CONFIRMAR_INTERRUPCION_S = 1.5
 """Segundos de voz continua que confirman una Interrupción aunque el STT no dé palabras."""
 
+RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA = 512
+"""Tokens del contexto del LLM que el recorte del historial deja libres para la respuesta.
+
+Las respuestas habladas son cortas: 512 tokens son varios párrafos.
+"""
+
 # Supervisor de servidores de modelos
 
 INACTIVIDAD_HASTA_DORMIR_S = 10 * 60
