@@ -41,3 +41,77 @@ npm run dev     # o Vite en http://localhost:5173, con /api hacia el backend
 
 Al abrir la app se conecta (y Despierta al asistente si estaba Dormido). Mantén pulsado el panel del
 eclipse (o el espacio) mientras hablas y suelta al terminar. T cambia entre el tema oscuro y el claro.
+
+## Tecla global de push-to-talk
+
+Una tecla para hablar aunque la app no tenga el foco. Actúa siempre sobre el Dispositivo activo: al
+pulsar, la voz se calla en él y empieza tu Turno; al soltar, termina. Sin Dispositivo activo no hace nada
+(no Despierta al asistente). Si el backend no está, el fallo solo queda en el log.
+
+El contrato son dos endpoints locales del backend, `POST /api/pulsar` y `POST /api/soltar`, envueltos en
+`aigis ptt press|release`. `ptt` solo lee `[web]` de `config.toml`: no necesita `ANTHROPIC_API_KEY`. En los
+binds, usa la ruta absoluta del binario (`.venv/bin/aigis` tras `uv sync`) y `--config` con la ruta absoluta.
+
+### Hyprland, KDE y GNOME (48 o posterior): portal GlobalShortcuts
+
+`aigis tecla-global` es un demonio que registra el atajo `push-to-talk` con el portal XDG GlobalShortcuts
+y reenvía `Activated` (pulsar) y `Deactivated` (soltar) al backend. El portal solo acepta la app si
+existe su `.desktop` con un `Exec` que esté en disco, en `~/.local/share/applications/aigis.desktop`:
+
+```ini
+[Desktop Entry]
+Type=Application
+Name=Aigis
+Comment=Tecla global de push-to-talk
+Exec=/ruta/a/Aigis/.venv/bin/aigis tecla-global
+NoDisplay=true
+```
+
+En Hyprland, el portal no elige la tecla: se le asigna con un bind al atajo `aigis:push-to-talk`
+(`hyprctl globalshortcuts` lo lista mientras el demonio corre). El dispatcher `global` manda también el
+soltar al levantar la tecla.
+
+```lua
+-- hyprland.lua
+hl.bind("SUPER + F12", hl.dsp.global("aigis:push-to-talk"))
+```
+
+```ini
+# hyprland.conf (sintaxis anterior a Lua)
+bind = SUPER, F12, global, aigis:push-to-talk
+```
+
+En KDE y GNOME, el escritorio pregunta qué tecla usar la primera vez que el demonio registra el atajo.
+
+### sway y otros compositores wlroots
+
+No implementan el portal de atajos: el bind nativo llama a `ptt`. `--no-repeat` evita que la repetición
+de teclado vuelva a pulsar mientras la mantienes.
+
+```
+# ~/.config/sway/config
+bindsym --no-repeat Mod4+F12 exec /ruta/a/Aigis/.venv/bin/aigis --config /ruta/a/config.toml ptt press
+bindsym --release   Mod4+F12 exec /ruta/a/Aigis/.venv/bin/aigis --config /ruta/a/config.toml ptt release
+```
+
+### X11
+
+Con `sxhkd` (`@` es al soltar) o `xbindkeys` (`release +`). En X11 la repetición automática manda pares
+soltar-pulsar mientras se mantiene la tecla, y cortaría el Turno: desactívala para esa tecla con
+`xset -r <keycode>` (`xev` da el keycode; F12 suele ser 96).
+
+```
+# ~/.config/sxhkd/sxhkdrc
+super + F12
+    /ruta/a/Aigis/.venv/bin/aigis --config /ruta/a/config.toml ptt press
+super + @F12
+    /ruta/a/Aigis/.venv/bin/aigis --config /ruta/a/config.toml ptt release
+```
+
+```
+# ~/.xbindkeysrc
+"/ruta/a/Aigis/.venv/bin/aigis --config /ruta/a/config.toml ptt press"
+    Mod4 + F12
+"/ruta/a/Aigis/.venv/bin/aigis --config /ruta/a/config.toml ptt release"
+    release + Mod4 + F12
+```
