@@ -262,3 +262,15 @@ async def test_los_cambios_de_estado_llegan_al_cliente_por_rtvi(instalacion):
         await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["dormido"])
 
     assert dispositivo.estados() == ["dormido", "despertando", "despierto", "dormido"]
+
+
+async def test_mientras_despierta_no_acepta_voz(instalacion):
+    instalacion.controlar("llama-server", "cargando")
+    async with backend_en_marcha(instalacion) as backend:
+        await backend.conectar_dispositivo()
+        await backend.esperar_estado("despertando")
+        assert (await backend.estado())["acepta_voz"] is False
+
+        instalacion.controlar("llama-server", "cargando", activo=False)
+        await backend.esperar_estado("despierto")
+        assert (await backend.estado())["acepta_voz"] is True
