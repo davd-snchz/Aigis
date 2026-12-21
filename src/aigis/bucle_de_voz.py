@@ -144,6 +144,11 @@ def montar_bucle_de_voz(
     )
     estado = EstadoDelAsistente()
 
+    @asistente.event_handler("on_assistant_turn_stopped")
+    async def _fin_del_turno_del_asistente(agregador, mensaje):
+        if mensaje.interrupted and mensaje.content:
+            marcar_corte(contexto)
+
     @usuario.event_handler("on_user_turn_stopped")
     async def _fin_del_turno(agregador, estrategia, mensaje):
         await estado.fin_del_turno_del_usuario(con_palabras=bool(mensaje.content))
@@ -185,6 +190,21 @@ def montar_bucle_de_voz(
         idle_timeout_secs=None,
     )
     return BucleDeVoz(worker=worker, contexto=contexto, stt=stt, llm=llm, tts=tts)
+
+
+MARCA_DE_CORTE = "—"
+"""Cierra el Turno del asistente interrumpido, para que «sigue» o «¿qué ibas a decir?» funcionen."""
+
+
+def marcar_corte(contexto: LLMContext) -> None:
+    """Añade la marca de corte al último Turno del asistente.
+
+    El agregador del asistente ya lo ha escrito con solo lo que llegó a decirse.
+    """
+    for mensaje in reversed(contexto.get_messages()):
+        if mensaje.get("role") == "assistant" and isinstance(mensaje.get("content"), str):
+            mensaje["content"] = mensaje["content"].rstrip() + MARCA_DE_CORTE
+            return
 
 
 def desglose_de_latencia(desglose: LatencyBreakdown) -> str:
