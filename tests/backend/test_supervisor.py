@@ -71,7 +71,7 @@ async def despertar_y_leer_arranques(instalacion) -> dict[str, dict]:
 
 
 LLAMA_FIJOS = (
-    "-ngl 99 -c 8192 -fa on --jinja --reasoning off --reasoning-budget 0 --reasoning-format deepseek"
+    "-ngl 99 -fa on --jinja --reasoning off --reasoning-budget 0 --reasoning-format deepseek"
 )
 
 
@@ -93,6 +93,7 @@ async def test_la_linea_de_comandos_lleva_los_flags_fijos_el_dispositivo_y_lo_ex
     assert llama["argv"][0] == str(raiz / "bin/llama-server")
     assert contiene(llama["argv"], "-m", str(raiz / "modelos/llm.gguf"))
     assert contiene(llama["argv"], *LLAMA_FIJOS.split())
+    assert contiene(llama["argv"], "-c", "8192")
     assert contiene(llama["argv"], "-dev", "Vulkan0")
     host, puerto = config["llm"]["url"].removeprefix("http://").split(":")
     assert contiene(llama["argv"], "--host", host, "--port", puerto)
@@ -110,6 +111,16 @@ async def test_la_linea_de_comandos_lleva_los_flags_fijos_el_dispositivo_y_lo_ex
     assert tts["entorno"]["GGML_BACKEND"] == "Vulkan0"
     assert tts["entorno"]["GGML_VK_VISIBLE_DEVICES"] == "0"
     assert tts["argv"][-2:] == ["--lang", "spanish"]
+
+
+async def test_llama_server_se_lanza_con_el_contexto_de_la_configuracion(instalacion):
+    instalacion.config["llm"]["contexto"] = 4096
+
+    arranques = await despertar_y_leer_arranques(instalacion)
+
+    argv = arranques["llama-server"]["argv"]
+    assert contiene(argv, "-c", "4096")
+    assert "8192" not in argv
 
 
 async def test_el_dispositivo_cpu_se_traduce_para_cada_servidor(instalacion):
