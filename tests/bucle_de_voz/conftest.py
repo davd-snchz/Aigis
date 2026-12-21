@@ -51,3 +51,14 @@ async def voz(config_de_prueba: ConfigDePrueba):
     """El Bucle de voz arrancado con la configuración de prueba tal cual."""
     async with Costura(config_de_prueba.cargar()) as costura:
         yield costura
+
+
+@pytest.fixture
+def registro():
+    """Los mensajes que el backend escribe en el log (loguru), en orden."""
+    from loguru import logger
+
+    mensajes: list[str] = []
+    sink = logger.add(lambda m: mensajes.append(m.record["message"]), level="INFO")
+    yield mensajes
+    logger.remove(sink)

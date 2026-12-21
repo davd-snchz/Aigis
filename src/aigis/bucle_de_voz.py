@@ -33,6 +33,8 @@ from pipecat.frames.frames import (
     VADUserStartedSpeakingFrame,
     VADUserStoppedSpeakingFrame,
 )
+from loguru import logger
+from pipecat.observers.user_bot_latency_observer import LatencyBreakdown, UserBotLatencyObserver
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.processors.aggregators.llm_context import LLMContext
@@ -109,6 +111,12 @@ def montar_bucle_de_voz(configuracion: cfg.Configuracion, transporte: BaseTransp
     async def _fin_del_turno(agregador, estrategia, mensaje):
         await estado.fin_del_turno_del_usuario(con_palabras=bool(mensaje.content))
 
+    latencia = UserBotLatencyObserver()
+
+    @latencia.event_handler("on_latency_breakdown")
+    async def _desglose(observador, desglose: LatencyBreakdown):
+        logger.info(desglose_de_latencia(desglose))
+
     pipeline = Pipeline(
         [
             transporte.input(),
@@ -130,11 +138,21 @@ def montar_bucle_de_voz(configuracion: cfg.Configuracion, transporte: BaseTransp
             enable_metrics=True,
             enable_usage_metrics=True,
         ),
+        observers=[latencia],
         # Por defecto cancela la pipeline tras 5 minutos de silencio; el tiempo
         # sin actividad lo gestiona el supervisor (Dormir), no la pipeline.
         idle_timeout_secs=None,
     )
     return BucleDeVoz(worker=worker, contexto=contexto, stt=stt, llm=llm, tts=tts)
+
+
+def desglose_de_latencia(desglose: LatencyBreakdown) -> str:
+    """El desglose de Pipecat de un Turno, para el log: de qué etapa sale cada parte.
+
+    Es solo para diagnosticar: la Latencia de respuesta se mide en el oído del
+    usuario (banco de latencia), no en el servidor.
+    """
+    return "\n".join(["Latencia del Turno:", *desglose.turn_contribution_lines()])
 
 
 def _crear_stt(stt: cfg.Stt) -> STTService:
