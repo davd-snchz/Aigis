@@ -7,6 +7,7 @@ transporte que se le pasa y el `tipo` de cada puerto en la configuración.
     → PuertaDeVoz            sin modelos listos (Dormido, despertando…) se descarta la voz
     → ControlPushToTalk      pulsar/soltar (client-message RTVI) → frames de Turno y de voz
     → ControlCallar          callar (client-message RTVI) → Interrupción
+    → DetectorDeVoz          modo (client-message RTVI); en manos libres, Silero → frames de Turno y de voz
     → stt
     → agregador del usuario  escribe el Turno del usuario en el contexto
     → UnionDeTurnos          funde el Turno del usuario con el anterior si no hubo respuesta
@@ -41,6 +42,8 @@ from pipecat.frames.frames import (
     VADUserStoppedSpeakingFrame,
 )
 from loguru import logger
+from pipecat.audio.turn.base_turn_analyzer import BaseTurnAnalyzer
+from pipecat.audio.vad.vad_analyzer import VADAnalyzer
 from pipecat.observers.user_bot_latency_observer import LatencyBreakdown, UserBotLatencyObserver
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
@@ -60,13 +63,24 @@ from pipecat.services.tts_service import TTSService
 from pipecat.transports.base_transport import BaseTransport
 from pipecat.turns.user_start import ExternalUserTurnStartStrategy
 from pipecat.turns.user_stop import BaseUserTurnStopStrategy
-from pipecat.turns.user_turn_strategies import UserTurnStrategies
+from pipecat.turns.user_turn_strategies import (
+    StrategyMode,
+    UserTurnStrategies,
+    UserTurnStrategiesParams,
+)
 
 from aigis import configuracion as cfg
 from aigis.adaptadores import parakeet, qwentts
 from aigis.adaptadores.falsos import LlmFalso, SttFalso, TtsFalso
 from aigis.adaptadores.llm import LlmLocal
 from aigis.contexto import RecorteDelContexto, UnionDeTurnos
+from aigis.manos_libres import (
+    DetectorDeVoz,
+    FinTrasSmartTurn,
+    ModoDeEscucha,
+    crear_detector_de_turno,
+    crear_vad,
+)
 
 FRECUENCIA_ENTRADA = 16000
 """Silero y Parakeet trabajan a 16 kHz."""
@@ -121,6 +135,8 @@ def montar_bucle_de_voz(
     acepta_voz: Callable[[], bool] = lambda: True,
     al_pulsar_sin_voz: Callable[[], Awaitable[None]] | None = None,
     al_caer: AlCaer | None = None,
+    vad: VADAnalyzer | None = None,
+    detector_de_turno: BaseTurnAnalyzer | None = None,
 ) -> BucleDeVoz:
     """Monta el Bucle de voz sobre `transporte`.
 
@@ -128,8 +144,11 @@ def montar_bucle_de_voz(
     mientras no lo estén, se descartan el audio y pulsar, y pulsar llama a
     `al_pulsar_sin_voz` (para Despertar). Si el servidor de un puerto no contesta
     a tiempo, se llama a `al_caer(puerto, motivo)` (el supervisor lo reinicia).
+    `vad` y `detector_de_turno` son los de manos libres: Silero y Smart Turn v3.2
+    si no se dan (los tests de la costura 1 ponen unos falsos).
     """
     contexto = LLMContext()
+    modo = ModoDeEscucha()
     def caida(puerto: str) -> Callable[[str], None] | None:
         return (lambda motivo: al_caer(puerto, motivo)) if al_caer else None
 
@@ -141,8 +160,13 @@ def montar_bucle_de_voz(
         user_params=LLMUserAggregatorParams(
             user_turn_strategies=UserTurnStrategies(
                 start=[ExternalUserTurnStartStrategy()],
-                stop=[FinAlSoltar()],
+                stop=[
+                    FinAlSoltar(),
+                    FinTrasSmartTurn(modo, detector_de_turno or crear_detector_de_turno()),
+                ],
             ),
+            # Cada Modo tiene su estrategia de fin: decide la primera que acaba.
+            user_turn_strategies_params=UserTurnStrategiesParams(stop_mode=StrategyMode.FIRST),
             # Pulsar y soltar sin hablar no es un Turno: ni mensaje ni respuesta.
             empty_user_turn=None,
         ),
@@ -172,6 +196,7 @@ def montar_bucle_de_voz(
             PuertaDeVoz(acepta_voz, al_pulsar_sin_voz),
             ControlPushToTalk(),
             ControlCallar(),
+            DetectorDeVoz(modo, vad or crear_vad()),
             stt,
             usuario,
             UnionDeTurnos(),

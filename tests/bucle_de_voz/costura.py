@@ -12,6 +12,9 @@ import itertools
 from collections.abc import Callable
 from typing import Any
 
+import numpy as np
+from pipecat.audio.turn.smart_turn.base_smart_turn import BaseSmartTurn
+from pipecat.audio.vad.vad_analyzer import VADAnalyzer, VADParams
 from pipecat.frames.frames import (
     CancelFrame,
     EndFrame,
@@ -36,8 +39,43 @@ TROZO_DE_MICRO_S = 0.02
 """El micro falso manda silencio en trozos de 20 ms, como una pista WebRTC."""
 
 
+class VadFalso(VADAnalyzer):
+    """Oye voz en cuanto el micro falso manda algo distinto del silencio."""
+
+    def __init__(self):
+        # Sin umbral de volumen: el falso decide solo por la confianza.
+        super().__init__(params=VADParams(min_volume=0))
+
+    def num_frames_required(self) -> int:
+        return int(self.sample_rate * TROZO_DE_MICRO_S)
+
+    def voice_confidence(self, buffer: bytes) -> float:
+        return 1.0 if any(buffer) else 0.0
+
+
+class DetectorDeTurnoFalso(BaseSmartTurn):
+    """Smart Turn con los veredictos fijados desde el test.
+
+    Cada vez que el usuario deja de hablar, toma el siguiente de `veredictos`
+    (True = la frase está completa); agotados, la da por completa.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self.veredictos: list[bool] = []
+
+    def _predict_endpoint(self, audio_array: np.ndarray) -> dict[str, Any]:
+        completa = self.veredictos.pop(0) if self.veredictos else True
+        return {"prediction": int(completa), "probability": 1.0 if completa else 0.0}
+
+
 class _EntradaFalsa(BaseInputTransport):
-    """Un micro siempre abierto que manda silencio a tiempo real, como el del navegador."""
+    """Un micro siempre abierto a tiempo real, como el del navegador.
+
+    Manda silencio, o voz (un tono) mientras `hablando`.
+    """
+
+    hablando = False
 
     async def start(self, frame: StartFrame):
         await super().start(frame)
@@ -54,8 +92,11 @@ class _EntradaFalsa(BaseInputTransport):
 
     async def _mandar_silencio(self):
         frecuencia = self.sample_rate
-        trozo = b"\0" * int(frecuencia * TROZO_DE_MICRO_S) * 2
+        muestras = int(frecuencia * TROZO_DE_MICRO_S)
+        silencio = b"\0" * muestras * 2
+        voz = (np.sin(np.arange(muestras) * 2 * np.pi * 220 / frecuencia) * 8000).astype(np.int16).tobytes()
         while True:
+            trozo = voz if self.hablando else silencio
             await self.push_audio_frame(InputAudioRawFrame(trozo, frecuencia, 1))
             await asyncio.sleep(TROZO_DE_MICRO_S)
 
@@ -107,7 +148,14 @@ class Costura:
 
     def __init__(self, configuracion: Configuracion):
         self.transporte = TransporteFalso()
-        self.bucle = montar_bucle_de_voz(configuracion, self.transporte)
+        self.vad = VadFalso()
+        self.detector_de_turno = DetectorDeTurnoFalso()
+        self.bucle = montar_bucle_de_voz(
+            configuracion,
+            self.transporte,
+            vad=self.vad,
+            detector_de_turno=self.detector_de_turno,
+        )
         self._ids = itertools.count(1)
 
     # Adaptadores falsos: su `guion` se fija desde el test.
@@ -172,6 +220,20 @@ class Costura:
 
     async def soltar(self):
         await self.mensaje_cliente("soltar")
+
+    async def empezar_a_hablar(self):
+        """El micro empieza a mandar voz (para manos libres)."""
+        self.transporte.entrada.hablando = True
+
+    async def dejar_de_hablar(self):
+        self.transporte.entrada.hablando = False
+
+    async def decir(self, texto: str, segundos: float = 0.4):
+        """Habla `segundos` al micro y calla; el STT falso lo transcribe como `texto`."""
+        self.stt.guion.append(texto)
+        await self.empezar_a_hablar()
+        await asyncio.sleep(segundos)
+        await self.dejar_de_hablar()
 
     async def esperar(self, condicion: Callable[[], object], timeout: float = 5.0):
         """Espera a que se cumpla la condición; falla si no se cumple a tiempo."""
