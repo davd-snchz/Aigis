@@ -124,6 +124,13 @@ export function useAsistente() {
     setRegistro((r) => r.map((e) => (e.id === id ? cambio(e) : e)));
   }, []);
 
+  /** La palabra del estado se tacha un momento: el asistente ha sido interrumpido. */
+  const tachar = useCallback(() => {
+    setTachado(true);
+    clearTimeout(tachadoHasta.current);
+    tachadoHasta.current = window.setTimeout(() => setTachado(false), TACHADO_MS);
+  }, []);
+
   const anotar = useCallback((entrada: Omit<Entrada, "id">) => {
     const id = ++siguienteId;
     setRegistro((r) => [...r, { ...entrada, id }]);
@@ -233,6 +240,8 @@ export function useAsistente() {
     if (modoRef.current === "manos_libres") {
       // Sin pulsar ni soltar: el Turno empieza al oír la voz y acaba al decidirlo el servidor.
       if (datos.estado === "escuchando" && anterior !== "escuchando") {
+        // Hablar encima es una Interrupción, como pulsar.
+        if (anterior === "hablando" || anterior === "pensando") tachar();
         marcas.current = {};
         usuarioActual.current = asistenteActual.current = null;
       } else if (anterior === "escuchando" && datos.estado === "pensando") {
@@ -288,12 +297,9 @@ export function useAsistente() {
       const estado = servidor?.estado;
       altavoz.reanudar();
       altavoz.callar(instante, estado === "hablando");
-      if (estado !== "hablando" && estado !== "pensando") return;
-      setTachado(true);
-      clearTimeout(tachadoHasta.current);
-      tachadoHasta.current = window.setTimeout(() => setTachado(false), TACHADO_MS);
+      if (estado === "hablando" || estado === "pensando") tachar();
     },
-    [altavoz, servidor],
+    [altavoz, servidor, tachar],
   );
 
   const pulsar = useCallback((instante = performance.now()) => {
