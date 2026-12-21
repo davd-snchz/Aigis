@@ -4,6 +4,7 @@ import { useEffect, useState, type PointerEvent } from "react";
 import { useAsistente, type Entrada, type Latencias, type Visual } from "./asistente";
 import { Eclipse } from "./Eclipse";
 import { Onda } from "./Onda";
+import { useMantenerPantalla } from "./pantalla";
 import { useTema } from "./tema";
 
 const PALABRA: Record<Visual, string> = {
@@ -69,6 +70,7 @@ export function App() {
   const nombre = useNombreDelProducto();
 
   const manosLibres = modo === "manos_libres";
+  useMantenerPantalla(manosLibres);
 
   // Mantener pulsado el espacio, con la app enfocada (solo en push-to-talk); Esc calla.
   useEffect(() => {
