@@ -92,6 +92,7 @@ class Dispositivo:
             )
         respuesta.raise_for_status()
         respuesta = respuesta.json()
+        self.pc_id = respuesta["pc_id"]
         await self._pc.setRemoteDescription(
             RTCSessionDescription(sdp=respuesta["sdp"], type=respuesta["type"])
         )

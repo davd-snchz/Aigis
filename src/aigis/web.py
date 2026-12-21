@@ -5,6 +5,8 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from pipecat.transports.smallwebrtc.request_handler import (
+    IceCandidate,
+    SmallWebRTCPatchRequest,
     SmallWebRTCRequest,
     SmallWebRTCRequestHandler,
 )
@@ -46,5 +48,16 @@ def crear_app(configuracion: Configuracion, *, esperar: Esperar = asyncio.sleep)
         return await senalizacion.handle_web_request(
             SmallWebRTCRequest.from_dict(peticion), al_conectar
         )
+
+    @app.patch("/api/offer")
+    async def candidatos_ice(peticion: dict) -> dict:
+        """Trickle ICE: el cliente manda sus candidatos según los descubre."""
+        await senalizacion.handle_patch_request(
+            SmallWebRTCPatchRequest(
+                pc_id=peticion["pc_id"],
+                candidates=[IceCandidate(**c) for c in peticion.get("candidates", [])],
+            )
+        )
+        return {"estado": "ok"}
 
     return app
