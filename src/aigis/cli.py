@@ -36,6 +36,13 @@ def _parser() -> argparse.ArgumentParser:
     )
     dormir.add_argument("--config", type=Path, default=argparse.SUPPRESS)
     dormir.set_defaults(orden=_dormir)
+    ptt = ordenes.add_parser(
+        "ptt",
+        help="tecla global de push-to-talk: pulsa o suelta en el Dispositivo activo",
+    )
+    ptt.add_argument("--config", type=Path, default=argparse.SUPPRESS)
+    ptt.add_argument("accion", choices=("press", "release"))
+    ptt.set_defaults(orden=_ptt)
     return parser
 
 
@@ -74,6 +81,21 @@ def _dormir(args: argparse.Namespace) -> int:
         return 1
     print("Dormido.")
     return 0
+
+
+def _ptt(args: argparse.Namespace) -> int:
+    """Para los binds del escritorio (sway, X11…): si el backend no está, solo queda el error."""
+    from aigis import tecla_global
+
+    try:
+        web = configuracion.cargar_web(args.config)
+    except configuracion.ConfiguracionInvalida as error:
+        print(f"Configuración no válida: {args.config}", file=sys.stderr)
+        for linea in error.errores:
+            print(f"  - {linea}", file=sys.stderr)
+        return 1
+    accion = tecla_global.pulsar if args.accion == "press" else tecla_global.soltar
+    return 0 if accion(tecla_global.url_del_backend(web)) else 1
 
 
 def _validar_config(args: argparse.Namespace) -> int:

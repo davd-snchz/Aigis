@@ -250,6 +250,24 @@ def cargar(ruta: Path) -> Configuracion:
         raise ConfiguracionInvalida(_describir(error, datos)) from error
 
 
+def cargar_web(ruta: Path) -> Web:
+    """Lee solo `[web]`: dónde escucha el backend.
+
+    Para los clientes del backend (la tecla global), que no lanzan nada y pueden
+    correr sin los secretos del backend, p. ej. desde un bind del escritorio.
+    """
+    try:
+        datos = tomllib.loads(ruta.read_text())
+    except OSError as error:
+        raise ConfiguracionInvalida([f"{ruta}: no se puede leer ({error.strerror})"]) from error
+    except tomllib.TOMLDecodeError as error:
+        raise ConfiguracionInvalida([f"{ruta}: TOML mal formado ({error})"]) from error
+    try:
+        return Web.model_validate(datos.get("web", {}))
+    except ValidationError as error:
+        raise ConfiguracionInvalida(_describir(error, datos.get("web", {}))) from error
+
+
 def _describir(error: ValidationError, datos: dict) -> list[str]:
     return [
         f"{_clave(detalle['loc'], datos)}: {detalle['msg']}"
