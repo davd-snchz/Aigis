@@ -75,7 +75,11 @@ export type Entrada = {
 /** Cuánto se ve tachada la palabra del estado tras una Interrupción. */
 const TACHADO_MS = 1500;
 
-/** Las marcas del Turno en curso, en `performance.now()` del cliente. */
+/**
+ * Las marcas del Turno en curso, en `performance.now()` del cliente. En manos libres
+ * no hay soltar: se toma el fin del Turno que decide el servidor, así que las latencias
+ * no cuentan la espera de Smart Turn.
+ */
 type Marcas = { soltar?: number; aviso?: number; audio?: number };
 
 let siguienteId = 0;
@@ -109,6 +113,9 @@ export function useAsistente() {
   const pulsadoRef = useRef(false);
   const conectandoRef = useRef(false);
   const marcas = useRef<Marcas>({});
+  const estadoAnterior = useRef<string | undefined>(undefined);
+  const modoRef = useRef(modo);
+  modoRef.current = modo;
   const usuarioActual = useRef<number | null>(null);
   const asistenteActual = useRef<number | null>(null);
 
@@ -196,6 +203,7 @@ export function useAsistente() {
   useRTVIClientEvent(RTVIEvent.Disconnected, () => {
     setConexion("desconectado");
     setListo(false);
+    estadoAnterior.current = undefined;
     setServidor(null);
     setTranscribiendo(false);
   });
@@ -219,7 +227,18 @@ export function useAsistente() {
       return;
     }
     if (datos?.tipo !== "estado") return;
+    const anterior = estadoAnterior.current;
+    estadoAnterior.current = datos.estado;
     setServidor(datos);
+    if (modoRef.current === "manos_libres") {
+      // Sin pulsar ni soltar: el Turno empieza al oír la voz y acaba al decidirlo el servidor.
+      if (datos.estado === "escuchando" && anterior !== "escuchando") {
+        marcas.current = {};
+        usuarioActual.current = asistenteActual.current = null;
+      } else if (anterior === "escuchando" && datos.estado === "pensando") {
+        marcas.current = { soltar: performance.now() };
+      }
+    }
     if (datos.estado !== "escuchando" && datos.estado !== "pensando" && datos.estado !== "hablando") {
       // Fin del Turno (o pulsar y soltar sin decir nada): no hay más que esperar.
       setTranscribiendo(false);
