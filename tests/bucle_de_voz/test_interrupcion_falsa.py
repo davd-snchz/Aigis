@@ -32,7 +32,9 @@ async def test_voz_mientras_habla_avisa_de_una_posible_interrupcion_y_el_asisten
     await voz.esperar(lambda: _avisos(voz, "posible_interrupcion"))
     await voz.durante(0.8)
 
-    assert _avisos(voz, "posible_interrupcion") == [{"tipo": "posible_interrupcion", "ganancia": 0.2}]
+    assert _avisos(voz, "posible_interrupcion") == [
+        {"tipo": "posible_interrupcion", "ganancia": 0.2}
+    ]
     assert voz.estados[-1] == "hablando"
     assert _avisos(voz, "corte") == []
 

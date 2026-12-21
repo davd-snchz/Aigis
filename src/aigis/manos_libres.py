@@ -64,9 +64,9 @@ class DetectorDeVoz(VADProcessor):
     """Atiende el cambio de Modo y, en manos libres, detecta la voz del usuario.
 
     Al empezar la voz propone el inicio del Turno, como pulsar en push-to-talk
-    (y con él llega la Interrupción); el inicio y el fin de la voz delimitan
-    además los segmentos que transcribe el STT. En push-to-talk el audio pasa
-    sin analizarlo.
+    (`InicioDelTurno` decide si interrumpe ya o es una posible Interrupción); el
+    inicio y el fin de la voz delimitan además los segmentos que transcribe el
+    STT. En push-to-talk el audio pasa sin analizarlo.
     """
 
     def __init__(self, modo: ModoDeEscucha, vad: VADAnalyzer):
@@ -138,7 +138,10 @@ def mensaje_de_posible_interrupcion() -> dict:
 
 
 MENSAJE_DE_RECUPERAR_VOLUMEN = {"tipo": "recuperar_volumen"}
-"""El `server-message` RTVI que devuelve la voz del asistente a su volumen: la Interrupción era falsa."""
+"""El `server-message` RTVI que devuelve la voz del asistente a su volumen.
+
+La Interrupción era falsa, o el asistente ha acabado de hablar mientras se decidía.
+"""
 
 
 class InicioDelTurno(BaseUserTurnStartStrategy):
