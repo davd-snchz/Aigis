@@ -43,6 +43,12 @@ def _parser() -> argparse.ArgumentParser:
     ptt.add_argument("--config", type=Path, default=argparse.SUPPRESS)
     ptt.add_argument("accion", choices=("press", "release"))
     ptt.set_defaults(orden=_ptt)
+    tecla = ordenes.add_parser(
+        "tecla-global",
+        help="demonio que registra la tecla de push-to-talk con el portal XDG GlobalShortcuts",
+    )
+    tecla.add_argument("--config", type=Path, default=argparse.SUPPRESS)
+    tecla.set_defaults(orden=_tecla_global)
     return parser
 
 
@@ -83,19 +89,40 @@ def _dormir(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cargar_web(ruta: Path) -> configuracion.Web | None:
+    try:
+        return configuracion.cargar_web(ruta)
+    except configuracion.ConfiguracionInvalida as error:
+        print(f"Configuración no válida: {ruta}", file=sys.stderr)
+        for linea in error.errores:
+            print(f"  - {linea}", file=sys.stderr)
+        return None
+
+
 def _ptt(args: argparse.Namespace) -> int:
     """Para los binds del escritorio (sway, X11…): si el backend no está, solo queda el error."""
     from aigis import tecla_global
 
-    try:
-        web = configuracion.cargar_web(args.config)
-    except configuracion.ConfiguracionInvalida as error:
-        print(f"Configuración no válida: {args.config}", file=sys.stderr)
-        for linea in error.errores:
-            print(f"  - {linea}", file=sys.stderr)
+    if (web := _cargar_web(args.config)) is None:
         return 1
     accion = tecla_global.pulsar if args.accion == "press" else tecla_global.soltar
     return 0 if accion(tecla_global.url_del_backend(web)) else 1
+
+
+def _tecla_global(args: argparse.Namespace) -> int:
+    import asyncio
+
+    from aigis import portal_atajos, tecla_global
+
+    if (web := _cargar_web(args.config)) is None:
+        return 1
+    try:
+        asyncio.run(portal_atajos.demonio(tecla_global.url_del_backend(web)))
+    except portal_atajos.PortalNoDisponible as error:
+        print(f"No se pudo registrar la tecla con el portal GlobalShortcuts: {error}", file=sys.stderr)
+        print("En sway, otros wlroots y X11, usa un bind nativo que llame a `ptt`.", file=sys.stderr)
+        return 1
+    return 0
 
 
 def _validar_config(args: argparse.Namespace) -> int:
