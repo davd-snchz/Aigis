@@ -14,7 +14,7 @@ El tipo se saca del nombre del binario. Junto a la instalación de prueba:
 - `control/<binario>.cuelga`: mientras exista, el servidor sigue vivo pero no
   contesta a ninguna petición (como un servidor colgado).
 
-tts-server responde en PCM s16le a 24 kHz con un tono constante, no silencio,
+tts-server responde en PCM s16le a 24 kHz con un tono, no silencio,
 para que el test distinga su audio del de relleno.
 """
 
@@ -133,7 +133,8 @@ class Manejador(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "audio/pcm")
         self.end_headers()
-        trozo = struct.pack("<h", 1000) * 480  # 20 ms a 24 kHz
+        # Onda cuadrada de 600 Hz: un tono constante (continua) lo borraría Opus.
+        trozo = (struct.pack("<h", 1000) * 20 + struct.pack("<h", -1000) * 20) * 12  # 20 ms a 24 kHz
         for _ in range(5 * len(peticion["input"].split())):
             self.wfile.write(trozo)
             self.wfile.flush()
