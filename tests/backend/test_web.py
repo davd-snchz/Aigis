@@ -38,3 +38,22 @@ async def test_sirve_el_build_del_cliente_en_el_mismo_origen(instalacion, tmp_pa
     assert portada.text == "<title>cliente</title>"
     assert script.text == "console.log('hola')"
     assert estado.json()["estado"] == "dormido"
+
+
+async def test_el_manifest_de_la_app_lleva_el_nombre_del_producto(instalacion, tmp_path):
+    cliente = tmp_path / "dist"
+    cliente.mkdir()
+    (cliente / "manifest.webmanifest").write_text(
+        '{"name": "", "display": "standalone",'
+        ' "icons": [{"src": "/iconos/icono-512.png", "sizes": "512x512", "type": "image/png"}]}'
+    )
+    async with backend_en_marcha(instalacion, cliente=cliente) as backend:
+        respuesta = await backend.http.get("/manifest.webmanifest")
+
+    assert respuesta.headers["content-type"] == "application/manifest+json"
+    manifest = respuesta.json()
+    assert manifest["name"] == manifest["short_name"] == "Producto"
+    assert manifest["display"] == "standalone"
+    assert manifest["icons"] == [
+        {"src": "/iconos/icono-512.png", "sizes": "512x512", "type": "image/png"}
+    ]

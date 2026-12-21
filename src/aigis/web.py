@@ -4,12 +4,14 @@ Sirve también el build del cliente web en el mismo origen, sin CORS.
 """
 
 import asyncio
+import json
 import time
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from loguru import logger
 from fastapi.staticfiles import StaticFiles
 from pipecat.transports.smallwebrtc.request_handler import (
@@ -88,8 +90,20 @@ def crear_app(
         )
         return {"estado": "ok"}
 
-    # Lo último: las rutas de la API van antes que los ficheros del cliente.
     cliente = cliente or CLIENTE
+
+    @app.get("/manifest.webmanifest")
+    async def manifest() -> JSONResponse:
+        """El manifest de la PWA que genera el build, con el nombre del producto.
+
+        Así el rebranding solo cambia `nombre_producto`, sin volver a compilar el cliente.
+        """
+        fichero = cliente / "manifest.webmanifest"
+        datos = json.loads(fichero.read_text()) if fichero.is_file() else {}
+        datos["name"] = datos["short_name"] = configuracion.nombre_producto
+        return JSONResponse(datos, media_type="application/manifest+json")
+
+    # Lo último: las rutas de la API van antes que los ficheros del cliente.
     if cliente.is_dir():
         app.mount("/", StaticFiles(directory=cliente, html=True), name="cliente")
     else:
