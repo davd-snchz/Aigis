@@ -1,6 +1,7 @@
 """API HTTP del backend (FastAPI). Escucha solo en local."""
 
 import asyncio
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from pipecat.transports.smallwebrtc.request_handler import (
@@ -17,7 +18,14 @@ def crear_app(configuracion: Configuracion, *, esperar: Esperar = asyncio.sleep)
     supervisor = Supervisor(configuracion, esperar=esperar)
     senalizacion = SmallWebRTCRequestHandler()
     conexiones: set[asyncio.Task] = set()
-    app = FastAPI(title=configuracion.nombre_producto)
+
+    @asynccontextmanager
+    async def ciclo_de_vida(_app):
+        yield
+        await senalizacion.close()
+        await supervisor.cerrar()
+
+    app = FastAPI(title=configuracion.nombre_producto, lifespan=ciclo_de_vida)
 
     @app.get("/api/estado")
     async def estado() -> dict:

@@ -1,6 +1,7 @@
 """El backend como proceso: `aigis servir`, `aigis dormir` y que no deje huérfanos."""
 
 import asyncio
+import signal
 from contextlib import asynccontextmanager
 
 import httpx
@@ -63,3 +64,14 @@ async def test_dormir_desde_el_cli_descarga_los_servidores_con_un_dispositivo(in
         assert await estado() == "dormido"
         assert servidores_vivos(instalacion) == []
         await dispositivo.desconectar()
+
+
+async def test_si_el_backend_se_para_no_quedan_servidores(instalacion):
+    async with servir(instalacion) as (proceso, url, estado):
+        dispositivo = await despertar(url, estado)
+
+        proceso.send_signal(signal.SIGTERM)
+        await asyncio.to_thread(proceso.wait, 15)
+        await dispositivo.desconectar()
+
+    assert servidores_vivos(instalacion) == []

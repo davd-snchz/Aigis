@@ -122,6 +122,11 @@ class Supervisor:
                 await servidores.registrar_voz(tts, self._configuracion.persona)
             self._cambiar(Estado.DESPIERTO)
 
+    async def cerrar(self) -> None:
+        """Al parar el backend: sin temporizadores y sin servidores de modelos."""
+        self._cancelar_temporizador()
+        await self.dormir()
+
     async def dormir(self) -> None:
         """Descarga los servidores de modelos, haya o no Dispositivo activo."""
         if self._despertar is not None:
