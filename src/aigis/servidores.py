@@ -110,6 +110,9 @@ class Proceso:
                 while not await _responde(cliente, ruta):
                     await asyncio.sleep(INTERVALO_DE_SONDEO_S)
 
+    async def esperar_fin(self) -> int:
+        """Vuelve cuando el proceso termina, con su código de salida."""
+        return await self._proceso.wait()
 
     async def parar(self, esperar) -> None:
         """SIGTERM y, si no ha terminado a los 5 s (medidos con `esperar`), SIGKILL."""

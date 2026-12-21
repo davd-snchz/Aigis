@@ -30,5 +30,8 @@ REINICIOS_ANTES_DE_AVERIA = 3
 VENTANA_DE_REINICIOS_S = 2 * 60
 """Ventana, en segundos, en la que se cuentan las caídas."""
 
+ESPERA_ANTES_DE_REINICIAR_S = 1
+"""Backoff antes de relanzar un servidor caído; se dobla con cada caída dentro de la ventana."""
+
 ESPERA_ENTRE_SIGTERM_Y_SIGKILL_S = 5
 """Segundos que tiene un servidor para terminar tras SIGTERM antes de recibir SIGKILL."""

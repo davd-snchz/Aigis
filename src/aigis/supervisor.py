@@ -46,7 +46,12 @@ class Supervisor:
         self._esperar = esperar
         self._cambio = CambioDeEstado(Estado.DORMIDO)
         self._suscritos: list[AlCambiarEstado] = []
-        self._procesos: list[servidores.Proceso] = []
+        self._procesos: dict[str, servidores.Proceso] = {}
+        self._vigilantes: list[asyncio.Task] = []
+        self._listos: dict[str, bool] = {}
+        self._voz_pendiente = False
+        self._listos_cambiaron = asyncio.Event()
+        self._caidas = 0
         self._conectados = 0
         self._temporizador: asyncio.Task | None = None
         self._despertar: asyncio.Task | None = None
@@ -112,14 +117,65 @@ class Supervisor:
         que termine y después Despierta.
         """
         async with self._transicion:
-            if self.estado is Estado.DESPIERTO:
+            if self.estado is Estado.DESPIERTO or self._vigilantes:
                 return
             self._cambiar(Estado.DESPERTANDO)
-            for lanzamiento in servidores.lanzamientos(self._configuracion):
-                self._procesos.append(await servidores.Proceso.lanzar(lanzamiento))
-            await asyncio.gather(*(p.esperar_listo() for p in self._procesos))
-            if isinstance(tts := self._configuracion.tts, TtsQwentts):
+            self._voz_pendiente = isinstance(self._configuracion.tts, TtsQwentts)
+            lanzamientos = servidores.lanzamientos(self._configuracion)
+            self._listos = {l.nombre: False for l in lanzamientos}
+            self._vigilantes = [asyncio.create_task(self._vigilar(l)) for l in lanzamientos]
+            self._vigilantes.append(asyncio.create_task(self._completar_despertar()))
+            self._listos_cambiaron.set()
+        while self.estado is Estado.DESPERTANDO:
+            await self._esperar_cambio()
+
+    async def _esperar_cambio(self) -> None:
+        cambio = asyncio.get_running_loop().create_future()
+        darse_de_baja = self.suscribir(lambda _c: cambio.done() or cambio.set_result(None))
+        try:
+            await cambio
+        finally:
+            darse_de_baja()
+
+    async def _vigilar(self, lanzamiento: servidores.Lanzamiento) -> None:
+        """Lleva un servidor: lo lanza, espera a que esté listo y lo relanza si se cae."""
+        nombre = lanzamiento.nombre
+        while True:
+            proceso = await servidores.Proceso.lanzar(lanzamiento)
+            self._procesos[nombre] = proceso
+            fin = asyncio.ensure_future(proceso.esperar_fin())
+            listo = asyncio.ensure_future(proceso.esperar_listo())
+            try:
+                await asyncio.wait({fin, listo}, return_when=asyncio.FIRST_COMPLETED)
+                if not fin.done():
+                    self._marcar_listo(nombre, True)
+                    await fin
+            finally:
+                listo.cancel()
+                fin.cancel()
+            self._marcar_listo(nombre, False)
+            if nombre == "tts":
+                self._voz_pendiente = isinstance(self._configuracion.tts, TtsQwentts)
+            self._cambiar(Estado.DESPERTANDO)
+            self._caidas += 1
+            await self._esperar(umbrales.ESPERA_ANTES_DE_REINICIAR_S * 2 ** (self._caidas - 1))
+
+    def _marcar_listo(self, nombre: str, listo: bool) -> None:
+        self._listos[nombre] = listo
+        self._listos_cambiaron.set()
+
+    async def _completar_despertar(self) -> None:
+        """Cuando todos están listos, registra la voz si hace falta y pasa a despierto."""
+        while True:
+            await self._listos_cambiaron.wait()
+            self._listos_cambiaron.clear()
+            if not all(self._listos.values()) or self.estado is not Estado.DESPERTANDO:
+                continue
+            if self._voz_pendiente and isinstance(tts := self._configuracion.tts, TtsQwentts):
                 await servidores.registrar_voz(tts, self._configuracion.persona)
+                self._voz_pendiente = False
+                if not all(self._listos.values()):
+                    continue
             self._cambiar(Estado.DESPIERTO)
 
     async def cerrar(self) -> None:
@@ -133,5 +189,12 @@ class Supervisor:
             self._despertar.cancel()
         async with self._transicion:
             self._cambiar(Estado.DORMIDO)
-            procesos, self._procesos = self._procesos, []
-            await asyncio.gather(*(p.parar(self._esperar) for p in procesos))
+            await self._descargar()
+
+    async def _descargar(self) -> None:
+        vigilantes, self._vigilantes = self._vigilantes, []
+        for vigilante in vigilantes:
+            vigilante.cancel()
+        await asyncio.gather(*vigilantes, return_exceptions=True)
+        procesos, self._procesos = list(self._procesos.values()), {}
+        await asyncio.gather(*(p.parar(self._esperar) for p in procesos))
