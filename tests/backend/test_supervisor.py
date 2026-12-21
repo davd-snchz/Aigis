@@ -9,7 +9,7 @@ import asyncio
 import base64
 
 from aigis.servidores import VOZ_PERSONA
-from tests.backend.backend import backend_en_marcha, esperar_hasta
+from tests.backend.backend import backend_en_marcha, esperar_hasta, vivo
 
 
 async def test_al_arrancar_esta_dormido_y_no_lanza_ningun_servidor(instalacion):
@@ -140,3 +140,44 @@ async def test_los_puertos_falsos_no_lanzan_nada(instalacion):
     arranques = await despertar_y_leer_arranques(instalacion)
 
     assert set(arranques) == {"llama-server"}
+
+
+def pids(instalacion) -> list[int]:
+    return [e["pid"] for e in instalacion.registro("arranque")]
+
+
+async def test_dormir_descarga_los_servidores_aunque_haya_un_dispositivo(instalacion):
+    async with backend_en_marcha(instalacion) as backend:
+        await backend.conectar_dispositivo()
+        await backend.esperar_estado("despierto")
+
+        respuesta = await backend.http.post("/api/dormir")
+
+        assert respuesta.status_code == 200
+        assert (await backend.estado())["estado"] == "dormido"
+        assert not any(vivo(pid) for pid in pids(instalacion))
+        assert {e["servidor"] for e in instalacion.registro("sigterm")} == set(SERVIDORES)
+
+
+def pid_de(instalacion, servidor: str) -> int:
+    return next(e["pid"] for e in reversed(instalacion.registro("arranque")) if e["servidor"] == servidor)
+
+
+async def test_si_sigterm_no_basta_recibe_sigkill_a_los_cinco_segundos(instalacion):
+    instalacion.controlar("tts-server", "ignora-sigterm")
+    async with backend_en_marcha(instalacion) as backend:
+        await backend.conectar_dispositivo()
+        await backend.esperar_estado("despierto")
+        tts = pid_de(instalacion, "tts-server")
+
+        dormir = asyncio.create_task(backend.http.post("/api/dormir"))
+        await esperar_hasta(lambda: len(instalacion.registro("sigterm")) == 3)
+        await esperar_hasta(backend.reloj.hay_esperas)
+        backend.reloj.avanzar(4.9)
+        await asyncio.sleep(0.2)
+        assert vivo(tts)
+        assert not dormir.done()
+
+        backend.reloj.avanzar(0.1)
+        assert (await dormir).status_code == 200
+        assert not vivo(tts)

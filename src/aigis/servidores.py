@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 import httpx
 
+from aigis import umbrales
 from aigis.configuracion import Configuracion, LlmOpenai, Persona, SttParakeet, TtsQwentts
 
 PuertoDeModelo = LlmOpenai | SttParakeet | TtsQwentts
@@ -105,6 +106,19 @@ class Proceso:
             for ruta in self.lanzamiento.salud:
                 while not await _responde(cliente, ruta):
                     await asyncio.sleep(INTERVALO_DE_SONDEO_S)
+
+
+    async def parar(self, esperar) -> None:
+        """SIGTERM y, si no ha terminado a los 5 s (medidos con `esperar`), SIGKILL."""
+        if self._proceso.returncode is None:
+            self._proceso.terminate()
+        terminado = asyncio.ensure_future(self._proceso.wait())
+        plazo = asyncio.ensure_future(esperar(umbrales.ESPERA_ENTRE_SIGTERM_Y_SIGKILL_S))
+        await asyncio.wait({terminado, plazo}, return_when=asyncio.FIRST_COMPLETED)
+        plazo.cancel()
+        if not terminado.done():
+            self._proceso.kill()
+        await terminado
 
 
 async def _responde(cliente: httpx.AsyncClient, ruta: str) -> bool:

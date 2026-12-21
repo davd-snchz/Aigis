@@ -45,6 +45,12 @@ class Supervisor:
             await servidores.registrar_voz(tts, self._configuracion.persona)
         self.estado = Estado.DESPIERTO
 
+    async def dormir(self) -> None:
+        """Descarga los servidores de modelos, haya o no Dispositivo activo."""
+        self.estado = Estado.DORMIDO
+        procesos, self._procesos = self._procesos, []
+        await asyncio.gather(*(p.parar(self._esperar) for p in procesos))
+
     def _en_segundo_plano(self, corrutina: Awaitable) -> None:
         tarea = asyncio.ensure_future(corrutina)
         self._tareas.add(tarea)

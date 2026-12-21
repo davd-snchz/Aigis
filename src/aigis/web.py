@@ -23,6 +23,11 @@ def crear_app(configuracion: Configuracion, *, esperar: Esperar = asyncio.sleep)
     async def estado() -> dict:
         return {"estado": supervisor.estado, "acepta_voz": supervisor.acepta_voz}
 
+    @app.post("/api/dormir")
+    async def dormir() -> dict:
+        await supervisor.dormir()
+        return {"estado": supervisor.estado}
+
     @app.post("/api/offer")
     async def offer(peticion: dict) -> dict:
         async def al_conectar(nueva):
