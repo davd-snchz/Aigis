@@ -182,3 +182,19 @@ async def test_los_timeouts_del_adaptador_tambien_llevan_a_la_averia(instalacion
 
         await backend.esperar_estado("averia")
         assert "el LLM no contestó a tiempo" in (await backend.estado())["motivo"]
+
+
+async def test_si_un_servidor_muere_mientras_despierta_tambien_se_reinicia(instalacion):
+    instalacion.controlar("llama-server", "cargando")
+    async with backend_en_marcha(instalacion) as backend:
+        await backend.conectar_dispositivo()
+        await esperar_hasta(lambda: arranques_de(instalacion, "llama-server"))
+
+        matar(instalacion, "llama-server")
+        await esperar_hasta(backend.reloj.hay_esperas)
+        instalacion.controlar("llama-server", "cargando", activo=False)
+        backend.reloj.avanzar(1)
+
+        await backend.esperar_estado("despierto")
+        assert len(arranques_de(instalacion, "llama-server")) == 2
+        assert len(instalacion.registro("voz")) == 1
