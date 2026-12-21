@@ -60,5 +60,12 @@ VENTANA_DE_CAIDAS_S = 2 * 60
 ESPERA_ANTES_DE_REINICIAR_S = 1
 """Backoff antes de relanzar un servidor caído; se dobla con cada caída dentro de la ventana."""
 
+PLAZO_PARA_ESTAR_LISTO_S = 180
+"""Segundos que tiene un servidor recién lanzado para pasar sus health checks.
+
+Cargar el modelo más grande en la GPU tarda decenas de segundos; uno que no
+termina en tres minutos está colgado: se mata y cuenta como caída.
+"""
+
 ESPERA_ENTRE_SIGTERM_Y_SIGKILL_S = 5
 """Segundos que tiene un servidor para terminar tras SIGTERM antes de recibir SIGKILL."""

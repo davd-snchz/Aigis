@@ -9,6 +9,7 @@ import asyncio
 import os
 import signal
 
+from aigis import umbrales
 from tests.backend.backend import backend_en_marcha, esperar_hasta, vivo
 
 
@@ -198,3 +199,22 @@ async def test_si_un_servidor_muere_mientras_despierta_tambien_se_reinicia(insta
         await backend.esperar_estado("despierto")
         assert len(arranques_de(instalacion, "llama-server")) == 2
         assert len(instalacion.registro("voz")) == 1
+
+
+async def test_un_servidor_que_no_esta_listo_a_tiempo_al_despertar_cuenta_como_caida(
+    instalacion, monkeypatch
+):
+    monkeypatch.setattr(umbrales, "PLAZO_PARA_ESTAR_LISTO_S", 0.5)
+    instalacion.controlar("llama-server", "cuelga")
+    async with backend_en_marcha(instalacion) as backend:
+        await backend.conectar_dispositivo()
+        await esperar_hasta(lambda: arranques_de(instalacion, "llama-server"))
+        colgado = arranques_de(instalacion, "llama-server")[-1]["pid"]
+
+        await esperar_hasta(lambda: not vivo(colgado))
+        instalacion.controlar("llama-server", "cuelga", activo=False)
+        await esperar_hasta(backend.reloj.hay_esperas)
+        backend.reloj.avanzar(1)
+
+        await backend.esperar_estado("despierto")
+        assert len(arranques_de(instalacion, "llama-server")) == 2

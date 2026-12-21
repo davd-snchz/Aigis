@@ -171,10 +171,21 @@ class Supervisor:
             fin = asyncio.ensure_future(proceso.esperar_fin())
             listo = asyncio.ensure_future(proceso.esperar_listo())
             try:
-                await asyncio.wait({fin, listo}, return_when=asyncio.FIRST_COMPLETED)
-                if not fin.done():
+                await asyncio.wait(
+                    {fin, listo},
+                    timeout=umbrales.PLAZO_PARA_ESTAR_LISTO_S,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if not fin.done() and not listo.done():
+                    # Colgado al cargar: nadie más lo mataría, porque aún no acepta voz.
+                    self._motivos_de_caida[nombre] = (
+                        f"el servidor del {nombre} no ha estado listo en "
+                        f"{umbrales.PLAZO_PARA_ESTAR_LISTO_S:g} s"
+                    )
+                    proceso.matar()
+                elif not fin.done():
                     self._marcar_listo(nombre, True)
-                    await fin
+                await fin
             finally:
                 listo.cancel()
                 fin.cancel()
