@@ -19,6 +19,14 @@ INSTRUCCIONES = (
 
 
 class AgenteClaude:
+    """El puerto `AgenteDelegado` sobre `claude_agent_sdk.query`.
+
+    Llegar al límite de turnos o de presupuesto, o cualquier error del SDK que
+    acabe en un `result` fallido, es un Resultado fallido con el motivo.
+    Cancelar la tarea de asyncio cierra el CLI del SDK. `consultar` sustituye a
+    `query` en los tests.
+    """
+
     def __init__(self, config: cfg.AgenteClaude, *, consultar=query):
         self._config = config
         self._consultar = consultar
