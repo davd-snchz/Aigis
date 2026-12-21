@@ -26,6 +26,8 @@ class AgenteClaude:
     Cancelar la tarea de asyncio cierra el CLI del SDK.
     """
 
+    nombre = "Claude"
+
     def __init__(self, config: cfg.AgenteClaude):
         self._config = config
 

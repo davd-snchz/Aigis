@@ -77,6 +77,9 @@ class AgenteDelegado(Protocol):
     progreso a mitad de camino. Se cancela cancelando la tarea de asyncio.
     """
 
+    nombre: str
+    """Cómo lo ve la app en cada Delegación («Claude»)."""
+
     async def ejecutar(self, encargo: str) -> Resultado: ...
 
 
@@ -91,16 +94,6 @@ def crear_agente_delegado(agente: cfg.AgenteDelegado) -> AgenteDelegado:
             from aigis.adaptadores.claude import AgenteClaude
 
             return AgenteClaude(agente)
-    assert_never(agente)
-
-
-def nombre_del_agente(agente: cfg.AgenteDelegado) -> str:
-    """Cómo ve la app al Agente delegado de la configuración."""
-    match agente:
-        case cfg.Falso():
-            return "Agente falso"
-        case cfg.AgenteClaude():
-            return "Claude"
     assert_never(agente)
 
 
@@ -211,11 +204,10 @@ class GestorDeDelegaciones:
         self,
         agente: AgenteDelegado,
         *,
-        nombre_del_agente: str = "Agente delegado",
         ahora: Callable[[], datetime] | None = None,
     ):
         self._agente = agente
-        self._nombre_del_agente = nombre_del_agente
+        self._nombre_del_agente = agente.nombre
         self._arranque = uuid.uuid4().hex
         """Este arranque del backend: las Delegaciones no sobreviven a un reinicio."""
         self._ahora = ahora or (lambda: datetime.now().astimezone())

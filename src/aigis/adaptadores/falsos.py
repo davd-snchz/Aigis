@@ -239,6 +239,8 @@ class AgenteDelegadoFalso:
     devolver un Resultado. `encargos` guarda lo que se le ha encargado, en orden.
     """
 
+    nombre = "Agente falso"
+
     def __init__(self, *, segundos: float = 0.0):
         self.guion: list[Resultado | Exception] = []
         self.encargos: list[str] = []

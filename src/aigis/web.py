@@ -24,7 +24,7 @@ from pipecat.transports.smallwebrtc.request_handler import (
 
 from aigis import conexion
 from aigis.configuracion import Configuracion
-from aigis.delegacion import GestorDeDelegaciones, crear_agente_delegado, nombre_del_agente
+from aigis.delegacion import GestorDeDelegaciones, crear_agente_delegado
 from aigis.supervisor import Esperar, Supervisor
 
 
@@ -41,10 +41,7 @@ def crear_app(
 ) -> FastAPI:
     supervisor = Supervisor(configuracion, esperar=esperar, ahora=ahora)
     # Las Delegaciones son del proceso: siguen sin conexión y con el asistente Dormido.
-    delegaciones = GestorDeDelegaciones(
-        crear_agente_delegado(configuracion.agente_delegado),
-        nombre_del_agente=nombre_del_agente(configuracion.agente_delegado),
-    )
+    delegaciones = GestorDeDelegaciones(crear_agente_delegado(configuracion.agente_delegado))
     conversacion = conexion.Conversacion(supervisor, configuracion, delegaciones)
     # MULTIPLE: con SINGLE, Pipecat rechaza la conexión nueva (400) en vez de sustituir a la anterior.
     senalizacion = SmallWebRTCRequestHandler(connection_mode=ConnectionMode.MULTIPLE)
