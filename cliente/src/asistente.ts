@@ -39,11 +39,14 @@ type MensajeDelServidor =
   | { tipo: "corte"; texto: string }
   | { tipo: "union"; texto: string }
   | { tipo: "posible_interrupcion"; ganancia: number }
-  | { tipo: "recuperar_volumen" };
+  | { tipo: "recuperar_volumen" }
+  /** Otro dispositivo ha tomado la conversación: el backend cierra esta conexión. */
+  | { tipo: "otro_dispositivo" };
 
 /** Lo que muestran el eclipse y la palabra del estado. */
 export type Visual =
   | "desconectado"
+  | "otro_dispositivo"
   | "conectando"
   | "dormido"
   | "despertando"
@@ -111,6 +114,8 @@ export function useAsistente() {
   const medidor = useMemo(() => new Medidor(), []);
   const altavoz = useMemo(() => new Altavoz(), []);
   const [conexion, setConexion] = useState<Conexion>("desconectado");
+  /** Otro dispositivo es el Dispositivo activo: este no se reconecta solo, hasta que lo toquen. */
+  const [enOtroDispositivo, setEnOtroDispositivo] = useState(false);
   /** El backend ya atiende mensajes del cliente (`bot-ready`). */
   const [listo, setListo] = useState(false);
   const [modo, setModo] = useState<Modo>(() =>
@@ -188,6 +193,8 @@ export function useAsistente() {
   const conectar = useCallback(async () => {
     if (!cliente || conectandoRef.current) return;
     conectandoRef.current = true;
+    // Conectarse es tomar la conversación: este pasa a ser el Dispositivo activo.
+    setEnOtroDispositivo(false);
     setConexion("conectando");
     try {
       await cliente.connect({ webrtcRequestParams: { endpoint: OFERTA } });
@@ -237,6 +244,10 @@ export function useAsistente() {
     medidor.escuchar("voz", pista);
   });
   useRTVIClientEvent(RTVIEvent.ServerMessage, (datos: MensajeDelServidor) => {
+    if (datos?.tipo === "otro_dispositivo") {
+      setEnOtroDispositivo(true);
+      return;
+    }
     if (datos?.tipo === "corte") {
       // La app mostraba las frases según se generaban: se quedan solo las dichas.
       setRegistro((r) => {
@@ -380,6 +391,7 @@ export function useAsistente() {
   let visual: Visual = conexion === "conectado" ? "conectando" : conexion;
   if (conexion === "conectado" && servidor && VISUALES.has(servidor.estado)) visual = servidor.estado as Visual;
   if (visual === "hablando" && decidiendo) visual = "interrupcion_falsa";
+  if (enOtroDispositivo) visual = "otro_dispositivo";
 
   return {
     conexion,

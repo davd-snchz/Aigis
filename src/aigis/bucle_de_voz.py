@@ -14,6 +14,7 @@ transporte que se le pasa y el `tipo` de cada puerto en la configuración.
     → RecorteDelContexto     descarta los Turnos más antiguos para caber en el contexto del LLM
     → llm
     → EstadoDelAsistente     escuchando / pensando / hablando / reposo → server-message RTVI
+    → Anunciador             en Reposo, dice un aviso de Delegación; eventos de Delegación → RTVI
     → tts
     → transporte.output()
     → agregador del asistente  escribe lo que llegó a decirse (va detrás de la salida)
@@ -81,6 +82,7 @@ from aigis.adaptadores.falsos import (
 )
 from aigis.adaptadores.llm import LlmLocal
 from aigis.contexto import RecorteDelContexto, UnionDeTurnos
+from aigis.delegacion import GestorDeDelegaciones
 from aigis.manos_libres import DetectorDeVoz, FinTrasSmartTurn, InicioDelTurno, ModoDeEscucha
 
 FRECUENCIA_ENTRADA = 16000
@@ -137,6 +139,8 @@ def montar_bucle_de_voz(
     configuracion: cfg.Configuracion,
     transporte: BaseTransport,
     *,
+    delegaciones: GestorDeDelegaciones,
+    contexto: LLMContext | None = None,
     acepta_voz: Callable[[], bool] = lambda: True,
     al_pulsar_sin_voz: Callable[[], Awaitable[None]] | None = None,
     al_caer: AlCaer | None = None,
@@ -147,8 +151,12 @@ def montar_bucle_de_voz(
     mientras no lo estén, se descartan el audio y pulsar, y pulsar llama a
     `al_pulsar_sin_voz` (para Despertar). Si el servidor de un puerto no contesta
     a tiempo, se llama a `al_caer(puerto, motivo)` (el supervisor lo reinicia).
+
+    Las `delegaciones` son del proceso: sobreviven a la conexión. El `contexto`
+    (el historial) también, cuando se pasa: así el Dispositivo activo nuevo
+    sigue la misma conversación. Sin él, el Bucle de voz empieza una nueva.
     """
-    contexto = LLMContext()
+    contexto = contexto if contexto is not None else LLMContext()
     modo = ModoDeEscucha()
     def caida(puerto: str) -> Callable[[str], None] | None:
         return (lambda motivo: al_caer(puerto, motivo)) if al_caer else None
@@ -156,6 +164,7 @@ def montar_bucle_de_voz(
     stt = _crear_stt(configuracion.stt, caida("stt"))
     llm = _crear_llm(configuracion.llm, configuracion.system_prompt, caida("llm"))
     tts = _crear_tts(configuracion.tts, caida("tts"))
+    delegaciones.instalar(llm, contexto)
     vad = _crear_vad(configuracion.vad)
     detector_de_turno = _crear_detector_de_turno(configuracion.turno)
     inicio = InicioDelTurno(modo)
@@ -209,6 +218,7 @@ def montar_bucle_de_voz(
             ),
             llm,
             estado,
+            delegaciones.anunciador(acepta_voz),
             tts,
             transporte.output(),
             asistente,

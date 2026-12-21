@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from loguru import logger
 from fastapi.staticfiles import StaticFiles
 from pipecat.transports.smallwebrtc.request_handler import (
+    ConnectionMode,
     IceCandidate,
     SmallWebRTCPatchRequest,
     SmallWebRTCRequest,
@@ -23,6 +24,7 @@ from pipecat.transports.smallwebrtc.request_handler import (
 
 from aigis import conexion
 from aigis.configuracion import Configuracion
+from aigis.delegacion import GestorDeDelegaciones, crear_agente_delegado
 from aigis.supervisor import Esperar, Supervisor
 
 
@@ -38,7 +40,11 @@ def crear_app(
     cliente: Path | None = None,
 ) -> FastAPI:
     supervisor = Supervisor(configuracion, esperar=esperar, ahora=ahora)
-    senalizacion = SmallWebRTCRequestHandler()
+    # Las Delegaciones son del proceso: siguen sin conexión y con el asistente Dormido.
+    delegaciones = GestorDeDelegaciones(crear_agente_delegado(configuracion.agente_delegado))
+    conversacion = conexion.Conversacion(supervisor, configuracion, delegaciones)
+    # MULTIPLE: con SINGLE, Pipecat rechaza la conexión nueva (400) en vez de sustituir a la anterior.
+    senalizacion = SmallWebRTCRequestHandler(connection_mode=ConnectionMode.MULTIPLE)
     conexiones: set[asyncio.Task] = set()
 
     @asynccontextmanager
@@ -46,9 +52,11 @@ def crear_app(
         yield
         await senalizacion.close()
         await supervisor.cerrar()
+        await delegaciones.cerrar()
 
     app = FastAPI(title=configuracion.nombre_producto, lifespan=ciclo_de_vida)
     app.state.supervisor = supervisor
+    app.state.conversacion = conversacion
 
     @app.get("/api/estado")
     async def estado() -> dict:
@@ -71,7 +79,7 @@ def crear_app(
     @app.post("/api/offer")
     async def offer(peticion: dict) -> dict:
         async def al_conectar(nueva):
-            tarea = asyncio.create_task(conexion.atender(nueva, supervisor, configuracion))
+            tarea = asyncio.create_task(conversacion.atender(nueva))
             conexiones.add(tarea)
             tarea.add_done_callback(conexiones.discard)
 

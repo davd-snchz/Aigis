@@ -7,6 +7,9 @@ y la reserva para la respuesta caben en los tokens de contexto del LLM.
 
 import json
 import math
+from functools import partial
+
+from pipecat.adapters.llm.schemas.tools_schema import ToolsSchema
 
 from pipecat.frames.frames import Frame, LLMContextFrame
 from pipecat.processors.aggregators.llm_context import LLMContextMessage
@@ -31,8 +34,9 @@ class RecorteDelContexto(FrameProcessor):
     """Va justo antes del LLM y recorta el historial que le llega.
 
     Descarta Turnos enteros, empezando por los más antiguos. El system prompt no
-    está en el historial (lo añade el LLM), pero cuenta para el límite. El Turno
-    más reciente no se descarta nunca: sin él no hay nada que responder.
+    está en el historial (lo añade el LLM), pero cuenta para el límite, y
+    también las definiciones de las tools. El Turno más reciente no se descarta
+    nunca: sin él no hay nada que responder.
     """
 
     def __init__(self, *, system_prompt: str, contexto: int):
@@ -45,14 +49,25 @@ class RecorteDelContexto(FrameProcessor):
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
         if isinstance(frame, LLMContextFrame) and direction == FrameDirection.DOWNSTREAM:
-            frame.context.transform_messages(self._recortar)
+            presupuesto = self._presupuesto - _tokens_de_las_tools(frame.context.tools)
+            frame.context.transform_messages(partial(_recortar, presupuesto=presupuesto))
         await self.push_frame(frame, direction)
 
-    def _recortar(self, mensajes: list[LLMContextMessage]) -> list[LLMContextMessage]:
-        bloques = _por_turnos(mensajes)
-        while len(bloques) > 1 and tokens_estimados(_juntar(bloques)) > self._presupuesto:
-            bloques.pop(0)
-        return _juntar(bloques)
+
+def _recortar(mensajes: list[LLMContextMessage], *, presupuesto: int) -> list[LLMContextMessage]:
+    bloques = _por_turnos(mensajes)
+    while len(bloques) > 1 and tokens_estimados(_juntar(bloques)) > presupuesto:
+        bloques.pop(0)
+    return _juntar(bloques)
+
+
+def _tokens_de_las_tools(tools: object) -> int:
+    """Tokens de las definiciones de las tools, que van en cada petición."""
+    if not isinstance(tools, ToolsSchema):
+        return 0
+    return tokens_estimados(
+        [{"type": "function", "function": t.to_default_dict()} for t in tools.standard_tools]
+    )
 
 
 class UnionDeTurnos(FrameProcessor):

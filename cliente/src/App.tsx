@@ -9,6 +9,7 @@ import { useTema } from "./tema";
 
 const PALABRA: Record<Visual, string> = {
   desconectado: "sin conexión",
+  otro_dispositivo: "en otro dispositivo",
   conectando: "conectando",
   dormido: "dormido",
   despertando: "despertando",
@@ -22,6 +23,7 @@ const PALABRA: Record<Visual, string> = {
 
 const INDICACION: Record<Visual, string> = {
   desconectado: "toca para conectar",
+  otro_dispositivo: "la conversación sigue en otro dispositivo · toca para hablar desde aquí",
   conectando: "conectando con el asistente…",
   dormido: "sin modelos cargados · pulsa para despertar",
   despertando: "cargando los modelos · aún no escucha",
@@ -82,7 +84,14 @@ export function App() {
         if (!evento.repeat) asistente.callar(evento.timeStamp);
         return;
       }
-      if (evento.code !== "Space" || manosLibres) return;
+      if (evento.code !== "Space") return;
+      if (visual === "otro_dispositivo") {
+        // Volver a tomar la conversación desde aquí.
+        evento.preventDefault();
+        if (!evento.repeat) void asistente.conectar();
+        return;
+      }
+      if (manosLibres) return;
       evento.preventDefault();
       if (!evento.repeat) asistente.pulsar(evento.timeStamp);
     };
@@ -99,12 +108,13 @@ export function App() {
       window.removeEventListener("keyup", arriba);
       window.removeEventListener("blur", asistente.soltar);
     };
-  }, [asistente.pulsar, asistente.soltar, asistente.callar, manosLibres]);
+  }, [asistente.pulsar, asistente.soltar, asistente.callar, asistente.conectar, manosLibres, visual]);
 
   // Todo el escenario sirve para pulsar y mantener; en manos libres, para callar (o Despertar).
   const pulsarEscenario = (evento: PointerEvent<HTMLElement>) => {
     if (evento.button !== 0 || (evento.target as HTMLElement).closest("button")) return;
-    if (conexion === "desconectado") {
+    if (conexion === "desconectado" || visual === "otro_dispositivo") {
+      // Sin conexión, o la conversación está en otro dispositivo: tocar la toma desde aquí.
       void asistente.conectar();
       return;
     }

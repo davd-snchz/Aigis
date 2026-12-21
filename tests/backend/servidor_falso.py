@@ -11,6 +11,8 @@ El tipo se saca del nombre del binario. Junto a la instalación de prueba:
 - `control/<binario>.ignora-sigterm`: el servidor no termina con SIGTERM;
 - `control/parakeet-server.texto`: lo que transcribe parakeet-server (si no, nada);
 - `control/llama-server.respuesta`: lo que responde llama-server (si no, «Vale.»);
+- `control/llama-server.tool`: una tool call (`{"name", "arguments"}` en JSON) que
+  llama-server pide en vez de responder, una sola vez (se borra al usarla);
 - `control/<binario>.cuelga`: mientras exista, el servidor sigue vivo pero no
   contesta a ninguna petición (como un servidor colgado).
 
@@ -106,6 +108,11 @@ class Manejador(BaseHTTPRequestHandler):
     def conversar(self, peticion: dict) -> None:
         # Como llama-server con `stream: true`: eventos SSE con deltas y `[DONE]`.
         apuntar("chat", messages=peticion["messages"], stream=peticion.get("stream", False))
+        tool = CONTROL / "llama-server.tool"
+        if tool.exists():
+            llamada = json.loads(tool.read_text())
+            tool.unlink()
+            return self.pedir_tool(llamada)
         fichero = CONTROL / "llama-server.respuesta"
         respuesta = fichero.read_text() if fichero.exists() else "Vale."
         self.send_response(200)
@@ -119,6 +126,30 @@ class Manejador(BaseHTTPRequestHandler):
                 "model": "falso",
                 "choices": [{"index": 0, "delta": {"content": palabra + " "}, "finish_reason": None}],
             }
+            self.wfile.write(f"data: {json.dumps(trozo)}\n\n".encode())
+            self.wfile.flush()
+        self.wfile.write(b"data: [DONE]\n\n")
+
+    def pedir_tool(self, llamada: dict) -> None:
+        # Como llama-server: la tool call en un delta y `finish_reason: tool_calls`.
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        delta = {
+            "tool_calls": [
+                {
+                    "index": 0,
+                    "id": "llamada-falsa",
+                    "type": "function",
+                    "function": {"name": llamada["name"], "arguments": json.dumps(llamada["arguments"])},
+                }
+            ]
+        }
+        for eleccion in (
+            {"index": 0, "delta": delta, "finish_reason": None},
+            {"index": 0, "delta": {}, "finish_reason": "tool_calls"},
+        ):
+            trozo = {"id": "falso", "object": "chat.completion.chunk", "created": 0, "model": "falso", "choices": [eleccion]}
             self.wfile.write(f"data: {json.dumps(trozo)}\n\n".encode())
             self.wfile.flush()
         self.wfile.write(b"data: [DONE]\n\n")

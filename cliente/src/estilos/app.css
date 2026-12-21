@@ -275,6 +275,7 @@ button {
 }
 
 .escenario:has(.eclipse.desconectado) .onda,
+.escenario:has(.eclipse.otro_dispositivo) .onda,
 .escenario:has(.eclipse.dormido) .onda {
   color: var(--apagado);
 }
@@ -411,19 +412,22 @@ button {
   opacity: 0.35;
 }
 
-/* Sin conexión: el eclipse apagado, a trazos. */
-.eclipse.desconectado .luna {
+/* Sin conexión, o la conversación sigue en otro dispositivo: el eclipse apagado, a trazos. */
+.eclipse.desconectado .luna,
+.eclipse.otro_dispositivo .luna {
   fill: none;
   stroke: var(--apagado);
   stroke-width: 2;
   stroke-dasharray: 6 8;
 }
 
-.eclipse.desconectado .sol {
+.eclipse.desconectado .sol,
+.eclipse.otro_dispositivo .sol {
   stroke: var(--apagado);
 }
 
-.eclipse.desconectado .borde {
+.eclipse.desconectado .borde,
+.eclipse.otro_dispositivo .borde {
   opacity: 0;
 }
 
