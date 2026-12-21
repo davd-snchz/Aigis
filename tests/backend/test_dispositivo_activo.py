@@ -5,8 +5,10 @@ dispositivos WebRTC. Hay una sola conversación: el historial y las
 Delegaciones son del proceso, no de la conexión.
 """
 
+import asyncio
 import json
 
+from aigis.umbrales import INACTIVIDAD_HASTA_DORMIR_S
 from tests.backend.backend import backend_en_marcha, esperar_hasta
 
 
@@ -117,3 +119,16 @@ async def test_un_aviso_pendiente_suena_en_el_nuevo_dispositivo_activo(instalaci
     aviso = instalacion.registro("chat")[2]["messages"][-1]
     assert "Aviso de una Delegación" in aviso["content"]
     assert [d["ultimo_evento"] for d in delegaciones(pc).values()] == ["estado"]
+
+
+async def test_cambiar_de_dispositivo_no_pone_en_marcha_el_temporizador_de_dormir(instalacion):
+    async with backend_en_marcha(instalacion) as backend:
+        pc = await en_reposo(backend)
+        await en_reposo(backend)
+        await esperar_hasta(lambda: pc.conexion_cerrada())
+        await asyncio.sleep(0.2)
+
+        backend.reloj.avanzar(INACTIVIDAD_HASTA_DORMIR_S)
+        await asyncio.sleep(0.2)
+
+        assert (await backend.estado())["estado"] == "despierto"
