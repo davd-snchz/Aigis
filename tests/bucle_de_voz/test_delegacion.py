@@ -1,7 +1,10 @@
 """La Delegación: el usuario encarga una tarea de palabra y se entera del resultado en Reposo."""
 
+import asyncio
+
 from aigis.adaptadores.falsos import LlamadaATool
 from aigis.delegacion import Resultado
+from tests.bucle_de_voz.costura import Costura
 
 ENCARGO = "Revisa los logs del servidor de esta mañana y dime si hay errores."
 ACUSE = "Vale, le pido a Claude que revise los logs del servidor; te aviso."
@@ -171,4 +174,27 @@ async def test_una_interrupcion_no_cancela_un_trabajo_ya_lanzado(voz):
 
     await voz.esperar(lambda: voz.tts.textos[-1:] == [AVISO], timeout=6)
     [peticion] = _peticiones_de_aviso(voz)
+    assert RESULTADO in peticion["messages"][-1]["content"]
+
+
+async def test_sin_dispositivo_activo_el_aviso_espera_y_suena_en_el_primer_reposo_al_reconectar(
+    config_de_prueba,
+):
+    configuracion = config_de_prueba.cargar()
+    async with Costura(configuracion) as primera:
+        primera.agente.segundos = 0.5
+        primera.agente.guion.append(Resultado(ok=True, texto=RESULTADO))
+        await _encargar(primera)
+        await primera.esperar(lambda: primera.tts.textos == [ACUSE])
+    agente, delegaciones = primera.agente, primera.delegaciones
+
+    await asyncio.sleep(1.5)  # la Delegación termina sin nadie conectado
+    assert agente.encargos == [ENCARGO]
+    assert _peticiones_de_aviso(primera) == []
+
+    async with Costura(configuracion, agente=agente, delegaciones=delegaciones) as segunda:
+        segunda.llm.guion.append(AVISO)
+        await segunda.esperar(lambda: segunda.tts.textos == [AVISO])
+
+    [peticion] = _peticiones_de_aviso(segunda)
     assert RESULTADO in peticion["messages"][-1]["content"]
