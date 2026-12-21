@@ -33,6 +33,9 @@ jobs:
         working-directory: cliente
     steps:
       - uses: actions/checkout@v5
+        with:
+          # La marca (vendor/my-space-base) es un submódulo: de ella salen los estilos.
+          submodules: true
       - uses: actions/setup-node@v5
         with:
           node-version: 24

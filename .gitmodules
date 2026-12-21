@@ -1,0 +1,3 @@
+[submodule "vendor/my-space-base"]
+	path = vendor/my-space-base
+	url = https://github.com/davd-snchz/my-space-base
