@@ -1,7 +1,7 @@
 /**
  * Nivel del micro y de la voz del asistente, medido en el propio navegador.
  *
- * Da la amplitud que dibujan el eclipse y la onda, y el instante en que empieza a
+ * Da la amplitud que dibujan el indicador y la onda, y el instante en que empieza a
  * sonar la voz del asistente: la marca con la que el cliente mide la Latencia de
  * respuesta con su propio reloj. Del micro da también cuándo empieza y acaba de
  * hablar el usuario, para medir la Interrupción falsa.

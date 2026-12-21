@@ -3,7 +3,7 @@ import { useEffect, useState, type PointerEvent } from "react";
 
 import { useAsistente, type Entrada, type Latencias, type Visual } from "./asistente";
 import { segundosEnCurso, situacion, useDelegaciones, type Delegacion } from "./delegaciones";
-import { Eclipse } from "./Eclipse";
+import { Indicador } from "./Indicador";
 import { Onda } from "./Onda";
 import { IconoDeDelegacion } from "./Satelite";
 import { useMantenerPantalla } from "./pantalla";
@@ -195,8 +195,8 @@ export function App() {
           )}
         </div>
         <div className="heroe">
-          <div className="contenedor-eclipse">
-            <Eclipse visual={visual} medidor={medidor} delegaciones={delegaciones} />
+          <div className="contenedor-indicador">
+            <Indicador visual={visual} medidor={medidor} delegaciones={delegaciones} />
           </div>
           <span className={tachado ? "palabra serif tachada" : "palabra serif"} aria-live="polite">
             {PALABRA[visual]}

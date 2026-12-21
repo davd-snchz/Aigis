@@ -45,7 +45,7 @@ type MensajeDelServidor =
   /** Se ha pulsado la tecla global de push-to-talk: la voz se calla aquí, como al pulsar en la app. */
   | { tipo: "vaciar_reproduccion" };
 
-/** Lo que muestran el eclipse y la palabra del estado. */
+/** Lo que muestran el indicador y la palabra del estado. */
 export type Visual =
   | "desconectado"
   | "otro_dispositivo"

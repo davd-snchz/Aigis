@@ -37,8 +37,11 @@ const enLaOrbita = (angulo: number) => ({
 
 const ANGULOS = Array.from({ length: RAYOS }, (_, i) => (i / RAYOS) * Math.PI * 2);
 
-/** El eclipse del escenario: un estado visual para cada estado del asistente. */
-export function Eclipse({
+/**
+ * El indicador del escenario, dibujado como un eclipse: un estado visual para cada
+ * estado del asistente.
+ */
+export function Indicador({
   visual,
   medidor,
   delegaciones = [],
@@ -77,7 +80,7 @@ export function Eclipse({
   }, [medidor]);
 
   return (
-    <svg className={`eclipse ${visual}`} viewBox="0 0 400 400" aria-hidden="true">
+    <svg className={`indicador ${visual}`} viewBox="0 0 400 400" aria-hidden="true">
       <circle className="orbita" cx={CENTRO} cy={CENTRO} r={ORBITA} />
       <Satelites delegaciones={delegaciones} />
       <g className="rayos" ref={rayos}>
@@ -97,7 +100,7 @@ export function Eclipse({
 }
 
 /**
- * Las Delegaciones alrededor del eclipse: las en curso orbitan; las terminadas
+ * Las Delegaciones alrededor del indicador: las en curso orbitan; las terminadas
  * se quedan quietas arriba como eclipses pequeños, la más nueva en lo alto.
  */
 function Satelites({ delegaciones }: { delegaciones: Delegacion[] }) {

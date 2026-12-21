@@ -1,5 +1,5 @@
 import { situacion, type Delegacion } from "./delegaciones";
-import { mediaLuna } from "./Eclipse";
+import { mediaLuna } from "./Indicador";
 
 /**
  * Una Delegación dibujada como satélite: en curso, una luna pequeña; terminada, un

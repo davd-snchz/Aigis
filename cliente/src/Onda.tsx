@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import type { Medidor } from "./medidor";
 import type { Visual } from "./asistente";
 
-/** La onda bajo el eclipse: la voz del usuario al escuchar y la del asistente al hablar. */
+/** La onda bajo el indicador: la voz del usuario al escuchar y la del asistente al hablar. */
 export function Onda({ visual, medidor }: { visual: Visual; medidor: Medidor }) {
   const lienzo = useRef<HTMLCanvasElement>(null);
   const visualRef = useRef(visual);

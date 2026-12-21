@@ -234,7 +234,7 @@ button {
   gap: 3cqi;
 }
 
-.contenedor-eclipse {
+.contenedor-indicador {
   width: clamp(110px, 26cqi, 230px);
   aspect-ratio: 1;
   flex: none;
@@ -274,9 +274,9 @@ button {
   color: var(--texto);
 }
 
-.escenario:has(.eclipse.desconectado) .onda,
-.escenario:has(.eclipse.otro_dispositivo) .onda,
-.escenario:has(.eclipse.dormido) .onda {
+.escenario:has(.indicador.desconectado) .onda,
+.escenario:has(.indicador.otro_dispositivo) .onda,
+.escenario:has(.indicador.dormido) .onda {
   color: var(--apagado);
 }
 
@@ -303,53 +303,53 @@ button {
   color: var(--texto-2);
 }
 
-/* ---------- eclipse ---------- */
+/* ---------- indicador ---------- */
 
-.eclipse {
+.indicador {
   width: 100%;
   height: 100%;
   overflow: visible;
 }
 
-.eclipse .orbita {
+.indicador .orbita {
   fill: none;
   stroke: var(--regla-2);
   stroke-dasharray: 2 8;
 }
 
-.eclipse .sol {
+.indicador .sol {
   fill: none;
   stroke: var(--texto);
   stroke-width: 2.4;
   transition: stroke 0.3s;
 }
 
-.eclipse .borde {
+.indicador .borde {
   fill: var(--role-accent);
   transition: opacity 0.3s;
 }
 
-.eclipse .luna {
+.indicador .luna {
   fill: var(--texto);
   transition: transform 0.7s cubic-bezier(0.6, 0, 0.2, 1), fill 0.3s;
 }
 
-.eclipse .giro {
+.indicador .giro {
   transform-origin: 200px 200px;
 }
 
-.eclipse .rayos line {
+.indicador .rayos line {
   stroke: var(--texto);
   stroke-width: 2;
   stroke-linecap: round;
 }
 
 /* Escuchando: la luna se aparta y el sol late con la voz del usuario. */
-.eclipse.escuchando .luna {
+.indicador.escuchando .luna {
   transform: translateX(150px);
 }
 
-.eclipse.escuchando .borde {
+.indicador.escuchando .borde {
   opacity: 0;
 }
 
@@ -357,84 +357,84 @@ button {
  * Interrupción falsa: el asistente baja la voz mientras decide si le han interrumpido.
  * La luna se aparta a medias, hacia escuchando, y el borde se apaga sin desaparecer.
  */
-.eclipse.interrupcion_falsa .luna {
+.indicador.interrupcion_falsa .luna {
   transform: translateX(56px);
 }
 
-.eclipse.interrupcion_falsa .borde {
+.indicador.interrupcion_falsa .borde {
   opacity: 0.35;
 }
 
-/* Pensando: el eclipse gira. */
-.eclipse.pensando .giro {
+/* Pensando: el indicador gira. */
+.indicador.pensando .giro {
   animation: giro 2.4s linear infinite;
 }
 
 /* Despertando (y conectando): la luna va y viene y el borde se enciende poco a poco. */
-.eclipse.despertando .luna,
-.eclipse.conectando .luna {
+.indicador.despertando .luna,
+.indicador.conectando .luna {
   animation: despertar 2.4s ease-in-out infinite;
 }
 
-.eclipse.despertando .borde,
-.eclipse.conectando .borde {
+.indicador.despertando .borde,
+.indicador.conectando .borde {
   animation: latir 2.4s ease-in-out infinite;
 }
 
 /* Dormido: eclipse total y apagado, sin borde. */
-.eclipse.dormido .luna {
+.indicador.dormido .luna {
   transform: translateX(-33px);
   fill: var(--apagado);
 }
 
-.eclipse.dormido .sol {
+.indicador.dormido .sol {
   stroke: var(--apagado);
 }
 
-.eclipse.dormido .borde {
+.indicador.dormido .borde {
   opacity: 0;
 }
 
 /* Avería: el sol roto y la luna desplazada, solo en contorno. */
-.eclipse.averia .sol {
+.indicador.averia .sol {
   stroke-dasharray: 3 11;
   stroke: var(--texto-2);
 }
 
-.eclipse.averia .luna {
+.indicador.averia .luna {
   transform: translate(46px, 40px);
   fill: none;
   stroke: var(--texto-2);
   stroke-width: 2;
 }
 
-.eclipse.averia .borde {
+.indicador.averia .borde {
   opacity: 0.35;
 }
 
-/* Sin conexión, o la conversación sigue en otro dispositivo: el eclipse apagado, a trazos. */
-.eclipse.desconectado .luna,
-.eclipse.otro_dispositivo .luna {
+/* Sin conexión, o la conversación sigue en otro dispositivo: el indicador apagado, a trazos. */
+.indicador.desconectado .luna,
+.indicador.otro_dispositivo .luna {
   fill: none;
   stroke: var(--apagado);
   stroke-width: 2;
   stroke-dasharray: 6 8;
 }
 
-.eclipse.desconectado .sol,
-.eclipse.otro_dispositivo .sol {
+.indicador.desconectado .sol,
+.indicador.otro_dispositivo .sol {
   stroke: var(--apagado);
 }
 
-.eclipse.desconectado .borde,
-.eclipse.otro_dispositivo .borde {
+.indicador.desconectado .borde,
+.indicador.otro_dispositivo .borde {
   opacity: 0;
 }
 
-/* ---------- Delegaciones: satélites del eclipse ---------- */
+/* ---------- Delegaciones: satélites del indicador ---------- */
 
 /* Las en curso orbitan despacio; las terminadas se quedan quietas. */
-.eclipse .orbitando {
+.indicador .orbitando {
   transform-origin: 200px 200px;
   animation: giro 40s linear infinite;
 }
