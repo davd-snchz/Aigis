@@ -20,6 +20,11 @@ const PROCESADO_DEL_MICRO: MediaTrackConstraints = {
 
 export type Conexion = "desconectado" | "conectando" | "conectado";
 
+/** El Modo de escucha. Se recuerda entre visitas y se le dice al backend al conectar y al cambiarlo. */
+export type Modo = "push_to_talk" | "manos_libres";
+
+const CLAVE_DEL_MODO = "modo";
+
 /** Lo que manda el backend en un `server-message` con el estado del asistente. */
 type MensajeDeEstado = { tipo: "estado"; estado: string; motivo?: string };
 
@@ -90,6 +95,11 @@ export function useAsistente() {
   const medidor = useMemo(() => new Medidor(), []);
   const altavoz = useMemo(() => new Altavoz(), []);
   const [conexion, setConexion] = useState<Conexion>("desconectado");
+  /** El backend ya atiende mensajes del cliente (`bot-ready`). */
+  const [listo, setListo] = useState(false);
+  const [modo, setModo] = useState<Modo>(() =>
+    localStorage.getItem(CLAVE_DEL_MODO) === "manos_libres" ? "manos_libres" : "push_to_talk",
+  );
   const [servidor, setServidor] = useState<MensajeDeEstado | null>(null);
   const [pulsado, setPulsado] = useState(false);
   const [transcribiendo, setTranscribiendo] = useState(false);
@@ -162,6 +172,17 @@ export function useAsistente() {
     }
   }, [cliente, medidor]);
 
+  // El backend aplica el Modo en el acto, sin reconectar; cada conexión nueva empieza en push-to-talk.
+  useEffect(() => {
+    localStorage.setItem(CLAVE_DEL_MODO, modo);
+    if (cliente && listo) cliente.sendClientMessage("modo", { modo });
+  }, [cliente, listo, modo]);
+
+  const cambiarModo = useCallback(() => {
+    if (pulsadoRef.current) return;
+    setModo((m) => (m === "manos_libres" ? "push_to_talk" : "manos_libres"));
+  }, []);
+
   // Abrir la app es conectarse: si el asistente estaba Dormido, Despierta.
   useEffect(() => {
     void conectar();
@@ -171,8 +192,10 @@ export function useAsistente() {
   useEffect(() => () => altavoz.cerrar(), [altavoz]);
 
   useRTVIClientEvent(RTVIEvent.Connected, () => setConexion("conectado"));
+  useRTVIClientEvent(RTVIEvent.BotReady, () => setListo(true));
   useRTVIClientEvent(RTVIEvent.Disconnected, () => {
     setConexion("desconectado");
+    setListo(false);
     setServidor(null);
     setTranscribiendo(false);
   });
@@ -294,6 +317,8 @@ export function useAsistente() {
 
   return {
     conexion,
+    modo,
+    cambiarModo,
     visual,
     motivo: servidor?.motivo,
     pulsado,

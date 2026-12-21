@@ -56,7 +56,7 @@ function useNombreDelProducto(): string {
 
 export function App() {
   const asistente = useAsistente();
-  const { visual, conexion, pulsado, transcribiendo, tachado, registro, medidor } = asistente;
+  const { visual, conexion, modo, pulsado, transcribiendo, tachado, registro, medidor } = asistente;
   const [tema, cambiarTema] = useTema();
   const nombre = useNombreDelProducto();
 
@@ -114,9 +114,9 @@ export function App() {
         <span className="hueco" />
         <button
           className="interruptor mono"
-          disabled
-          aria-pressed={false}
-          title="El modo manos libres llega más adelante"
+          onClick={asistente.cambiarModo}
+          aria-pressed={modo === "manos_libres"}
+          title="Cambiar el Modo de escucha"
         >
           <span>Push-to-talk</span>
           <span className="pista" />
