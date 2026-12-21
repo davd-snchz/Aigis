@@ -5,6 +5,7 @@ Cada test monta en un directorio temporal una instalación completa y válida
 estropea en un punto y lanza el CLI de verdad en un subproceso.
 """
 
+import contextlib
 import json
 import socket
 import stat
@@ -96,10 +97,11 @@ class Instalacion:
 
     def con_puertos_libres(self) -> "Instalacion":
         """Pone los servidores de modelos y la web en puertos libres de esta máquina."""
-        for puerto in ("llm", "stt", "tts"):
-            if "url" in self.config[puerto]:
-                self.config[puerto]["url"] = f"http://127.0.0.1:{_puerto_libre()}"
-        self.config["web"]["puerto"] = _puerto_libre()
+        puertos = [p for p in ("llm", "stt", "tts") if "url" in self.config[p]]
+        libres = _puertos_libres(len(puertos) + 1)
+        for puerto, libre in zip(puertos, libres):
+            self.config[puerto]["url"] = f"http://127.0.0.1:{libre}"
+        self.config["web"]["puerto"] = libres[-1]
         return self
 
     def controlar(self, servidor: str, control: str, activo: bool = True) -> None:
@@ -127,10 +129,17 @@ class Instalacion:
         return ejecutar_cli("validar-config", "--config", str(ruta), *args, entorno=self.entorno)
 
 
-def _puerto_libre() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+def _puertos_libres(cuantos: int) -> list[int]:
+    """Puertos libres y distintos entre sí.
+
+    Se reservan todos a la vez antes de soltarlos: pedidos de uno en uno, el
+    sistema puede devolver dos veces el mismo y dos servidores chocarían.
+    """
+    with contextlib.ExitStack() as pila:
+        sockets = [pila.enter_context(socket.socket()) for _ in range(cuantos)]
+        for s in sockets:
+            s.bind(("127.0.0.1", 0))
+        return [s.getsockname()[1] for s in sockets]
 
 
 @pytest.fixture
