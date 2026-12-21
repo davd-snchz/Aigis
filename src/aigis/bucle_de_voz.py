@@ -43,6 +43,8 @@ from pipecat.frames.frames import (
 )
 from loguru import logger
 from pipecat.audio.turn.base_turn_analyzer import BaseTurnAnalyzer
+from pipecat.audio.turn.smart_turn.local_smart_turn_v3 import LocalSmartTurnAnalyzerV3
+from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.audio.vad.vad_analyzer import VADAnalyzer
 from pipecat.observers.user_bot_latency_observer import LatencyBreakdown, UserBotLatencyObserver
 from pipecat.pipeline.pipeline import Pipeline
@@ -71,16 +73,16 @@ from pipecat.turns.user_turn_strategies import (
 
 from aigis import configuracion as cfg
 from aigis.adaptadores import parakeet, qwentts
-from aigis.adaptadores.falsos import LlmFalso, SttFalso, TtsFalso
+from aigis.adaptadores.falsos import (
+    DetectorDeTurnoFalso,
+    LlmFalso,
+    SttFalso,
+    TtsFalso,
+    VadFalso,
+)
 from aigis.adaptadores.llm import LlmLocal
 from aigis.contexto import RecorteDelContexto, UnionDeTurnos
-from aigis.manos_libres import (
-    DetectorDeVoz,
-    FinTrasSmartTurn,
-    ModoDeEscucha,
-    crear_detector_de_turno,
-    crear_vad,
-)
+from aigis.manos_libres import DetectorDeVoz, FinTrasSmartTurn, ModoDeEscucha
 
 FRECUENCIA_ENTRADA = 16000
 """Silero y Parakeet trabajan a 16 kHz."""
@@ -118,6 +120,10 @@ class BucleDeVoz:
     stt: STTService
     llm: LLMService
     tts: TTSService
+    vad: VADAnalyzer
+    """El de manos libres."""
+    detector_de_turno: BaseTurnAnalyzer
+    """El de manos libres."""
 
     async def perder_turno(self) -> None:
         """Se ha caído un servidor de modelos: el Turno en curso se pierde.
@@ -135,8 +141,6 @@ def montar_bucle_de_voz(
     acepta_voz: Callable[[], bool] = lambda: True,
     al_pulsar_sin_voz: Callable[[], Awaitable[None]] | None = None,
     al_caer: AlCaer | None = None,
-    vad: VADAnalyzer | None = None,
-    detector_de_turno: BaseTurnAnalyzer | None = None,
 ) -> BucleDeVoz:
     """Monta el Bucle de voz sobre `transporte`.
 
@@ -144,8 +148,6 @@ def montar_bucle_de_voz(
     mientras no lo estén, se descartan el audio y pulsar, y pulsar llama a
     `al_pulsar_sin_voz` (para Despertar). Si el servidor de un puerto no contesta
     a tiempo, se llama a `al_caer(puerto, motivo)` (el supervisor lo reinicia).
-    `vad` y `detector_de_turno` son los de manos libres: Silero y Smart Turn v3.2
-    si no se dan (los tests de la costura 1 ponen unos falsos).
     """
     contexto = LLMContext()
     modo = ModoDeEscucha()
@@ -155,6 +157,8 @@ def montar_bucle_de_voz(
     stt = _crear_stt(configuracion.stt, caida("stt"))
     llm = _crear_llm(configuracion.llm, configuracion.system_prompt, caida("llm"))
     tts = _crear_tts(configuracion.tts, caida("tts"))
+    vad = _crear_vad(configuracion.vad)
+    detector_de_turno = _crear_detector_de_turno(configuracion.turno)
     usuario, asistente = LLMContextAggregatorPair(
         contexto,
         user_params=LLMUserAggregatorParams(
@@ -162,7 +166,7 @@ def montar_bucle_de_voz(
                 start=[ExternalUserTurnStartStrategy()],
                 stop=[
                     FinAlSoltar(),
-                    FinTrasSmartTurn(modo, detector_de_turno or crear_detector_de_turno()),
+                    FinTrasSmartTurn(modo, detector_de_turno),
                 ],
             ),
             # Cada Modo tiene su estrategia de fin: decide la primera que acaba.
@@ -194,7 +198,7 @@ def montar_bucle_de_voz(
         [
             transporte.input(),
             PuertaDeVoz(acepta_voz, al_pulsar_sin_voz),
-            DetectorDeVoz(modo, vad or crear_vad()),
+            DetectorDeVoz(modo, vad),
             ControlPushToTalk(modo),
             ControlCallar(),
             stt,
@@ -223,7 +227,15 @@ def montar_bucle_de_voz(
         # sin actividad lo gestiona el supervisor (Dormir), no la pipeline.
         idle_timeout_secs=None,
     )
-    return BucleDeVoz(worker=worker, contexto=contexto, stt=stt, llm=llm, tts=tts)
+    return BucleDeVoz(
+        worker=worker,
+        contexto=contexto,
+        stt=stt,
+        llm=llm,
+        tts=tts,
+        vad=vad,
+        detector_de_turno=detector_de_turno,
+    )
 
 
 MARCA_DE_CORTE = "—"
@@ -289,6 +301,25 @@ def _crear_tts(tts: cfg.Tts, al_agotar_plazo: Callable[[str], None] | None) -> T
         case cfg.TtsQwentts():
             return qwentts.TtsQwentts(url=str(tts.url), al_agotar_plazo=al_agotar_plazo)
     assert_never(tts)
+
+
+def _crear_vad(vad: cfg.Vad) -> VADAnalyzer:
+    match vad:
+        case cfg.Falso():
+            return VadFalso()
+        case cfg.VadSilero():
+            return SileroVADAnalyzer()
+    assert_never(vad)
+
+
+def _crear_detector_de_turno(turno: cfg.Turno) -> BaseTurnAnalyzer:
+    match turno:
+        case cfg.Falso():
+            return DetectorDeTurnoFalso()
+        case cfg.TurnoSmartTurn():
+            # Smart Turn v3.2 en ONNX Runtime, en la CPU: sin torch.
+            return LocalSmartTurnAnalyzerV3()
+    assert_never(turno)
 
 
 class PuertaDeVoz(FrameProcessor):

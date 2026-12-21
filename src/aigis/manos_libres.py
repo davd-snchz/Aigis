@@ -8,8 +8,6 @@ En push-to-talk los dos están parados: el Turno lo marcan pulsar y soltar.
 """
 
 from pipecat.audio.turn.base_turn_analyzer import BaseTurnAnalyzer
-from pipecat.audio.turn.smart_turn.local_smart_turn_v3 import LocalSmartTurnAnalyzerV3
-from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.audio.vad.vad_analyzer import VADAnalyzer
 from pipecat.frames.frames import (
     Frame,
@@ -37,14 +35,6 @@ class ModoDeEscucha:
     @property
     def manos_libres(self) -> bool:
         return self.actual == MANOS_LIBRES
-
-
-def crear_vad() -> VADAnalyzer:
-    return SileroVADAnalyzer()
-
-
-def crear_detector_de_turno() -> BaseTurnAnalyzer:
-    return LocalSmartTurnAnalyzerV3()
 
 
 class DetectorDeVoz(VADProcessor):

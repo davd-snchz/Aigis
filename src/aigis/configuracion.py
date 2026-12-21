@@ -210,6 +210,8 @@ Llm = Annotated[LlmOpenai | LlmFalso, Field(discriminator="tipo")]
 Stt = Annotated[SttParakeet | Falso, Field(discriminator="tipo")]
 Tts = Annotated[TtsQwentts | Falso, Field(discriminator="tipo")]
 AgenteDelegado = Annotated[AgenteClaude | Falso, Field(discriminator="tipo")]
+Vad = Annotated[VadSilero | Falso, Field(discriminator="tipo")]
+Turno = Annotated[TurnoSmartTurn | Falso, Field(discriminator="tipo")]
 
 
 class Configuracion(_Seccion):
@@ -218,8 +220,8 @@ class Configuracion(_Seccion):
     llm: Llm
     stt: Stt
     tts: Tts
-    vad: VadSilero = VadSilero()
-    turno: TurnoSmartTurn = TurnoSmartTurn()
+    vad: Vad = VadSilero()
+    turno: Turno = TurnoSmartTurn()
     transporte: TransporteSmallWebrtc = TransporteSmallWebrtc()
     agente_delegado: AgenteDelegado
     web: Web = Web()

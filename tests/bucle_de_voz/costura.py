@@ -13,8 +13,6 @@ from collections.abc import Callable
 from typing import Any
 
 import numpy as np
-from pipecat.audio.turn.smart_turn.base_smart_turn import BaseSmartTurn
-from pipecat.audio.vad.vad_analyzer import VADAnalyzer, VADParams
 from pipecat.frames.frames import (
     CancelFrame,
     EndFrame,
@@ -31,42 +29,12 @@ from pipecat.transports.base_output import BaseOutputTransport
 from pipecat.transports.base_transport import BaseTransport, TransportParams
 from pipecat.workers.runner import WorkerRunner
 
-from aigis.adaptadores.falsos import LlmFalso, SttFalso, TtsFalso
+from aigis.adaptadores.falsos import DetectorDeTurnoFalso, LlmFalso, SttFalso, TtsFalso, VadFalso
 from aigis.bucle_de_voz import montar_bucle_de_voz
 from aigis.configuracion import Configuracion
 
 TROZO_DE_MICRO_S = 0.02
 """El micro falso manda silencio en trozos de 20 ms, como una pista WebRTC."""
-
-
-class VadFalso(VADAnalyzer):
-    """Oye voz en cuanto el micro falso manda algo distinto del silencio."""
-
-    def __init__(self):
-        # Sin umbral de volumen: el falso decide solo por la confianza.
-        super().__init__(params=VADParams(min_volume=0))
-
-    def num_frames_required(self) -> int:
-        return int(self.sample_rate * TROZO_DE_MICRO_S)
-
-    def voice_confidence(self, buffer: bytes) -> float:
-        return 1.0 if any(buffer) else 0.0
-
-
-class DetectorDeTurnoFalso(BaseSmartTurn):
-    """Smart Turn con los veredictos fijados desde el test.
-
-    Cada vez que el usuario deja de hablar, toma el siguiente de `veredictos`
-    (True = la frase está completa); agotados, la da por completa.
-    """
-
-    def __init__(self):
-        super().__init__()
-        self.veredictos: list[bool] = []
-
-    def _predict_endpoint(self, audio_array: np.ndarray) -> dict[str, Any]:
-        completa = self.veredictos.pop(0) if self.veredictos else True
-        return {"prediction": int(completa), "probability": 1.0 if completa else 0.0}
 
 
 class _EntradaFalsa(BaseInputTransport):
@@ -148,14 +116,7 @@ class Costura:
 
     def __init__(self, configuracion: Configuracion):
         self.transporte = TransporteFalso()
-        self.vad = VadFalso()
-        self.detector_de_turno = DetectorDeTurnoFalso()
-        self.bucle = montar_bucle_de_voz(
-            configuracion,
-            self.transporte,
-            vad=self.vad,
-            detector_de_turno=self.detector_de_turno,
-        )
+        self.bucle = montar_bucle_de_voz(configuracion, self.transporte)
         self._ids = itertools.count(1)
 
     # Adaptadores falsos: su `guion` se fija desde el test.
@@ -171,6 +132,14 @@ class Costura:
     @property
     def tts(self) -> TtsFalso:
         return self.bucle.tts
+
+    @property
+    def vad(self) -> VadFalso:
+        return self.bucle.vad
+
+    @property
+    def detector_de_turno(self) -> DetectorDeTurnoFalso:
+        return self.bucle.detector_de_turno
 
     # Lo que se observa.
 

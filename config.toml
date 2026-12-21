@@ -49,7 +49,7 @@ args_extra = ["--lang", "spanish"]
 entorno = {}
 
 [vad]
-tipo = "silero"
+tipo = "silero"                              # solo en manos libres
 
 [turno]
 tipo = "smart_turn"                          # solo en manos libres
