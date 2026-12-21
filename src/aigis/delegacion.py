@@ -189,6 +189,22 @@ class GestorDeDelegaciones:
         self._suscriptores.append(al_ocurrir)
         return lambda: self._suscriptores.remove(al_ocurrir)
 
+    def mensajes_hasta_ahora(self) -> list[dict]:
+        """Los eventos que han llevado cada Delegación hasta como está, en orden.
+
+        Para un dispositivo que se acaba de conectar: con ellos ve las
+        Delegaciones igual que si hubiera estado conectado desde el principio.
+        Cada uno lleva la Delegación tal como está ahora.
+        """
+        mensajes = []
+        for delegacion in self._delegaciones.values():
+            mensajes.append(mensaje_de_delegacion(ALTA, delegacion))
+            if delegacion.estado is not Estado.EN_CURSO:
+                mensajes.append(mensaje_de_delegacion(CAMBIO_DE_ESTADO, delegacion))
+            if delegacion.resultado is not None and delegacion not in self._bandeja:
+                mensajes.append(mensaje_de_delegacion(ANUNCIADA, delegacion))
+        return mensajes
+
     def _avisar(self, evento: str, delegacion: Delegacion) -> None:
         mensaje = mensaje_de_delegacion(evento, delegacion)
         for al_ocurrir in list(self._suscriptores):

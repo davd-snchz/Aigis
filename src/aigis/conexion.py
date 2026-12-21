@@ -116,6 +116,9 @@ class Conversacion:
         async def _conectado(_transporte, _cliente):
             nonlocal darse_de_baja, reenvio
             cambios.put_nowait(supervisor.cambio)
+            # Las Delegaciones son del proceso: el dispositivo que llega las ve todas.
+            for mensaje in self._delegaciones.mensajes_hasta_ahora():
+                await worker.rtvi.send_server_message(mensaje)
             darse_de_baja = supervisor.suscribir(cambios.put_nowait)
             reenvio = worker.create_task(reenviar_cambios())
             supervisor.dispositivo_conectado()

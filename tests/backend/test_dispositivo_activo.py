@@ -5,6 +5,8 @@ dispositivos WebRTC. Hay una sola conversación: el historial y las
 Delegaciones son del proceso, no de la conexión.
 """
 
+import json
+
 from tests.backend.backend import backend_en_marcha, esperar_hasta
 
 
@@ -59,3 +61,39 @@ async def test_el_dispositivo_anterior_recibe_el_aviso_y_se_desconecta(instalaci
         assert avisos_de_otro_dispositivo(movil) == []
         assert not movil.conexion_cerrada()
         assert (await backend.estado())["estado"] == "despierto"
+
+
+def delegaciones(dispositivo) -> dict[str, dict]:
+    """Cómo ve el dispositivo cada Delegación tras el último evento que le ha llegado."""
+    vistas = {}
+    for mensaje in dispositivo.mensajes_rtvi("server-message"):
+        if mensaje.get("tipo") == "delegacion":
+            vistas[mensaje["delegacion"]["id"]] = mensaje["delegacion"] | {"ultimo_evento": mensaje["evento"]}
+    return vistas
+
+
+def pedir_delegacion(instalacion, descripcion: str) -> None:
+    instalacion.crear_fichero(
+        "control/llama-server.tool",
+        json.dumps(
+            {"name": "delegar_tarea", "arguments": {"descripcion": descripcion, "encargo": f"{descripcion}, por favor"}}
+        ),
+    )
+
+
+async def test_el_nuevo_dispositivo_activo_recibe_las_delegaciones_existentes(instalacion):
+    instalacion.crear_fichero("control/llama-server.respuesta", "Vale, se lo pido.")
+    async with backend_en_marcha(instalacion) as backend:
+        pc = await en_reposo(backend)
+        pedir_delegacion(instalacion, "revisar los logs")
+        await turno(instalacion, pc, "pídele que revise los logs", respuestas=2)
+        await esperar_hasta(lambda: [d["ultimo_evento"] for d in delegaciones(pc).values()] == ["anunciada"])
+
+        movil = await en_reposo(backend)
+        await esperar_hasta(lambda: delegaciones(movil))
+
+    [vista] = delegaciones(movil).values()
+    assert vista["descripcion"] == "revisar los logs"
+    assert vista["estado"] == "terminada"
+    assert vista["ultimo_evento"] == "anunciada"
+    assert vista["resultado"] is not None
