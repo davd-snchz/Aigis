@@ -5,8 +5,9 @@ La marca personal de David no se copia aquí: vive en la carpeta `brand/` del re
 que es la fuente de verdad. La página [davdsanchz.es/brand](https://davdsanchz.es/brand)
 se genera desde esa carpeta (sistema v0.4, dirección «D2 · Source × Eclipse, textured day»).
 
-Enlace fijado al commit `5fe4bc9` (2026-12-16). Si la marca cambia, actualiza el
-enlace; no copies ficheros a este repo. En local está en `~/codes/my-space-base/brand/`.
+Enlace fijado al commit `5fe4bc9` (2026-12-16). El cliente la usa como submódulo
+(`vendor/my-space-base`), fijado al mismo commit. Si la marca cambia, mueve el
+submódulo y actualiza el enlace en el mismo commit; no copies ficheros a este repo. En local está en `~/codes/my-space-base/brand/`.
 
 ## Qué hay en cada fichero
 

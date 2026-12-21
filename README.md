@@ -28,6 +28,10 @@ uv run pytest                                 # tests, sin GPU
 Requiere Node 22 o posterior. Las versiones de `@pipecat-ai/*` están fijadas a las que hablan el mismo
 protocolo RTVI que la versión de Pipecat del backend: se suben juntas, en su propio commit.
 
+Los estilos, las fuentes y los iconos salen de la marca, que no se copia: es el submódulo
+`vendor/my-space-base`, fijado al commit que enlaza `docs/marca/README.md`. Si moviste el repo sin él:
+`git submodule update --init`.
+
 ```bash
 cd cliente
 npm ci
@@ -35,4 +39,5 @@ npm run build   # el backend sirve cliente/dist en http://127.0.0.1:8000
 npm run dev     # o Vite en http://localhost:5173, con /api hacia el backend
 ```
 
-Mantén pulsado el botón (o el espacio) mientras hablas y suelta al terminar.
+Al abrir la app se conecta (y Despierta al asistente si estaba Dormido). Mantén pulsado el panel del
+eclipse (o el espacio) mientras hablas y suelta al terminar. T cambia entre el tema oscuro y el claro.
