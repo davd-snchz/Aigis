@@ -79,3 +79,39 @@ async def test_el_aviso_no_suena_mientras_el_usuario_tiene_el_control_pulsado(vo
 
     await voz.soltar()
     await voz.esperar(lambda: voz.tts.textos[-1:] == [AVISO], timeout=5)
+
+
+async def test_con_varios_avisos_pendientes_sale_uno_por_reposo_en_orden_de_llegada(voz):
+    voz.agente.guion += [
+        Resultado(ok=True, texto="Logs revisados."),
+        Resultado(ok=True, texto="Tests en verde."),
+    ]
+    voz.llm.guion += [
+        _delegar("revisar los logs"),
+        "Vale, le pido a Claude que revise los logs.",
+        _delegar("pasar los tests", "Pasa los tests del repositorio."),
+        "Vale, le pido a Claude que pase los tests.",
+        "Los logs están revisados.",
+        "Los tests están en verde.",
+    ]
+    voz.stt.guion += ["revisa los logs", "y pasa los tests", ""]
+    for acuses in (1, 2):
+        await voz.pulsar()
+        await voz.soltar()
+        await voz.esperar(
+            lambda: voz.estados.count("hablando") == acuses and voz.estados[-1] == "reposo"
+        )
+    # Con el control pulsado no hay Reposo: los dos avisos se acumulan en la bandeja.
+    await voz.pulsar()
+    await voz.esperar(lambda: len(voz.agente.encargos) == 2)
+    await voz.durante(0.3)
+    await voz.soltar()
+
+    await voz.esperar(lambda: voz.tts.textos[-1:] == ["Los tests están en verde."], timeout=8)
+
+    primero, segundo = _peticiones_de_aviso(voz)
+    assert "revisar los logs" in primero["messages"][-1]["content"]
+    assert "pasar los tests" in segundo["messages"][-1]["content"]
+    # El segundo aviso es otro Turno: llega cuando el primero ya se ha dicho.
+    assert segundo["messages"][-2] == {"role": "assistant", "content": "Los logs están revisados."}
+    assert voz.tts.textos[-2:] == ["Los logs están revisados.", "Los tests están en verde."]
