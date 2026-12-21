@@ -1,0 +1,50 @@
+/* Mínimo y provisional: la PWA con la marca (variante D) llega en otro ticket. */
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #0a0a0a;
+  color: #fafafa;
+}
+
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+  display: grid;
+  gap: 2rem;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.estado {
+  font-style: italic;
+  color: #a3a3a3;
+}
+
+button {
+  font: inherit;
+  padding: 3rem 1rem;
+  border-radius: 6px;
+  border: 1px solid #555;
+  background: #171717;
+  color: inherit;
+  touch-action: none;
+  user-select: none;
+}
+
+button.pulsado {
+  background: #262626;
+  border-color: #fafafa;
+}
+
+.conversacion p {
+  min-height: 1.5em;
+}
+
+.usuario {
+  color: #a3a3a3;
+}
