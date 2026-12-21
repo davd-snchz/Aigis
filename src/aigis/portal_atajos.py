@@ -60,8 +60,12 @@ async def demonio(url: str, parar: asyncio.Event | None = None) -> None:
         try:
             await portal.registrar(APP_ID)
         except DBusError as error:
-            # Antes de xdg-desktop-portal 1.19 no hay Registry: el app id sale del cgroup.
-            logger.warning(f"El portal no acepta el app id {APP_ID!r}: {error.text}")
+            # El portal solo acepta un app id con su `<APP_ID>.desktop` instalado y su Exec en
+            # disco. Antes de xdg-desktop-portal 1.19 no hay Registry: el app id sale del cgroup.
+            logger.warning(
+                f"El portal no acepta el app id {APP_ID!r} ({error.text}): ¿falta "
+                f"~/.local/share/applications/{APP_ID}.desktop con la ruta del binario en Exec?"
+            )
         pulsaciones: asyncio.Queue[str] = asyncio.Queue()
         try:
             sesion = await portal.crear_sesion()
