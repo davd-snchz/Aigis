@@ -14,6 +14,8 @@ asistente Dormido y sus avisos esperan a que haya un Dispositivo activo.
 
 import asyncio
 import itertools
+import re
+import unicodedata
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -149,6 +151,31 @@ DELEGAR_TAREA = FunctionSchema(
     required=["descripcion", "encargo"],
 )
 
+ESTADO_TAREAS = FunctionSchema(
+    name="estado_tareas",
+    description=(
+        "Dice cómo van las tareas encargadas a Claude: las que siguen en curso y desde cuándo,"
+        " y las que han terminado o fallado, con su resultado."
+    ),
+    properties={},
+    required=[],
+)
+
+CANCELAR_TAREA = FunctionSchema(
+    name="cancelar_tarea",
+    description=(
+        "Cancela una tarea encargada a Claude que sigue en curso. Úsala solo si el usuario lo"
+        " pide explícitamente."
+    ),
+    properties={
+        "tarea": {
+            "type": "string",
+            "description": "La descripción de la tarea, tal como la dijo el usuario, o su id.",
+        },
+    },
+    required=["tarea"],
+)
+
 
 class GestorDeDelegaciones:
     """Lleva las Delegaciones del proceso. Uno por backend, no por conexión."""
@@ -158,15 +185,18 @@ class GestorDeDelegaciones:
         self._ahora = ahora or (lambda: datetime.now().astimezone())
         self._ids = itertools.count(1)
         self._delegaciones: dict[str, Delegacion] = {}
-        self._trabajos: set[asyncio.Task] = set()
+        self._trabajos: dict[str, asyncio.Task] = {}
+        """Los trabajos en curso, por id de su Delegación."""
         self._bandeja: deque[Delegacion] = deque()
         """Los avisos pendientes de anunciar, en orden de llegada."""
         self._suscriptores: list[Callable[[dict], None]] = []
 
     def instalar(self, llm: LLMService, contexto: LLMContext) -> None:
         """Ofrece al LLM las tools de la Delegación."""
-        contexto.set_tools(ToolsSchema(standard_tools=[DELEGAR_TAREA]))
+        contexto.set_tools(ToolsSchema(standard_tools=[DELEGAR_TAREA, ESTADO_TAREAS, CANCELAR_TAREA]))
         llm.register_function(DELEGAR_TAREA.name, self._delegar_tarea)
+        llm.register_function(ESTADO_TAREAS.name, self._estado_tareas)
+        llm.register_function(CANCELAR_TAREA.name, self._cancelar_tarea)
 
     def anunciador(self, acepta_voz: Callable[[], bool]) -> "Anunciador":
         """El processor que anuncia los avisos en el Bucle de voz de una conexión.
@@ -204,9 +234,10 @@ class GestorDeDelegaciones:
 
     async def cerrar(self) -> None:
         """Cancela los trabajos en curso (al parar el backend)."""
-        for trabajo in list(self._trabajos):
+        trabajos = list(self._trabajos.values())
+        for trabajo in trabajos:
             trabajo.cancel()
-        await asyncio.gather(*self._trabajos, return_exceptions=True)
+        await asyncio.gather(*trabajos, return_exceptions=True)
 
     async def _delegar_tarea(self, params: FunctionCallParams) -> None:
         delegacion = self._delegar(
@@ -215,6 +246,64 @@ class GestorDeDelegaciones:
         )
         await params.result_callback({"id": delegacion.id, "estado": delegacion.estado})
 
+    async def _estado_tareas(self, params: FunctionCallParams) -> None:
+        await params.result_callback(
+            {"tareas": [self._para_el_llm(d) for d in self._delegaciones.values()]}
+        )
+
+    def _para_el_llm(self, delegacion: Delegacion) -> dict:
+        """Una Delegación tal como la lee el LLM para contestar «¿cómo va…?»."""
+        tarea = {
+            "id": delegacion.id,
+            "descripcion": delegacion.descripcion,
+            "estado": delegacion.estado.value,
+        }
+        if delegacion.estado is Estado.EN_CURSO:
+            tarea["inicio"] = delegacion.inicio.astimezone().strftime("%H:%M")
+            tarea["minutos_en_curso"] = int((self._ahora() - delegacion.inicio).total_seconds() // 60)
+        elif delegacion.resultado:
+            tarea["resultado"] = delegacion.resultado.texto
+        return tarea
+
+    async def _cancelar_tarea(self, params: FunctionCallParams) -> None:
+        tarea = str(params.arguments.get("tarea", ""))
+        delegacion = self._buscar_en_curso(tarea)
+        if delegacion is None:
+            en_curso = [self._para_el_llm(d) for d in self._en_curso()]
+            await params.result_callback(
+                {"error": f"Ninguna tarea en curso encaja con «{tarea}».", "en_curso": en_curso}
+            )
+            return
+        trabajo = self._trabajos[delegacion.id]
+        trabajo.cancel()
+        await asyncio.gather(trabajo, return_exceptions=True)
+        await params.result_callback(
+            {"id": delegacion.id, "descripcion": delegacion.descripcion, "estado": delegacion.estado}
+        )
+
+    def _en_curso(self) -> list[Delegacion]:
+        return [
+            d
+            for d in self._delegaciones.values()
+            if d.estado is Estado.EN_CURSO and d.id in self._trabajos
+        ]
+
+    def _buscar_en_curso(self, tarea: str) -> Delegacion | None:
+        """La Delegación en curso a la que se refiere `tarea`: su id o palabras de su descripción.
+
+        Si dos encajan igual de bien, no elige ninguna: cancelar la que no es no tiene arreglo.
+        """
+        en_curso = self._en_curso()
+        if por_id := [d for d in en_curso if d.id == tarea.strip()]:
+            return por_id[0]
+        buscadas = _palabras_con_significado(tarea)
+        coincidencias = {
+            d.id: len(buscadas & _palabras_con_significado(d.descripcion)) for d in en_curso
+        }
+        mejor = max(coincidencias.values(), default=0)
+        candidatas = [d for d in en_curso if mejor and coincidencias[d.id] == mejor]
+        return candidatas[0] if len(candidatas) == 1 else None
+
     def _delegar(self, *, descripcion: str, encargo: str) -> Delegacion:
         delegacion = Delegacion(
             id=str(next(self._ids)), descripcion=descripcion, encargo=encargo, inicio=self._ahora()
@@ -222,8 +311,8 @@ class GestorDeDelegaciones:
         self._delegaciones[delegacion.id] = delegacion
         # Una tarea propia, no de la pipeline: ni la Interrupción ni la desconexión la cancelan.
         trabajo = asyncio.create_task(self._trabajar(delegacion))
-        self._trabajos.add(trabajo)
-        trabajo.add_done_callback(self._trabajos.discard)
+        self._trabajos[delegacion.id] = trabajo
+        trabajo.add_done_callback(lambda _: self._trabajos.pop(delegacion.id, None))
         logger.info(f"Delegación {delegacion.id} ({descripcion}): {encargo}")
         self._avisar(ALTA, delegacion)
         return delegacion
@@ -252,6 +341,19 @@ class GestorDeDelegaciones:
         delegacion = self._bandeja.popleft()
         self._avisar(ANUNCIADA, delegacion)
         return delegacion
+
+
+def _palabras_con_significado(texto: str) -> set[str]:
+    """Las palabras de un texto, sin mayúsculas ni tildes y sin las vacías («lo de los»)."""
+    sin_tildes = unicodedata.normalize("NFKD", texto.casefold())
+    sin_tildes = "".join(c for c in sin_tildes if not unicodedata.combining(c))
+    return set(re.findall(r"\w+", sin_tildes)) - _PALABRAS_VACIAS
+
+
+_PALABRAS_VACIAS = set(
+    "a al con de del el en esa ese eso esta este esto la las lo los mi mis para por que su sus"
+    " tarea tareas tu tus un una unos unas y".split()
+)
 
 
 def mensaje_de_aviso(delegacion: Delegacion) -> dict:

@@ -1,10 +1,11 @@
 """La Delegación: el usuario encarga una tarea de palabra y se entera del resultado en Reposo."""
 
 import asyncio
-from datetime import datetime
+import json
+from datetime import datetime, timezone
 
 from aigis.adaptadores.falsos import LlamadaATool
-from aigis.delegacion import Resultado
+from aigis.delegacion import GestorDeDelegaciones, Resultado, crear_agente_delegado
 from tests.bucle_de_voz.costura import Costura
 
 ENCARGO = "Revisa los logs del servidor de esta mañana y dime si hay errores."
@@ -251,3 +252,195 @@ async def test_en_manos_libres_el_aviso_espera_a_que_el_usuario_deje_de_hablar(v
     await voz.dejar_de_hablar()
     await voz.durante(1.5)
     assert _peticiones_de_aviso(voz) == []
+
+
+def _resultado_de_la_tool(voz, nombre: str) -> dict:
+    """Lo que devolvió al LLM la última llamada a la tool `nombre`, tal como lo leyó."""
+    for peticion in reversed(voz.peticiones_llm):
+        mensajes = peticion["messages"]
+        llamadas = {
+            llamada["id"]: llamada["function"]["name"]
+            for m in mensajes
+            for llamada in m.get("tool_calls") or []
+        }
+        for m in reversed(mensajes):
+            if m.get("role") == "tool" and llamadas.get(m["tool_call_id"]) == nombre:
+                return json.loads(m["content"])
+    raise AssertionError(f"el LLM no ha recibido el resultado de {nombre}")
+
+
+async def _preguntar(voz, frase: str, *respuestas):
+    """Un Turno del usuario al que el LLM responde con `respuestas` (tools y texto)."""
+    voz.stt.guion.append(frase)
+    voz.llm.guion += list(respuestas)
+    await voz.pulsar()
+    await voz.soltar()
+
+
+class _Reloj:
+    """La hora de las Delegaciones, que el test avanza a mano."""
+
+    def __init__(self, hora: datetime):
+        self.hora = hora
+
+    def __call__(self) -> datetime:
+        return self.hora
+
+
+async def test_estado_tareas_da_cada_delegacion_con_su_estado_y_su_hora_de_inicio_o_su_resultado(
+    config_de_prueba,
+):
+    reloj = _Reloj(datetime(2026, 12, 21, 9, 41, tzinfo=timezone.utc))
+    configuracion = config_de_prueba.cargar()
+    agente = crear_agente_delegado(configuracion.agente_delegado)
+    delegaciones = GestorDeDelegaciones(agente, ahora=reloj)
+    async with Costura(configuracion, agente=agente, delegaciones=delegaciones) as voz:
+        voz.agente.guion += [Resultado(ok=True, texto=RESULTADO)]
+        await _encargar(voz)
+        await voz.esperar(lambda: voz.tts.textos == [ACUSE])
+        voz.agente.segundos = 60
+        reloj.hora = reloj.hora.replace(minute=50)
+        await _encargar(voz, descripcion="pasar los tests", acuse="Vale, pasa los tests.")
+        await voz.esperar(lambda: voz.tts.textos[-1:] == ["Vale, pasa los tests."])
+        reloj.hora = reloj.hora.replace(minute=53)
+
+        await _preguntar(
+            voz,
+            "¿cómo van mis encargos?",
+            LlamadaATool("estado_tareas", {}),
+            "Los logs están revisados y los tests siguen en curso.",
+        )
+        await voz.esperar(
+            lambda: voz.tts.textos[-1:] == ["Los logs están revisados y los tests siguen en curso."]
+        )
+    await delegaciones.cerrar()
+
+    logs, tests = _resultado_de_la_tool(voz, "estado_tareas")["tareas"]
+    assert logs == {
+        "id": "1",
+        "descripcion": "revisar los logs",
+        "estado": "terminada",
+        "resultado": RESULTADO,
+    }
+    assert tests == {
+        "id": "2",
+        "descripcion": "pasar los tests",
+        "estado": "en_curso",
+        "inicio": reloj.hora.replace(minute=50).astimezone().strftime("%H:%M"),
+        "minutos_en_curso": 3,
+    }
+
+
+async def _dos_delegaciones_en_curso(voz):
+    voz.agente.segundos = 60
+    await _encargar(voz, descripcion="revisar los logs", acuse="Vale, reviso los logs.")
+    await voz.esperar(lambda: voz.tts.textos[-1:] == ["Vale, reviso los logs."])
+    await _encargar(
+        voz,
+        descripcion="pasar los tests",
+        encargo="Pasa los tests del repositorio.",
+        acuse="Vale, paso los tests.",
+    )
+    await voz.esperar(lambda: voz.tts.textos[-1:] == ["Vale, paso los tests."])
+
+
+def _estados_de_las_delegaciones(voz) -> dict[str, str]:
+    """El último estado que la app conoce de cada Delegación, por descripción."""
+    return {
+        e["delegacion"]["descripcion"]: e["delegacion"]["estado"]
+        for e in _eventos_de_delegacion(voz)
+    }
+
+
+async def test_cancelar_tarea_por_descripcion_cancela_la_delegacion_correcta_entre_varias(voz):
+    await _dos_delegaciones_en_curso(voz)
+
+    await _preguntar(
+        voz,
+        "olvida lo de los logs",
+        LlamadaATool("cancelar_tarea", {"tarea": "lo de los logs"}),
+        "Vale, olvido lo de los logs.",
+    )
+    await voz.esperar(lambda: voz.tts.textos[-1:] == ["Vale, olvido lo de los logs."])
+
+    assert _estados_de_las_delegaciones(voz) == {
+        "revisar los logs": "cancelada",
+        "pasar los tests": "en_curso",
+    }
+    assert _resultado_de_la_tool(voz, "cancelar_tarea") == {
+        "id": "1",
+        "descripcion": "revisar los logs",
+        "estado": "cancelada",
+    }
+    await voz.delegaciones.cerrar()
+
+
+async def test_cancelar_tarea_por_id(voz):
+    await _dos_delegaciones_en_curso(voz)
+
+    await _preguntar(
+        voz,
+        "cancela la tarea dos",
+        LlamadaATool("cancelar_tarea", {"tarea": "2"}),
+        "Hecho, cancelada.",
+    )
+    await voz.esperar(lambda: voz.tts.textos[-1:] == ["Hecho, cancelada."])
+
+    assert _estados_de_las_delegaciones(voz) == {
+        "revisar los logs": "en_curso",
+        "pasar los tests": "cancelada",
+    }
+    await voz.delegaciones.cerrar()
+
+
+async def test_si_la_descripcion_encaja_con_varias_no_cancela_ninguna(voz):
+    await _dos_delegaciones_en_curso(voz)
+
+    await _preguntar(
+        voz,
+        "olvida lo de Claude",
+        LlamadaATool("cancelar_tarea", {"tarea": "lo de Claude"}),
+        "¿Cuál de las dos?",
+    )
+    await voz.esperar(lambda: voz.tts.textos[-1:] == ["¿Cuál de las dos?"])
+
+    assert set(_estados_de_las_delegaciones(voz).values()) == {"en_curso"}
+    resultado = _resultado_de_la_tool(voz, "cancelar_tarea")
+    assert "error" in resultado
+    assert [t["descripcion"] for t in resultado["en_curso"]] == [
+        "revisar los logs",
+        "pasar los tests",
+    ]
+    await voz.delegaciones.cerrar()
+
+
+async def test_dos_delegaciones_simultaneas_terminan_y_se_anuncian_por_separado(voz):
+    voz.agente.segundos = 1.5
+    voz.agente.guion += [
+        Resultado(ok=True, texto="Hay tres errores en los logs."),
+        Resultado(ok=True, texto="Todos los tests pasan."),
+    ]
+    await _encargar(voz, descripcion="revisar los logs", acuse="Vale, reviso los logs.")
+    await voz.esperar(lambda: voz.tts.textos[-1:] == ["Vale, reviso los logs."])
+    await _encargar(
+        voz,
+        descripcion="pasar los tests",
+        encargo="Pasa los tests del repositorio.",
+        acuse="Vale, paso los tests.",
+    )
+    # Las dos trabajan a la vez.
+    await voz.esperar(
+        lambda: _estados_de_las_delegaciones(voz)
+        == {"revisar los logs": "en_curso", "pasar los tests": "en_curso"}
+    )
+    voz.llm.guion += ["Los logs tienen tres errores.", "Los tests pasan."]
+
+    await voz.esperar(lambda: voz.tts.textos[-1:] == ["Los tests pasan."], timeout=8)
+
+    logs, tests = _peticiones_de_aviso(voz)
+    assert "revisar los logs" in logs["messages"][-1]["content"]
+    assert "Hay tres errores en los logs." in logs["messages"][-1]["content"]
+    assert "pasar los tests" in tests["messages"][-1]["content"]
+    assert "Todos los tests pasan." in tests["messages"][-1]["content"]
+    assert tests["messages"][-2] == {"role": "assistant", "content": "Los logs tienen tres errores."}
+    assert [e["evento"] for e in _eventos_de_delegacion(voz)].count("anunciada") == 2
