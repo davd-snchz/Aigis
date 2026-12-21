@@ -47,6 +47,11 @@ def crear_app(
         await supervisor.dormir()
         return {"estado": supervisor.estado}
 
+    @app.post("/api/reintentar")
+    async def reintentar() -> dict:
+        supervisor.reintentar()
+        return {"estado": supervisor.estado}
+
     @app.post("/api/offer")
     async def offer(peticion: dict) -> dict:
         async def al_conectar(nueva):

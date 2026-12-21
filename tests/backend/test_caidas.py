@@ -116,3 +116,37 @@ async def test_las_caidas_de_hace_mas_de_dos_minutos_no_cuentan(instalacion):
         await caer_y_reiniciar(backend, instalacion, "llama-server")
 
         assert (await backend.estado())["estado"] == "despierto"
+
+
+async def averiar(backend, instalacion) -> None:
+    await caer_y_reiniciar(backend, instalacion, "llama-server")
+    await caer_y_reiniciar(backend, instalacion, "llama-server")
+    matar(instalacion, "llama-server")
+    await backend.esperar_estado("averia")
+
+
+async def test_el_endpoint_de_reintentar_saca_de_la_averia(instalacion):
+    async with backend_en_marcha(instalacion) as backend:
+        await backend.conectar_dispositivo()
+        await backend.esperar_estado("despierto")
+        await averiar(backend, instalacion)
+
+        respuesta = await backend.http.post("/api/reintentar")
+
+        assert respuesta.status_code == 200
+        await backend.esperar_estado("despierto")
+        assert (await backend.estado())["motivo"] is None
+        assert len(arranques_de(instalacion, "tts-server")) == 2
+        await caer_y_reiniciar(backend, instalacion, "llama-server")  # las caídas cuentan de cero
+
+
+async def test_reconectar_un_dispositivo_saca_de_la_averia(instalacion):
+    async with backend_en_marcha(instalacion) as backend:
+        dispositivo = await backend.conectar_dispositivo()
+        await backend.esperar_estado("despierto")
+        await averiar(backend, instalacion)
+
+        await dispositivo.desconectar()
+        await backend.conectar_dispositivo()
+
+        await backend.esperar_estado("despierto")

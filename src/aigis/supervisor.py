@@ -37,6 +37,7 @@ class Supervisor:
     - `dispositivo_conectado()` / `dispositivo_desconectado()`: los llama la conexión
       WebRTC al empezar y acabar;
     - `despertar()` / `dormir()`: pulsar estando Dormido, y el endpoint o el CLI `dormir`;
+    - `reintentar()`: el endpoint de reintentar tras una avería (reconectar también saca de ella);
     - `suscribir(callback)`: cada cambio de estado, para reenviarlo por RTVI;
     - `acepta_voz`: el Bucle de voz descarta la voz mientras sea falso;
     - `cerrar()`: al parar el backend, descarga todo.
@@ -95,7 +96,16 @@ class Supervisor:
         """Un dispositivo pasa a ser el Dispositivo activo. Si está Dormido, Despierta."""
         self._conectados += 1
         self._cancelar_temporizador()
-        if self.estado is not Estado.DESPIERTO and self._despertar is None:
+        if self.estado is not Estado.DESPIERTO:
+            self._empezar_a_despertar()
+
+    def reintentar(self) -> None:
+        """El botón de reintentar: si está en avería, vuelve a Despertar."""
+        if self.estado is Estado.AVERIA:
+            self._empezar_a_despertar()
+
+    def _empezar_a_despertar(self) -> None:
+        if self._despertar is None:
             self._despertar = asyncio.create_task(self.despertar())
             self._despertar.add_done_callback(self._al_terminar_despertar)
 
@@ -129,6 +139,7 @@ class Supervisor:
             if self.estado is Estado.DESPIERTO or self._vigilantes:
                 return
             self._cambiar(Estado.DESPERTANDO)
+            self._caidas = []
             self._voz_pendiente = isinstance(self._configuracion.tts, TtsQwentts)
             lanzamientos = servidores.lanzamientos(self._configuracion)
             self._listos = {l.nombre: False for l in lanzamientos}
