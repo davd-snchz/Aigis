@@ -30,11 +30,11 @@ class AgenteClaude:
                 if isinstance(mensaje, ResultMessage):
                     final = mensaje
         except ResultError as error:
-            return self._fallo(error.subtype)
+            return self._fallo(error)
         return Resultado(ok=True, texto=final.result)
 
-    def _fallo(self, subtype: str | None) -> Resultado:
-        match subtype:
+    def _fallo(self, error: ResultError) -> Resultado:
+        match error.subtype:
             case "error_max_turns":
                 motivo = (
                     f"Se ha quedado sin turnos: ha llegado al límite de "
@@ -46,6 +46,10 @@ class AgenteClaude:
                     f"Se ha quedado sin presupuesto: ha llegado al límite de "
                     f"{dolares} dólares sin terminar."
                 )
+            case _:
+                # Lo que más explica, en el orden del propio SDK: `errors`, `result`, `subtype`.
+                explicacion = "; ".join(error.errors) or (error.result or "").strip() or error.subtype
+                motivo = f"Ha fallado: {explicacion}"
         return Resultado(ok=False, texto=motivo)
 
     def _opciones(self) -> ClaudeAgentOptions:

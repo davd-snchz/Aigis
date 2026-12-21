@@ -146,3 +146,22 @@ async def test_al_llegar_al_limite_de_presupuesto_el_resultado_es_un_fallo_que_l
     assert hecho == Resultado(
         ok=False, texto="Se ha quedado sin presupuesto: ha llegado al límite de 0,5 dólares sin terminar."
     )
+
+
+@pytest.mark.parametrize(
+    ("subtype", "errors", "result", "motivo"),
+    [
+        ("error_during_execution", ["Tool Bash is not available"], None, "Tool Bash is not available"),
+        # Un fallo de la API llega como `success` con `is_error` y la explicación en `result`.
+        ("success", [], "API Error: 529 Overloaded", "API Error: 529 Overloaded"),
+    ],
+)
+async def test_cualquier_otro_fallo_del_agente_es_un_resultado_fallido_con_lo_que_dice_el_sdk(
+    subtype, errors, result, motivo
+):
+    mensaje, error = fin_con_error(subtype, errors=errors, result=result)
+    sdk = SdkConGuion(mensaje, error=error)
+
+    hecho = await AgenteClaude(config(), consultar=sdk).ejecutar("revisa los logs")
+
+    assert hecho == Resultado(ok=False, texto=f"Ha fallado: {motivo}")
