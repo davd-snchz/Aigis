@@ -84,6 +84,7 @@ from aigis.adaptadores.llm import LlmLocal
 from aigis.contexto import RecorteDelContexto, UnionDeTurnos
 from aigis.delegacion import GestorDeDelegaciones
 from aigis.manos_libres import DetectorDeVoz, FinTrasSmartTurn, InicioDelTurno, ModoDeEscucha
+from aigis.protocolo import CALLAR, PULSAR, SOLTAR, mensaje_de_corte, mensaje_de_estado
 from aigis.umbrales import RETRASO_FIN_DE_VOZ_S, UMBRAL_VAD
 
 FRECUENCIA_ENTRADA = 16000
@@ -91,14 +92,6 @@ FRECUENCIA_ENTRADA = 16000
 
 FRECUENCIA_SALIDA = 24000
 """La de qwentts.cpp."""
-
-PULSAR = "pulsar"
-SOLTAR = "soltar"
-"""Tipos de los `client-message` RTVI de push-to-talk."""
-
-CALLAR = "callar"
-"""Tipo del `client-message` RTVI del control para callar (la barra y Esc)."""
-
 
 AlCaer = Callable[[cfg.PuertoConServidor, str], None]
 """`al_caer(puerto, motivo)`: el servidor de `puerto` no contesta."""
@@ -255,15 +248,6 @@ def marcar_corte(contexto: LLMContext) -> str:
             mensaje["content"] = mensaje["content"].rstrip() + MARCA_DE_CORTE
             return mensaje["content"]
     return ""
-
-
-def mensaje_de_corte(texto: str) -> dict:
-    """El `server-message` RTVI con el Turno del asistente interrumpido, tal como queda.
-
-    La app muestra las frases según se generan; al cortar, las sustituye por lo
-    que llegó a decirse. Vacío si no llegó a decir nada: la respuesta no deja rastro.
-    """
-    return {"tipo": "corte", "texto": texto}
 
 
 def desglose_de_latencia(desglose: LatencyBreakdown) -> str:
@@ -452,11 +436,6 @@ ESCUCHANDO = "escuchando"
 PENSANDO = "pensando"
 HABLANDO = "hablando"
 REPOSO = "reposo"
-
-
-def mensaje_de_estado(estado: str) -> dict:
-    """El `server-message` RTVI con el estado del asistente."""
-    return {"tipo": "estado", "estado": estado}
 
 
 class EstadoDelAsistente(FrameProcessor):

@@ -18,21 +18,10 @@ from pipecat.transports.smallwebrtc.connection import SmallWebRTCConnection
 from pipecat.transports.smallwebrtc.transport import SmallWebRTCTransport
 from pipecat.workers.runner import WorkerRunner
 
-from aigis import bucle_de_voz
+from aigis import bucle_de_voz, protocolo
 from aigis.configuracion import Configuracion
 from aigis.delegacion import GestorDeDelegaciones
 from aigis.supervisor import CambioDeEstado, Estado, Supervisor
-
-
-OTRO_DISPOSITIVO = "otro_dispositivo"
-"""Tipo del `server-message` RTVI con el que se avisa al dispositivo sustituido."""
-
-VACIAR_REPRODUCCION = "vaciar_reproduccion"
-"""Tipo del `server-message` RTVI con el que la tecla global calla la voz en el cliente.
-
-Pulsar en la app calla en local antes de avisar al servidor; con la tecla, el
-cliente no se entera del gesto y hay que pedírselo.
-"""
 
 
 @dataclass
@@ -49,7 +38,7 @@ class Conversacion:
 
     Una conexión nueva sustituye a la anterior en vez de rechazarla: pasa a ser
     el Dispositivo activo, con el mismo historial y las mismas Delegaciones, y
-    el anterior recibe el aviso `OTRO_DISPOSITIVO` y se desconecta.
+    el anterior recibe el aviso `protocolo.mensaje_de_otro_dispositivo` y se desconecta.
     """
 
     def __init__(
@@ -77,12 +66,12 @@ class Conversacion:
         Dispositivo activo no hace nada (ni Despierta) y devuelve `False`.
         """
         if (activo := self._activo) is not None:
-            await activo.bucle.worker.rtvi.send_server_message({"tipo": VACIAR_REPRODUCCION})
-        return await self._tecla(bucle_de_voz.PULSAR)
+            await activo.bucle.worker.rtvi.send_server_message(protocolo.mensaje_de_vaciar_reproduccion())
+        return await self._tecla(protocolo.PULSAR)
 
     async def soltar(self) -> bool:
         """La tecla global: soltar en el Dispositivo activo. Sin él, no hace nada."""
-        return await self._tecla(bucle_de_voz.SOLTAR)
+        return await self._tecla(protocolo.SOLTAR)
 
     async def _tecla(self, tipo: str) -> bool:
         if (activo := self._activo) is None:
@@ -169,7 +158,7 @@ async def _ceder(anterior: DispositivoActivo) -> None:
     El aviso va directo por el data channel, no por la pipeline, para que salga
     antes de cerrar la conexión.
     """
-    aviso = RTVI.ServerMessage(data={"tipo": OTRO_DISPOSITIVO})
+    aviso = RTVI.ServerMessage(data=protocolo.mensaje_de_otro_dispositivo())
     anterior.conexion.send_app_message(aviso.model_dump(exclude_none=True))
     await anterior.conexion.disconnect()
 
@@ -181,7 +170,4 @@ def mensaje_de_estado(cambio: CambioDeEstado) -> dict:
     palabra, y desde ahí el Bucle de voz cuenta si escucha, piensa o habla.
     """
     estado = "reposo" if cambio.estado is Estado.DESPIERTO else cambio.estado.value
-    mensaje = bucle_de_voz.mensaje_de_estado(estado)
-    if cambio.motivo is not None:
-        mensaje["motivo"] = cambio.motivo
-    return mensaje
+    return protocolo.mensaje_de_estado(estado, cambio.motivo)

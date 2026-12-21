@@ -16,6 +16,7 @@ from pipecat.processors.aggregators.llm_context import LLMContextMessage
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.processors.frameworks.rtvi.frames import RTVIServerMessageFrame
 
+from aigis.protocolo import mensaje_de_union
 from aigis.umbrales import CARACTERES_POR_TOKEN, RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
 
 
@@ -89,14 +90,6 @@ class UnionDeTurnos(FrameProcessor):
                     RTVIServerMessageFrame(data=mensaje_de_union(mensajes[-1]["content"]))
                 )
         await self.push_frame(frame, direction)
-
-
-def mensaje_de_union(texto: str) -> dict:
-    """El `server-message` RTVI que avisa de una Unión de Turnos, con el Turno ya unido.
-
-    La app funde el último Turno del usuario con el anterior y marca la unión con «+».
-    """
-    return {"tipo": "union", "texto": texto}
 
 
 def unir_turnos_del_usuario(mensajes: list[LLMContextMessage]) -> list[LLMContextMessage]:

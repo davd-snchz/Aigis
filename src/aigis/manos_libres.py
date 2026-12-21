@@ -33,19 +33,19 @@ from pipecat.turns.user_stop import TurnAnalyzerUserTurnStopStrategy
 
 from pipecat.utils.text.word_count import count_spoken_words
 
+from aigis.protocolo import (
+    MANOS_LIBRES,
+    MODO,
+    PUSH_TO_TALK,
+    mensaje_de_posible_interrupcion,
+    mensaje_de_recuperar_volumen,
+)
 from aigis.umbrales import (
     ESPERA_AL_TURNO_INTERRUMPIDO_S,
     GANANCIA_INTERRUPCION_FALSA,
     PALABRAS_PARA_CONFIRMAR_INTERRUPCION,
     VOZ_CONTINUA_PARA_CONFIRMAR_INTERRUPCION_S,
 )
-
-MODO = "modo"
-"""Tipo del `client-message` RTVI con el Modo: `{"modo": "push_to_talk" | "manos_libres"}`."""
-
-PUSH_TO_TALK = "push_to_talk"
-MANOS_LIBRES = "manos_libres"
-
 
 class ModoDeEscucha:
     """El Modo vigente, compartido por las piezas del Bucle de voz que dependen de él."""
@@ -128,18 +128,6 @@ class FinTrasSmartTurn(TurnAnalyzerUserTurnStopStrategy):
             if not self._vad_user_speaking:
                 await self.report_user_turn_stopped()
         return None
-
-
-def mensaje_de_posible_interrupcion() -> dict:
-    """El `server-message` RTVI que pide al cliente bajar la voz mientras se decide."""
-    return {"tipo": "posible_interrupcion", "ganancia": GANANCIA_INTERRUPCION_FALSA}
-
-
-MENSAJE_DE_RECUPERAR_VOLUMEN = {"tipo": "recuperar_volumen"}
-"""El `server-message` RTVI que devuelve la voz del asistente a su volumen.
-
-La Interrupción era falsa, o el asistente ha acabado de hablar mientras se decidía.
-"""
 
 
 class InicioDelTurno(BaseUserTurnStartStrategy):
@@ -259,9 +247,9 @@ class InicioDelTurno(BaseUserTurnStartStrategy):
 
     async def _bajar_volumen(self):
         self._volumen_bajo = True
-        await self.push_frame(RTVIServerMessageFrame(data=mensaje_de_posible_interrupcion()))
+        await self.push_frame(RTVIServerMessageFrame(data=mensaje_de_posible_interrupcion(GANANCIA_INTERRUPCION_FALSA)))
 
     async def _recuperar_volumen(self):
         if self._volumen_bajo:
             self._volumen_bajo = False
-            await self.push_frame(RTVIServerMessageFrame(data=MENSAJE_DE_RECUPERAR_VOLUMEN))
+            await self.push_frame(RTVIServerMessageFrame(data=mensaje_de_recuperar_volumen()))

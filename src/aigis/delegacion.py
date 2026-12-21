@@ -4,7 +4,7 @@ El Gestor es un módulo profundo. Hacia fuera solo tiene dos caras:
 
 - las tools del LLM (`instalar`), con las que el asistente encarga trabajo;
 - el `Anunciador`, un processor del Bucle de voz que manda a la app los eventos
-  de las Delegaciones (`mensaje_de_delegacion`) y, en cada Reposo, dice un
+  de las Delegaciones (`protocolo.mensaje_de_delegacion`) y, en cada Reposo, dice un
   aviso de la bandeja.
 
 Por dentro lleva los trabajos: tareas de asyncio que viven en el proceso, fuera
@@ -42,6 +42,13 @@ from pipecat.processors.frameworks.rtvi.frames import RTVIServerMessageFrame
 from pipecat.services.llm_service import FunctionCallParams, LLMService
 
 from aigis import configuracion as cfg
+from aigis.protocolo import (
+    ALTA,
+    ANUNCIADA,
+    CAMBIO_DE_ESTADO,
+    estado_del_mensaje,
+    mensaje_de_delegacion,
+)
 from aigis.umbrales import CARACTERES_DEL_RESULTADO_PARA_EL_LLM, REPOSO_ANTES_DE_UN_AVISO_S
 
 VIGILANCIA_DEL_REPOSO_S = 0.1
@@ -151,21 +158,6 @@ class Delegacion:
         }
 
 
-ALTA = "alta"
-CAMBIO_DE_ESTADO = "estado"
-ANUNCIADA = "anunciada"
-"""Los eventos de una Delegación hacia la app."""
-
-
-def mensaje_de_delegacion(evento: str, delegacion: Delegacion, ahora: datetime) -> dict:
-    """El `server-message` RTVI con un evento de una Delegación y cómo queda tras él.
-
-    `alta` al encargarla; `estado` al terminar, fallar o cancelarse, con el
-    Resultado completo; `anunciada` cuando su aviso sale de la bandeja.
-    """
-    return {"tipo": "delegacion", "evento": evento, "delegacion": delegacion.a_dict(ahora)}
-
-
 DELEGAR_TAREA = FunctionSchema(
     name="delegar_tarea",
     description=(
@@ -270,15 +262,16 @@ class GestorDeDelegaciones:
         """
         mensajes, ahora = [], self._ahora()
         for delegacion in self._delegaciones.values():
-            mensajes.append(mensaje_de_delegacion(ALTA, delegacion, ahora))
+            como_esta = delegacion.a_dict(ahora)
+            mensajes.append(mensaje_de_delegacion(ALTA, como_esta))
             if delegacion.estado is not Estado.EN_CURSO:
-                mensajes.append(mensaje_de_delegacion(CAMBIO_DE_ESTADO, delegacion, ahora))
+                mensajes.append(mensaje_de_delegacion(CAMBIO_DE_ESTADO, como_esta))
             if delegacion.anunciada:
-                mensajes.append(mensaje_de_delegacion(ANUNCIADA, delegacion, ahora))
+                mensajes.append(mensaje_de_delegacion(ANUNCIADA, como_esta))
         return mensajes
 
     def _avisar(self, evento: str, delegacion: Delegacion) -> None:
-        mensaje = mensaje_de_delegacion(evento, delegacion, self._ahora())
+        mensaje = mensaje_de_delegacion(evento, delegacion.a_dict(self._ahora()))
         for al_ocurrir in list(self._suscriptores):
             al_ocurrir(mensaje)
 
@@ -447,9 +440,8 @@ def mensaje_de_aviso(delegacion: Delegacion) -> dict:
     }
 
 
-TIPO_ESTADO = "estado"
 REPOSO = "reposo"
-"""Los `server-message` de estado del asistente que manda el Bucle de voz."""
+"""El estado del asistente en Reposo, tal como lo manda el Bucle de voz."""
 
 
 class Anunciador(FrameProcessor):
@@ -491,7 +483,7 @@ class Anunciador(FrameProcessor):
                 for tarea in (self._vigilante, self._reenvio):
                     if tarea:
                         await self.cancel_task(tarea)
-            case RTVIServerMessageFrame(data={"tipo": "estado", "estado": estado}):
+            case RTVIServerMessageFrame(data=datos) if (estado := estado_del_mensaje(datos)):
                 self._estado = estado
                 self._reposo_desde = self._ahora() if estado == REPOSO else None
             case LLMFullResponseEndFrame() | InterruptionFrame() if (

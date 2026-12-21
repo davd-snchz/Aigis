@@ -29,7 +29,7 @@ const CLAVE_DEL_MODO = "modo";
 type MensajeDeEstado = { tipo: "estado"; estado: string; motivo?: string };
 
 /**
- * Los otros `server-message` del backend: el Turno del asistente interrumpido tal
+ * Los otros `server-message` del backend (su forma está en `src/aigis/protocolo.py`): el Turno del asistente interrumpido tal
  * como queda (lo dicho y «—», o vacío si no llegó a decir nada), la Unión de Turnos
  * y, en manos libres, la posible Interrupción (bajar la voz a `ganancia`) y el aviso
  * de que era falsa (recuperar el volumen).
