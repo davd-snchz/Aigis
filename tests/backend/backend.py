@@ -17,6 +17,7 @@ from contextlib import asynccontextmanager
 import httpx
 import uvicorn
 from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
+from aiortc.mediastreams import AudioStreamTrack, MediaStreamError
 
 from aigis.configuracion import cargar
 from aigis.web import crear_app
@@ -65,18 +66,25 @@ def vivo(pid: int) -> bool:
 
 
 class Dispositivo:
-    """Un cliente WebRTC mínimo: conecta, escucha los mensajes RTVI y se desconecta."""
+    """Un cliente WebRTC mínimo, como la app: micro (silencio), mensajes RTVI y altavoz."""
 
     def __init__(self, url_base: str):
         self.url_base = url_base
         self.mensajes: list[dict] = []
+        self.muestras_con_sonido = 0
+        """Muestras no nulas que han llegado por la pista de audio del asistente."""
         # Sin STUN: por defecto aiortc pregunta a uno público y tarda 5 s sin red.
         self._pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
+        self._canal = None
+        self._ids = itertools.count(1)
+        self._altavoz: asyncio.Task | None = None
 
     async def conectar(self) -> "Dispositivo":
-        canal = self._pc.createDataChannel("rtvi")
+        self._canal = canal = self._pc.createDataChannel("rtvi")
         canal.on("message", lambda m: self.mensajes.append(json.loads(m)))
-        self._pc.addTransceiver("audio", direction="sendrecv")
+        canal.on("open", lambda: self._mandar("client-ready", {"version": "1.2.0", "about": {}}))
+        self._pc.addTrack(AudioStreamTrack())
+        self._pc.on("track", self._escuchar)
         await self._pc.setLocalDescription(await self._pc.createOffer())
         async with httpx.AsyncClient(base_url=self.url_base) as cliente:
             respuesta = await cliente.post(
@@ -90,7 +98,39 @@ class Dispositivo:
         return self
 
     async def desconectar(self) -> None:
+        if self._altavoz:
+            self._altavoz.cancel()
         await self._pc.close()
+
+    def _mandar(self, tipo: str, datos: dict) -> None:
+        mensaje = {"label": "rtvi-ai", "type": tipo, "id": str(next(self._ids)), "data": datos}
+        self._canal.send(json.dumps(mensaje))
+
+    def mensaje_cliente(self, tipo: str, datos: dict | None = None) -> None:
+        """Un `client-message` RTVI, como los que manda la app."""
+        self._mandar("client-message", {"t": tipo, "d": datos or {}})
+
+    def pulsar(self) -> None:
+        self.mensaje_cliente("pulsar")
+
+    def soltar(self) -> None:
+        self.mensaje_cliente("soltar")
+
+    def mensajes_rtvi(self, tipo: str) -> list:
+        """El campo `data` de los mensajes RTVI de un tipo."""
+        return [m.get("data") for m in self.mensajes if m.get("type") == tipo]
+
+    def _escuchar(self, pista) -> None:
+        if pista.kind == "audio":
+            self._altavoz = asyncio.create_task(self._reproducir(pista))
+
+    async def _reproducir(self, pista) -> None:
+        try:
+            while True:
+                trama = await pista.recv()
+                self.muestras_con_sonido += int((trama.to_ndarray() != 0).sum())
+        except MediaStreamError:
+            pass
 
     def estados(self) -> list[str]:
         """Los estados del asistente que han llegado por RTVI, en orden."""

@@ -39,7 +39,7 @@ def crear_app(configuracion: Configuracion, *, esperar: Esperar = asyncio.sleep)
     @app.post("/api/offer")
     async def offer(peticion: dict) -> dict:
         async def al_conectar(nueva):
-            tarea = asyncio.create_task(conexion.atender(nueva, supervisor))
+            tarea = asyncio.create_task(conexion.atender(nueva, supervisor, configuracion))
             conexiones.add(tarea)
             tarea.add_done_callback(conexiones.discard)
 
