@@ -5,9 +5,9 @@ transporte que se le pasa y el `tipo` de cada puerto en la configuración.
 
     transporte.input()
     → PuertaDeVoz            sin modelos listos (Dormido, despertando…) se descarta la voz
+    → DetectorDeVoz          modo (client-message RTVI); en manos libres, Silero → frames de Turno y de voz
     → ControlPushToTalk      pulsar/soltar (client-message RTVI) → frames de Turno y de voz
     → ControlCallar          callar (client-message RTVI) → Interrupción
-    → DetectorDeVoz          modo (client-message RTVI); en manos libres, Silero → frames de Turno y de voz
     → stt
     → agregador del usuario  escribe el Turno del usuario en el contexto
     → UnionDeTurnos          funde el Turno del usuario con el anterior si no hubo respuesta
@@ -194,9 +194,9 @@ def montar_bucle_de_voz(
         [
             transporte.input(),
             PuertaDeVoz(acepta_voz, al_pulsar_sin_voz),
-            ControlPushToTalk(),
-            ControlCallar(),
             DetectorDeVoz(modo, vad or crear_vad()),
+            ControlPushToTalk(modo),
+            ControlCallar(),
             stt,
             usuario,
             UnionDeTurnos(),
@@ -324,11 +324,12 @@ class ControlPushToTalk(FrameProcessor):
 
     Pulsar abre el Turno (y con él la Interrupción) y empieza el segmento de voz
     del STT; soltar cierra el segmento, tras `RETRASO_FIN_DE_VOZ_S`, y propone el
-    fin del Turno. No hay detector de turnos.
+    fin del Turno. No hay detector de turnos. En manos libres, pulsar no hace nada.
     """
 
-    def __init__(self):
+    def __init__(self, modo: ModoDeEscucha):
         super().__init__()
+        self._modo = modo
         self._pulsado = False
         self._soltando = None
 
@@ -342,7 +343,7 @@ class ControlPushToTalk(FrameProcessor):
                 await self._soltar()
 
     async def _pulsar(self):
-        if self._pulsado:
+        if self._pulsado or self._modo.manos_libres:
             return
         if self._soltando:
             # Se vuelve a pulsar antes de cerrar el segmento anterior: se cierra ya.
