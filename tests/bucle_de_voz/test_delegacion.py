@@ -115,3 +115,27 @@ async def test_con_varios_avisos_pendientes_sale_uno_por_reposo_en_orden_de_lleg
     # El segundo aviso es otro Turno: llega cuando el primero ya se ha dicho.
     assert segundo["messages"][-2] == {"role": "assistant", "content": "Los logs están revisados."}
     assert voz.tts.textos[-2:] == ["Los logs están revisados.", "Los tests están en verde."]
+
+
+async def _aviso_de_una_delegacion_que_falla(voz, fallo) -> str:
+    voz.agente.guion.append(fallo)
+    await _encargar(voz)
+    voz.llm.guion.append("Claude no ha podido revisar los logs.")
+    await voz.esperar(lambda: _peticiones_de_aviso(voz))
+    [peticion] = _peticiones_de_aviso(voz)
+    return peticion["messages"][-1]["content"]
+
+
+async def test_una_delegacion_fallida_se_anuncia_con_su_motivo(voz):
+    motivo = "no tengo permiso para leer /var/log"
+
+    aviso = await _aviso_de_una_delegacion_que_falla(voz, Resultado(ok=False, texto=motivo))
+
+    assert "fallado" in aviso and motivo in aviso
+    assert "terminado" not in aviso
+
+
+async def test_si_el_agente_delegado_se_rompe_la_delegacion_se_anuncia_como_fallida(voz):
+    aviso = await _aviso_de_una_delegacion_que_falla(voz, ConnectionError("sin conexión con la API"))
+
+    assert "fallado" in aviso and "sin conexión con la API" in aviso

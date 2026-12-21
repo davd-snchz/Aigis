@@ -200,11 +200,12 @@ class TtsFalso(TTSService):
 class AgenteDelegadoFalso:
     """Contesta cada encargo con la siguiente entrada del `guion`, tras `segundos` de trabajo.
 
-    `encargos` guarda lo que se le ha encargado, en orden.
+    Una excepción en el `guion` es un agente que se rompe: se lanza en vez de
+    devolver un Resultado. `encargos` guarda lo que se le ha encargado, en orden.
     """
 
     def __init__(self, *, segundos: float = 0.0):
-        self.guion: list[Resultado] = []
+        self.guion: list[Resultado | Exception] = []
         self.encargos: list[str] = []
         self.segundos = segundos
 
@@ -212,4 +213,6 @@ class AgenteDelegadoFalso:
         self.encargos.append(encargo)
         resultado = self.guion.pop(0) if self.guion else RESULTADO_POR_DEFECTO
         await asyncio.sleep(self.segundos)
+        if isinstance(resultado, Exception):
+            raise resultado
         return resultado
