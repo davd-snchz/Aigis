@@ -419,6 +419,68 @@ button {
   opacity: 0;
 }
 
+/* ---------- Delegaciones: satélites del eclipse ---------- */
+
+/* Las en curso orbitan despacio; las terminadas se quedan quietas. */
+.eclipse .orbitando {
+  transform-origin: 200px 200px;
+  animation: giro 40s linear infinite;
+}
+
+.satelite .luna {
+  fill: var(--texto);
+}
+
+.satelite .sol {
+  fill: none;
+  stroke: var(--texto);
+  stroke-width: 2;
+}
+
+.satelite .borde {
+  fill: var(--role-accent);
+}
+
+/* Terminada, con el aviso aún en la bandeja: el borde late hasta el Reposo. */
+.satelite.esperando .borde {
+  animation: latir 2.4s ease-in-out infinite;
+}
+
+/* Fallida: el eclipse roto de la avería. */
+.satelite.fallida .sol {
+  stroke: var(--texto-2);
+  stroke-dasharray: 2 4;
+}
+
+.satelite.fallida .luna {
+  fill: none;
+  stroke: var(--texto-2);
+  stroke-width: 1.5;
+  transform: translate(3px, 3px);
+  transform-box: fill-box;
+}
+
+.satelite.fallida .borde {
+  opacity: 0.35;
+}
+
+/* Cancelada: apagada y a trazos, sin borde. */
+.satelite.cancelada .sol {
+  stroke: var(--texto-2);
+  stroke-dasharray: 3 4;
+}
+
+.satelite.cancelada .luna {
+  fill: none;
+  stroke: var(--texto-2);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 4;
+}
+
+.satelite.cancelada .borde {
+  opacity: 0;
+}
+
 @keyframes giro {
   to {
     transform: rotate(360deg);
@@ -480,6 +542,71 @@ button {
 .bucle div.activa {
   border-top-color: var(--texto);
   color: var(--texto);
+}
+
+.delegaciones {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 40vh;
+  overflow: auto;
+}
+
+.delegacion {
+  border-top: var(--border-hairline) solid var(--regla);
+}
+
+.delegacion .cabecera {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 2px 12px;
+  align-items: center;
+  padding: 10px 0;
+  cursor: pointer;
+}
+
+.delegacion .cabecera:focus-visible {
+  outline: 1px solid var(--texto);
+  outline-offset: 2px;
+}
+
+.icono-satelite {
+  width: 16px;
+  height: 16px;
+  overflow: visible;
+}
+
+.delegacion .descripcion {
+  font-size: var(--font-size-body-s);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.delegacion .tiempo,
+.delegacion .meta {
+  color: var(--texto-2);
+}
+
+.delegacion.cancelada .descripcion {
+  color: var(--texto-2);
+  text-decoration: line-through;
+}
+
+.delegacion .detalle {
+  padding: 0 0 12px 28px;
+  font-size: var(--font-size-body-s);
+}
+
+.delegacion .detalle p {
+  margin: 0 0 6px;
+}
+
+.delegacion .resultado {
+  white-space: pre-wrap;
 }
 
 .vacio {
@@ -599,5 +726,9 @@ button {
 
   .registro {
     padding-bottom: var(--space-6);
+  }
+
+  .delegaciones {
+    max-height: none;
   }
 }

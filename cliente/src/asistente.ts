@@ -364,6 +364,7 @@ export function useAsistente() {
 
   return {
     conexion,
+    listo,
     modo,
     cambiarModo,
     visual,
