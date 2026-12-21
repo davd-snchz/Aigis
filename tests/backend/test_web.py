@@ -23,3 +23,18 @@ async def test_candidatos_ice_de_una_conexion_desconocida_dan_404(instalacion):
         respuesta = await backend.http.patch("/api/offer", json={"pc_id": "nadie", "candidates": []})
 
     assert respuesta.status_code == 404
+
+
+async def test_sirve_el_build_del_cliente_en_el_mismo_origen(instalacion, tmp_path):
+    cliente = tmp_path / "dist"
+    (cliente / "assets").mkdir(parents=True)
+    (cliente / "index.html").write_text("<title>cliente</title>")
+    (cliente / "assets" / "app.js").write_text("console.log('hola')")
+    async with backend_en_marcha(instalacion, cliente=cliente) as backend:
+        portada = await backend.http.get("/")
+        script = await backend.http.get("/assets/app.js")
+        estado = await backend.http.get("/api/estado")
+
+    assert portada.text == "<title>cliente</title>"
+    assert script.text == "console.log('hola')"
+    assert estado.json()["estado"] == "dormido"

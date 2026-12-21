@@ -173,14 +173,16 @@ class Backend:
 
 
 @asynccontextmanager
-async def backend_en_marcha(instalacion, reloj: RelojFalso | None = None) -> AsyncIterator[Backend]:
+async def backend_en_marcha(
+    instalacion, reloj: RelojFalso | None = None, cliente=None
+) -> AsyncIterator[Backend]:
     reloj = reloj or RelojFalso()
     instalacion.con_puertos_libres()
     instalacion.config["agente_delegado"] = {"tipo": "falso"}
     configuracion = cargar(instalacion.escribir_config())
     servidor = uvicorn.Server(
         uvicorn.Config(
-            crear_app(configuracion, esperar=reloj.esperar),
+            crear_app(configuracion, esperar=reloj.esperar, cliente=cliente),
             host=configuracion.web.host,
             port=configuracion.web.puerto,
             log_level="warning",

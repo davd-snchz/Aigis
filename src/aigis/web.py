@@ -1,9 +1,15 @@
-"""API HTTP del backend (FastAPI). Escucha solo en local."""
+"""API HTTP del backend (FastAPI). Escucha solo en local.
+
+Sirve también el build del cliente web en el mismo origen, sin CORS.
+"""
 
 import asyncio
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
+from loguru import logger
+from fastapi.staticfiles import StaticFiles
 from pipecat.transports.smallwebrtc.request_handler import (
     IceCandidate,
     SmallWebRTCPatchRequest,
@@ -16,7 +22,16 @@ from aigis.configuracion import Configuracion
 from aigis.supervisor import Esperar, Supervisor
 
 
-def crear_app(configuracion: Configuracion, *, esperar: Esperar = asyncio.sleep) -> FastAPI:
+CLIENTE = Path(__file__).resolve().parents[2] / "cliente" / "dist"
+"""El build del cliente (`npm run build` en `cliente/`)."""
+
+
+def crear_app(
+    configuracion: Configuracion,
+    *,
+    esperar: Esperar = asyncio.sleep,
+    cliente: Path | None = None,
+) -> FastAPI:
     supervisor = Supervisor(configuracion, esperar=esperar)
     senalizacion = SmallWebRTCRequestHandler()
     conexiones: set[asyncio.Task] = set()
@@ -59,5 +74,12 @@ def crear_app(configuracion: Configuracion, *, esperar: Esperar = asyncio.sleep)
             )
         )
         return {"estado": "ok"}
+
+    # Lo último: las rutas de la API van antes que los ficheros del cliente.
+    cliente = cliente or CLIENTE
+    if cliente.is_dir():
+        app.mount("/", StaticFiles(directory=cliente, html=True), name="cliente")
+    else:
+        logger.warning(f"No está el build del cliente en {cliente}: `npm run build` en cliente/")
 
     return app
