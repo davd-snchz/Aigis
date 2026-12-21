@@ -27,6 +27,13 @@ from aigis.supervisor import CambioDeEstado, Estado, Supervisor
 OTRO_DISPOSITIVO = "otro_dispositivo"
 """Tipo del `server-message` RTVI con el que se avisa al dispositivo sustituido."""
 
+VACIAR_REPRODUCCION = "vaciar_reproduccion"
+"""Tipo del `server-message` RTVI con el que la tecla global calla la voz en el cliente.
+
+Pulsar en la app calla en local antes de avisar al servidor; con la tecla, el
+cliente no se entera del gesto y hay que pedírselo.
+"""
+
 
 @dataclass
 class DispositivoActivo:
@@ -66,8 +73,11 @@ class Conversacion:
     async def pulsar(self) -> bool:
         """La tecla global: pulsar en el Dispositivo activo, como si lo hiciera la app.
 
-        Sin Dispositivo activo no hace nada (ni Despierta) y devuelve `False`.
+        El cliente vacía su reproducción, como al pulsar en la app. Sin
+        Dispositivo activo no hace nada (ni Despierta) y devuelve `False`.
         """
+        if (activo := self._activo) is not None:
+            await activo.bucle.worker.rtvi.send_server_message({"tipo": VACIAR_REPRODUCCION})
         return await self._tecla(bucle_de_voz.PULSAR)
 
     async def soltar(self) -> bool:

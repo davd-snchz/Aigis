@@ -33,3 +33,23 @@ async def test_pulsar_y_soltar_la_tecla_producen_un_turno_en_el_dispositivo_acti
         ("user", "qué hora es")
     ]
     assert pc.estados()[-4:] == ["escuchando", "pensando", "hablando", "reposo"]
+
+
+def avisos_de_vaciar(dispositivo) -> list:
+    return [
+        m
+        for m in dispositivo.mensajes_rtvi("server-message")
+        if m.get("tipo") == "vaciar_reproduccion"
+    ]
+
+
+async def test_pulsar_la_tecla_pide_al_cliente_que_vacie_la_reproduccion(instalacion):
+    async with backend_en_marcha(instalacion) as backend:
+        pc = await en_reposo(backend)
+
+        (await backend.http.post("/api/pulsar")).raise_for_status()
+        await esperar_hasta(lambda: avisos_de_vaciar(pc))
+        (await backend.http.post("/api/soltar")).raise_for_status()
+        await esperar_hasta(lambda: pc.estados()[-1:] == ["reposo"])
+
+    assert avisos_de_vaciar(pc) == [{"tipo": "vaciar_reproduccion"}]
