@@ -24,10 +24,10 @@ VOZ_CONTINUA_PARA_CONFIRMAR_INTERRUPCION_S = 1.5
 INACTIVIDAD_HASTA_DORMIR_S = 10 * 60
 """Segundos sin Dispositivo activo hasta pasar a Dormido."""
 
-REINICIOS_ANTES_DE_AVERIA = 3
-"""Caídas de un servidor de modelos que se toleran dentro de la ventana antes de la avería."""
+CAIDAS_HASTA_AVERIA = 3
+"""Caídas de servidores de modelos dentro de la ventana que llevan a la avería."""
 
-VENTANA_DE_REINICIOS_S = 2 * 60
+VENTANA_DE_CAIDAS_S = 2 * 60
 """Ventana, en segundos, en la que se cuentan las caídas."""
 
 ESPERA_ANTES_DE_REINICIAR_S = 1
