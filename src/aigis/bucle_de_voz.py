@@ -57,6 +57,7 @@ from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
 from aigis import configuracion as cfg
 from aigis.adaptadores.falsos import LlmFalso, SttFalso, TtsFalso
+from aigis.adaptadores.llm import LlmLocal
 
 FRECUENCIA_ENTRADA = 16000
 """Silero y Parakeet trabajan a 16 kHz."""
@@ -166,6 +167,8 @@ def _crear_llm(llm: cfg.Llm, system_prompt: str) -> LLMService:
     match llm:
         case cfg.Falso():
             return LlmFalso(system_instruction=system_prompt)
+        case cfg.LlmOpenai():
+            return LlmLocal(url=str(llm.url), system_instruction=system_prompt)
     raise NotImplementedError(f"adaptador de LLM aún no disponible: {llm.tipo}")
 
 
