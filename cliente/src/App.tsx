@@ -78,6 +78,7 @@ export function App() {
   const delegaciones = useDelegaciones(asistente.listo);
 
   const manosLibres = modo === "manos_libres";
+  const audioBloqueado = asistente.audioBloqueado && conexion === "conectado";
   useMantenerPantalla(manosLibres);
 
   // Mantener pulsado el espacio, con la app enfocada (solo en push-to-talk); Esc calla.
@@ -180,11 +181,18 @@ export function App() {
         onContextMenu={(evento) => evento.preventDefault()}
       >
         <div className="esquina mono">
-          {(manosLibres && INDICACION_MANOS_LIBRES[visual]) || INDICACION[visual]}
-          {!manosLibres && ["reposo", "pensando", "hablando"].includes(visual) && (
-            <span className="solo-teclado"> · espacio</span>
+          {audioBloqueado ? (
+            // El navegador no deja sonar la voz hasta que se toque la página.
+            "toca para activar el audio"
+          ) : (
+            <>
+              {(manosLibres && INDICACION_MANOS_LIBRES[visual]) || INDICACION[visual]}
+              {!manosLibres && ["reposo", "pensando", "hablando"].includes(visual) && (
+                <span className="solo-teclado"> · espacio</span>
+              )}
+              {manosLibres && ["pensando", "hablando", "interrupcion_falsa"].includes(visual) && <span className="solo-teclado"> · esc</span>}
+            </>
           )}
-          {manosLibres && ["pensando", "hablando", "interrupcion_falsa"].includes(visual) && <span className="solo-teclado"> · esc</span>}
         </div>
         <div className="heroe">
           <div className="contenedor-eclipse">

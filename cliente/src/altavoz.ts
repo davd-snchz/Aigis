@@ -28,6 +28,12 @@ export class Altavoz {
   private esperandoFin = false;
   private vigilancia = 0;
 
+  /**
+   * Se llama cuando el navegador bloquea o deja sonar el audio. Sin un gesto del
+   * usuario en la página, el audio queda bloqueado: en manos libres la voz no se oiría.
+   */
+  alCambiarBloqueo: ((bloqueado: boolean) => void) | null = null;
+
   /** Se llama al quedar la salida en silencio tras callar, con los ms desde el gesto. */
   alCallarse: ((milisegundos: number) => void) | null = null;
 
@@ -44,7 +50,7 @@ export class Altavoz {
     contexto.createMediaStreamSource(flujo).connect(this.ganancia!);
   }
 
-  /** El navegador solo deja arrancar el audio tras un gesto: se llama al pulsar y al callar. */
+  /** El navegador solo deja arrancar el audio tras un gesto: se llama con cualquier gesto en la página. */
   reanudar(): void {
     void this.asegurarContexto().resume();
   }
@@ -99,6 +105,7 @@ export class Altavoz {
 
   cerrar(): void {
     cancelAnimationFrame(this.vigilancia);
+    if (this.contexto) this.contexto.onstatechange = null;
     this.elemento?.remove();
     this.elemento = null;
     void this.contexto?.close();
@@ -127,7 +134,9 @@ export class Altavoz {
 
   private asegurarContexto(): AudioContext {
     if (!this.contexto) {
-      this.contexto = new AudioContext();
+      const contexto = (this.contexto = new AudioContext());
+      contexto.onstatechange = () => this.alCambiarBloqueo?.(contexto.state === "suspended");
+      this.alCambiarBloqueo?.(contexto.state === "suspended");
       this.ganancia = this.contexto.createGain();
       this.analizador = this.contexto.createAnalyser();
       this.analizador.fftSize = this.muestras.length;

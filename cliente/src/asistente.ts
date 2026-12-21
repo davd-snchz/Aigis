@@ -128,6 +128,8 @@ export function useAsistente() {
   const [transcribiendo, setTranscribiendo] = useState(false);
   const [registro, setRegistro] = useState<Entrada[]>([]);
   const [tachado, setTachado] = useState(false);
+  /** El navegador aún no deja sonar la voz: falta un gesto del usuario en la página. */
+  const [audioBloqueado, setAudioBloqueado] = useState(false);
   /** El servidor decide si la voz oída mientras habla el asistente es una Interrupción. */
   const [decidiendo, setDecidiendo] = useState(false);
   const tachadoHasta = useRef<number | undefined>(undefined);
@@ -179,6 +181,27 @@ export function useAsistente() {
     [actualizar],
   );
 
+  useEffect(() => {
+    altavoz.alCambiarBloqueo = setAudioBloqueado;
+  }, [altavoz]);
+
+  /** El navegador solo deja sonar el audio tras un gesto: vale cualquiera en la página. */
+  const activarAudio = useCallback(() => {
+    altavoz.reanudar();
+    medidor.reanudar();
+  }, [altavoz, medidor]);
+
+  // La app se conecta sola al abrirse: en manos libres nadie pulsa, y sin este
+  // gesto la primera respuesta no sonaría.
+  useEffect(() => {
+    window.addEventListener("pointerdown", activarAudio, true);
+    window.addEventListener("keydown", activarAudio, true);
+    return () => {
+      window.removeEventListener("pointerdown", activarAudio, true);
+      window.removeEventListener("keydown", activarAudio, true);
+    };
+  }, [activarAudio]);
+
   // La voz se calla en local: el registro apunta cuánto tardó, en la respuesta cortada.
   useEffect(() => {
     altavoz.alCallarse = (milisegundos) => apuntarEnLaRespuesta({ silencio: milisegundos / 1000 });
@@ -219,8 +242,9 @@ export function useAsistente() {
 
   const cambiarModo = useCallback(() => {
     if (pulsadoRef.current) return;
+    activarAudio();
     setModo((m) => (m === "manos_libres" ? "push_to_talk" : "manos_libres"));
-  }, []);
+  }, [activarAudio]);
 
   // Abrir la app es conectarse: si el asistente estaba Dormido, Despierta.
   useEffect(() => {
@@ -408,6 +432,7 @@ export function useAsistente() {
     modo,
     cambiarModo,
     visual,
+    audioBloqueado,
     motivo: servidor?.motivo,
     pulsado,
     transcribiendo,
