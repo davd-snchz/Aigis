@@ -135,3 +135,14 @@ async def test_al_llegar_al_limite_de_turnos_el_resultado_es_un_fallo_que_lo_dic
     hecho = await AgenteClaude(config(max_turns=7), consultar=sdk).ejecutar("revisa los logs")
 
     assert hecho == Resultado(ok=False, texto="Se ha quedado sin turnos: ha llegado al límite de 7 sin terminar.")
+
+
+async def test_al_llegar_al_limite_de_presupuesto_el_resultado_es_un_fallo_que_lo_dice():
+    mensaje, error = fin_con_error("error_max_budget_usd", errors=["Reached maximum budget ($0.5)"])
+    sdk = SdkConGuion(mensaje, error=error)
+
+    hecho = await AgenteClaude(config(max_budget_usd=0.5), consultar=sdk).ejecutar("revisa los logs")
+
+    assert hecho == Resultado(
+        ok=False, texto="Se ha quedado sin presupuesto: ha llegado al límite de 0,5 dólares sin terminar."
+    )

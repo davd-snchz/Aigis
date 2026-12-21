@@ -40,6 +40,12 @@ class AgenteClaude:
                     f"Se ha quedado sin turnos: ha llegado al límite de "
                     f"{self._config.max_turns} sin terminar."
                 )
+            case "error_max_budget_usd":
+                dolares = f"{self._config.max_budget_usd:g}".replace(".", ",")
+                motivo = (
+                    f"Se ha quedado sin presupuesto: ha llegado al límite de "
+                    f"{dolares} dólares sin terminar."
+                )
         return Resultado(ok=False, texto=motivo)
 
     def _opciones(self) -> ClaudeAgentOptions:
