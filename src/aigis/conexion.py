@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 import pipecat.processors.frameworks.rtvi.models as RTVI
 from pipecat.processors.aggregators.llm_context import LLMContext
+from pipecat.processors.frameworks.rtvi.frames import RTVIClientMessageFrame
 from pipecat.transports.base_transport import TransportParams
 from pipecat.transports.smallwebrtc.connection import SmallWebRTCConnection
 from pipecat.transports.smallwebrtc.transport import SmallWebRTCTransport
@@ -61,6 +62,23 @@ class Conversacion:
     def dispositivo_activo(self) -> DispositivoActivo | None:
         """El Dispositivo activo, o `None` si no hay ningún dispositivo conectado."""
         return self._activo
+
+    async def pulsar(self) -> bool:
+        """La tecla global: pulsar en el Dispositivo activo, como si lo hiciera la app.
+
+        Sin Dispositivo activo no hace nada (ni Despierta) y devuelve `False`.
+        """
+        return await self._tecla(bucle_de_voz.PULSAR)
+
+    async def soltar(self) -> bool:
+        """La tecla global: soltar en el Dispositivo activo. Sin él, no hace nada."""
+        return await self._tecla(bucle_de_voz.SOLTAR)
+
+    async def _tecla(self, tipo: str) -> bool:
+        if (activo := self._activo) is None:
+            return False
+        await activo.bucle.worker.queue_frame(RTVIClientMessageFrame(msg_id="tecla", type=tipo))
+        return True
 
     async def atender(self, conexion: SmallWebRTCConnection) -> None:
         """Corre mientras dure la conexión: su dispositivo es el Dispositivo activo."""

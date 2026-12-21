@@ -76,6 +76,16 @@ def crear_app(
         supervisor.reintentar()
         return {"estado": supervisor.estado}
 
+    @app.post("/api/pulsar")
+    async def pulsar() -> dict:
+        """La tecla global de push-to-talk (`ptt press`): actúa sobre el Dispositivo activo."""
+        return {"dispositivo_activo": await conversacion.pulsar()}
+
+    @app.post("/api/soltar")
+    async def soltar() -> dict:
+        """La tecla global de push-to-talk (`ptt release`)."""
+        return {"dispositivo_activo": await conversacion.soltar()}
+
     @app.post("/api/offer")
     async def offer(peticion: dict) -> dict:
         async def al_conectar(nueva):

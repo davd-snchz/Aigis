@@ -1,0 +1,35 @@
+"""Tecla global de push-to-talk: los endpoints locales de pulsar y soltar.
+
+Costura 2: el backend en marcha con los servidores de modelos falsos. La tecla
+actúa sobre el Dispositivo activo, aunque la app no tenga el foco: el
+dispositivo no manda ni pulsar ni soltar.
+"""
+
+from tests.backend.backend import backend_en_marcha, esperar_hasta
+
+
+async def en_reposo(backend):
+    dispositivo = await backend.conectar_dispositivo()
+    await backend.esperar_estado("despierto")
+    await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["reposo"])
+    return dispositivo
+
+
+async def test_pulsar_y_soltar_la_tecla_producen_un_turno_en_el_dispositivo_activo(instalacion):
+    instalacion.crear_fichero("control/llama-server.respuesta", "Hola.")
+    async with backend_en_marcha(instalacion) as backend:
+        pc = await en_reposo(backend)
+        instalacion.crear_fichero("control/parakeet-server.texto", "qué hora es")
+
+        (await backend.http.post("/api/pulsar")).raise_for_status()
+        await esperar_hasta(lambda: pc.estados()[-1:] == ["escuchando"])
+        (await backend.http.post("/api/soltar")).raise_for_status()
+        await esperar_hasta(
+            lambda: len(instalacion.registro("chat")) == 1 and pc.estados()[-1:] == ["reposo"]
+        )
+
+    peticion = instalacion.registro("chat")[0]
+    assert [(m["role"], m["content"].strip()) for m in peticion["messages"][1:]] == [
+        ("user", "qué hora es")
+    ]
+    assert pc.estados()[-4:] == ["escuchando", "pensando", "hablando", "reposo"]
