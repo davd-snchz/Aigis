@@ -57,3 +57,19 @@ async def test_pulsar_mientras_piensa_une_lo_nuevo_al_turno_anterior_sin_rastro_
         {"role": "user", "content": "cuéntame algo sobre Madrid"}
     ]
     assert voz.tts.textos == ["Madrid es la capital."]
+
+
+async def test_pulsar_y_soltar_sin_voz_mientras_habla_solo_lo_calla(voz):
+    await _hablando(voz, "Primera frase. Segunda frase, que ya no llega a decirse.", 0.6)
+    voz.stt.guion.append("")
+
+    await voz.pulsar()
+    await voz.soltar()
+    await voz.esperar(lambda: voz.estados[-1] == "reposo")
+    await voz.durante(0.5)
+
+    assert voz.historial == [
+        {"role": "user", "content": "cuéntame algo"},
+        {"role": "assistant", "content": "Primera frase.—"},
+    ]
+    assert len(voz.peticiones_llm) == 1
