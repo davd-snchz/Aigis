@@ -58,3 +58,27 @@ async def test_el_system_prompt_sigue_siendo_el_primer_mensaje_tras_recortar(con
     assert {"role": "user", "content": _frase(1, "usuario")} not in ultima  # hubo recorte
     assert ultima[0] == {"role": "system", "content": "Eres Producto, una asistente de voz."}
     assert [m["role"] for m in ultima].count("system") == 1
+
+
+async def test_se_descartan_primero_los_turnos_mas_antiguos_y_ninguno_queda_partido(
+    config_de_prueba,
+):
+    turnos = 10
+    voz = await _conversacion(config_de_prueba, turnos=turnos)
+
+    conversacion = []
+    for n in range(1, turnos + 1):
+        conversacion += [
+            {"role": "user", "content": _frase(n, "usuario")},
+            {"role": "assistant", "content": _frase(n, "asistente")},
+        ]
+    historial = voz.peticiones_llm[-1]["messages"][1:]
+    hasta_el_ultimo_turno = conversacion[:-1]
+    assert len(historial) < len(hasta_el_ultimo_turno)  # hubo recorte
+    # Lo que queda es el final de la conversación, mensaje a mensaje y empezando
+    # por un Turno del usuario: falta lo más antiguo y nada está cortado.
+    assert historial == hasta_el_ultimo_turno[-len(historial) :]
+    assert historial[0]["role"] == "user"
+    # Y el historial que se guarda también queda recortado así.
+    assert voz.historial == conversacion[-len(voz.historial) :]
+    assert voz.historial[0]["role"] == "user"
