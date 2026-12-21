@@ -1,0 +1,150 @@
+"""Adaptadores `tipo = "falso"` del LLM, el STT y el TTS: sin GPU ni red.
+
+Son servicios de Pipecat de verdad con lo mínimo sustituido, así que el Bucle de
+voz corre igual que en producción. Cada uno sigue un `guion` que se puede fijar
+desde fuera (los tests de la costura 1); con el guion agotado usan una respuesta
+por defecto, para poder desarrollar la interfaz sin modelos.
+"""
+
+import asyncio
+import re
+from collections.abc import AsyncGenerator
+
+from openai.types.chat.chat_completion_chunk import ChatCompletionChunk, Choice, ChoiceDelta
+from pipecat.frames.frames import (
+    Frame,
+    TranscriptionFinalizedFrame,
+    TranscriptionFrame,
+    TTSAudioRawFrame,
+)
+from pipecat.services.nvidia.llm import NvidiaLLMService
+from pipecat.services.settings import STTSettings, TTSSettings
+from pipecat.services.stt_service import SegmentedSTTService
+from pipecat.services.tts_service import TTSService
+from pipecat.utils.time import time_now_iso8601
+
+TRANSCRIPCION_POR_DEFECTO = "Esto es una transcripción de prueba."
+RESPUESTA_POR_DEFECTO = "Esto es una respuesta de prueba."
+
+
+class LlmFalso(NvidiaLLMService):
+    """El servicio de LLM de producción con un cliente HTTP falso.
+
+    Corre el bucle de streaming real (y el filtro del razonamiento de
+    `NvidiaLLMService`); solo se sustituye `create_client`. Cada entrada del
+    `guion` es una respuesta completa, que se manda palabra a palabra.
+    """
+
+    supports_developer_role = False
+
+    def __init__(self, *, system_instruction: str, retraso_entre_trozos: float = 0.01):
+        self.guion: list[str] = []
+        self.peticiones: list[dict] = []
+        """Cada petición tal como se habría mandado al servidor (`messages`, `tools`…)."""
+        self.retraso_entre_trozos = retraso_entre_trozos
+        super().__init__(
+            base_url="http://falso/v1",
+            settings=NvidiaLLMService.Settings(model="falso", system_instruction=system_instruction),
+        )
+
+    def create_client(self, *args, **kwargs):
+        return _ClienteFalso(self)
+
+    def _siguiente_respuesta(self, peticion: dict) -> "_Stream":
+        self.peticiones.append(peticion)
+        respuesta = self.guion.pop(0) if self.guion else RESPUESTA_POR_DEFECTO
+        trozos = [_trozo(palabra) for palabra in re.findall(r"\S+\s*", respuesta)]
+        return _Stream(trozos, self.retraso_entre_trozos)
+
+
+def _trozo(contenido: str) -> ChatCompletionChunk:
+    return ChatCompletionChunk(
+        id="falso",
+        choices=[Choice(index=0, delta=ChoiceDelta(content=contenido), finish_reason=None)],
+        created=0,
+        model="falso",
+        object="chat.completion.chunk",
+    )
+
+
+class _Stream:
+    def __init__(self, trozos: list[ChatCompletionChunk], retraso: float):
+        self._trozos, self._retraso = trozos, retraso
+
+    def __aiter__(self):
+        return self._generar()
+
+    async def _generar(self):
+        for trozo in self._trozos:
+            await asyncio.sleep(self._retraso)
+            yield trozo
+
+    async def close(self):
+        pass
+
+
+class _ClienteFalso:
+    """Lo que usa `BaseOpenAILLMService` de `AsyncOpenAI`: `chat.completions.create` y `close`."""
+
+    def __init__(self, llm: LlmFalso):
+        self.chat = self
+        self.completions = self
+        self._llm = llm
+
+    async def create(self, **peticion) -> _Stream:
+        return self._llm._siguiente_respuesta(peticion)
+
+    async def close(self):
+        pass
+
+
+class SttFalso(SegmentedSTTService):
+    """Transcribe cada segmento de voz con la siguiente entrada del `guion`.
+
+    Una entrada vacía es un segmento sin palabras: no hay transcripción, solo el
+    aviso de que el segmento ya está transcrito.
+    """
+
+    def __init__(self):
+        super().__init__(settings=STTSettings(model=None, language=None))
+        self.guion: list[str] = []
+
+    @property
+    def wants_wav_segments(self) -> bool:
+        return False
+
+    async def run_stt(self, audio: bytes) -> AsyncGenerator[Frame | None, None]:
+        texto = self.guion.pop(0) if self.guion else TRANSCRIPCION_POR_DEFECTO
+        if texto:
+            yield TranscriptionFrame(texto, "", time_now_iso8601())
+        else:
+            yield TranscriptionFinalizedFrame()
+
+
+class TtsFalso(TTSService):
+    """Convierte cada frase en silencio, de una duración proporcional a sus palabras.
+
+    `textos` guarda lo que llegó al TTS, frase a frase.
+    """
+
+    FRECUENCIA = 24000
+
+    def __init__(self, *, segundos_por_palabra: float = 0.05):
+        super().__init__(
+            push_start_frame=True,
+            push_stop_frames=True,
+            sample_rate=self.FRECUENCIA,
+            settings=TTSSettings(model=None, voice=None, language=None),
+        )
+        self.textos: list[str] = []
+        self.segundos_por_palabra = segundos_por_palabra
+
+    async def run_tts(self, text: str, context_id: str) -> AsyncGenerator[Frame | None, None]:
+        self.textos.append(text)
+        muestras = int(self.FRECUENCIA * self.segundos_por_palabra * max(1, len(text.split())))
+        audio = b"\0" * muestras * 2
+        paso = self.FRECUENCIA * 2 // 50  # trozos de 20 ms
+        for inicio in range(0, len(audio), paso):
+            yield TTSAudioRawFrame(
+                audio[inicio : inicio + paso], self.FRECUENCIA, 1, context_id=context_id
+            )
