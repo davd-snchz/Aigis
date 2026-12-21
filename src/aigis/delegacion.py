@@ -157,6 +157,16 @@ DELEGAR_TAREA = FunctionSchema(
     required=["descripcion", "encargo"],
 )
 
+ESTADO_TAREAS = FunctionSchema(
+    name="estado_tareas",
+    description=(
+        "Dice cómo van las tareas encargadas a Claude: las que siguen en curso y desde cuándo,"
+        " y las que han terminado o fallado, con su resultado."
+    ),
+    properties={},
+    required=[],
+)
+
 
 class GestorDeDelegaciones:
     """Lleva las Delegaciones del proceso. Uno por backend, no por conexión."""
@@ -173,8 +183,9 @@ class GestorDeDelegaciones:
 
     def instalar(self, llm: LLMService, contexto: LLMContext) -> None:
         """Ofrece al LLM las tools de la Delegación."""
-        contexto.set_tools(ToolsSchema(standard_tools=[DELEGAR_TAREA]))
+        contexto.set_tools(ToolsSchema(standard_tools=[DELEGAR_TAREA, ESTADO_TAREAS]))
         llm.register_function(DELEGAR_TAREA.name, self._delegar_tarea)
+        llm.register_function(ESTADO_TAREAS.name, self._estado_tareas)
 
     def anunciador(self, acepta_voz: Callable[[], bool]) -> "Anunciador":
         """El processor que anuncia los avisos en el Bucle de voz de una conexión.
@@ -206,6 +217,25 @@ class GestorDeDelegaciones:
             encargo=str(params.arguments.get("encargo", "")),
         )
         await params.result_callback({"id": delegacion.id, "estado": delegacion.estado})
+
+    async def _estado_tareas(self, params: FunctionCallParams) -> None:
+        await params.result_callback(
+            {"tareas": [self._para_el_llm(d) for d in self._delegaciones.values()]}
+        )
+
+    def _para_el_llm(self, delegacion: Delegacion) -> dict:
+        """Una Delegación tal como la lee el LLM para contestar «¿cómo va…?»."""
+        tarea = {
+            "id": delegacion.id,
+            "descripcion": delegacion.descripcion,
+            "estado": delegacion.estado.value,
+        }
+        if delegacion.estado is Estado.EN_CURSO:
+            tarea["inicio"] = delegacion.inicio.astimezone().strftime("%H:%M")
+            tarea["minutos_en_curso"] = int((self._ahora() - delegacion.inicio).total_seconds() // 60)
+        elif delegacion.resultado:
+            tarea["resultado"] = delegacion.resultado.texto
+        return tarea
 
     def _delegar(self, *, descripcion: str, encargo: str) -> Delegacion:
         delegacion = Delegacion(
