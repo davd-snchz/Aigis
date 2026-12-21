@@ -86,6 +86,14 @@ class BucleDeVoz:
     llm: LLMService
     tts: TTSService
 
+    async def perder_turno(self) -> None:
+        """Se ha caído un servidor de modelos: el Turno en curso se pierde.
+
+        Es una Interrupción: se descarta lo que no llegó a decirse, el historial
+        guarda solo lo dicho y el Turno no se reanuda al volver el servidor.
+        """
+        await self.worker.rtvi.interrupt_bot()
+
 
 def montar_bucle_de_voz(configuracion: cfg.Configuracion, transporte: BaseTransport) -> BucleDeVoz:
     contexto = LLMContext()
