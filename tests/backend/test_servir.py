@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 
 import httpx
 
-from tests.backend.backend import Dispositivo, vivo
+from tests.backend.backend import Dispositivo, esperar_hasta, vivo
 from tests.backend.cli import ejecutar_cli, lanzar_cli
 
 
@@ -75,3 +75,14 @@ async def test_si_el_backend_se_para_no_quedan_servidores(instalacion):
         await dispositivo.desconectar()
 
     assert servidores_vivos(instalacion) == []
+
+
+async def test_si_el_backend_muere_no_quedan_servidores(instalacion):
+    async with servir(instalacion) as (proceso, url, estado):
+        dispositivo = await despertar(url, estado)
+
+        proceso.kill()
+        await asyncio.to_thread(proceso.wait, 15)
+        await dispositivo.desconectar()
+
+    await esperar_hasta(lambda: servidores_vivos(instalacion) == [], plazo_s=5)

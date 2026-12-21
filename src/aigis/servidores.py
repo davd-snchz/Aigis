@@ -6,7 +6,9 @@ flags fijos en el código por `tipo`. Los puertos con `tipo = "falso"` no lanzan
 
 import asyncio
 import base64
+import ctypes
 import os
+import signal
 from dataclasses import dataclass
 
 import httpx
@@ -97,6 +99,7 @@ class Proceso:
             *lanzamiento.argv,
             env=os.environ | lanzamiento.entorno,
             stdin=asyncio.subprocess.DEVNULL,
+            preexec_fn=_morir_con_el_backend,
         )
         return cls(lanzamiento, proceso)
 
@@ -119,6 +122,21 @@ class Proceso:
         if not terminado.done():
             self._proceso.kill()
         await terminado
+
+
+_PR_SET_PDEATHSIG = 1
+
+
+def _morir_con_el_backend() -> None:
+    """En el hijo, antes de `exec`: si el backend muere (incluso por SIGKILL), el
+    kernel le manda SIGKILL al servidor. Así no quedan huérfanos ocupando VRAM.
+
+    Ojo: Linux lo dispara al morir el *hilo* que lanzó el hijo; hay que lanzarlos
+    desde el hilo del bucle de eventos, que vive tanto como el backend."""
+    padre = os.getppid()
+    ctypes.CDLL(None, use_errno=True).prctl(_PR_SET_PDEATHSIG, signal.SIGKILL)
+    if os.getppid() != padre:  # el backend murió antes del prctl
+        os._exit(1)
 
 
 async def _responde(cliente: httpx.AsyncClient, ruta: str) -> bool:
