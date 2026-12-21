@@ -5,7 +5,9 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App";
-import "./estilos.css";
+import "./estilos/tokens.css";
+import "./estilos/fuentes.css";
+import "./estilos/app.css";
 
 const cliente = new PipecatClient({
   transport: new SmallWebRTCTransport(),

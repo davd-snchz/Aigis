@@ -2,13 +2,18 @@ import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { defineConfig, searchForWorkspaceRoot } from "vite";
 
+import { tokensDeLaMarca } from "./marca";
+
 /** La marca: `brand/` de my-space-base, enlazada como submódulo fijado, sin copiarla. */
 const MARCA = fileURLToPath(new URL("../vendor/my-space-base/brand", import.meta.url));
 
 // En desarrollo, el servidor de Vite hace de proxy hacia el backend (`aigis servir`),
 // así que la app ve la API en el mismo origen, igual que con el build servido por FastAPI.
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    tokensDeLaMarca(MARCA, fileURLToPath(new URL("src/estilos/tokens.css", import.meta.url))),
+  ],
   resolve: {
     alias: { "@marca": MARCA },
   },
