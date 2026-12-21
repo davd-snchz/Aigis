@@ -383,8 +383,11 @@ class GestorDeDelegaciones:
         self._avisar(CAMBIO_DE_ESTADO, delegacion)
         self._bandeja.append(delegacion)
 
-    def _siguiente_aviso(self) -> Delegacion | None:
-        """Saca el aviso más antiguo de la bandeja: desde ya cuenta como entregado."""
+    def sacar_aviso(self) -> Delegacion | None:
+        """Saca el aviso más antiguo de la bandeja: desde ya cuenta como entregado.
+
+        Lo llama el `Anunciador` en cada Reposo; `None` si la bandeja está vacía.
+        """
         if not self._bandeja:
             return None
         delegacion = self._bandeja.popleft()
@@ -445,7 +448,9 @@ class Anunciador(FrameProcessor):
     """Dice los avisos de la bandeja, uno por Reposo, como Turnos del asistente.
 
     El Reposo lo saca del estado del asistente que pasa hacia el cliente
-    (escuchando, pensando, hablando o reposo): ni el usuario habla o tiene el
+    (`protocolo.mensaje_de_estado`): el mismo que ve la app, el del Bucle de voz y
+    también el del supervisor, que no pasa por `EstadoDelAsistente` y que hace
+    empezar de nuevo el Reposo al volver a estar despierto. En Reposo ni el usuario habla o tiene el
     control pulsado, ni el asistente piensa o habla. Tiene que durar
     `REPOSO_ANTES_DE_UN_AVISO_S`, para no pisar una respuesta que está a punto
     de empezar (el acuse va justo detrás de la tool) ni al usuario que va a
@@ -495,7 +500,7 @@ class Anunciador(FrameProcessor):
     async def _vigilar(self):
         while True:
             await asyncio.sleep(VIGILANCIA_DEL_REPOSO_S)
-            if self._en_reposo() and (aviso := self._gestor._siguiente_aviso()):
+            if self._en_reposo() and (aviso := self._gestor.sacar_aviso()):
                 self._reposo_desde = None
                 await self.push_frame(
                     LLMMessagesAppendFrame(messages=[mensaje_de_aviso(aviso)], run_llm=True),
