@@ -5,7 +5,10 @@ import json
 from datetime import datetime, timezone
 
 from aigis.adaptadores.falsos import LlamadaATool
+from aigis.configuracion import TOKENS_DE_CONTEXTO_POR_DEFECTO
+from aigis.contexto import tokens_estimados
 from aigis.delegacion import GestorDeDelegaciones, Resultado, crear_agente_delegado
+from aigis.umbrales import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
 from tests.bucle_de_voz.costura import Costura
 
 ENCARGO = "Revisa los logs del servidor de esta mañana y dime si hay errores."
@@ -464,3 +467,28 @@ async def test_dos_delegaciones_simultaneas_terminan_y_se_anuncian_por_separado(
     assert "Todos los tests pasan." in tests["messages"][-1]["content"]
     assert tests["messages"][-2] == {"role": "assistant", "content": "Los logs tienen tres errores."}
     assert [e["evento"] for e in _eventos_de_delegacion(voz)].count("anunciada") == 2
+
+
+async def test_un_resultado_muy_largo_no_hace_que_el_aviso_ni_estado_tareas_pasen_del_contexto(voz):
+    larguisimo = "En el log hay una línea de error más. " * 3000  # ~114 000 caracteres
+    voz.agente.guion.append(Resultado(ok=True, texto=larguisimo))
+    await _encargar(voz)
+    voz.llm.guion.append(AVISO)
+    await voz.esperar(lambda: voz.tts.textos[-1:] == [AVISO], timeout=6)
+    await _preguntar(
+        voz,
+        "¿cómo va lo de los logs?",
+        LlamadaATool("estado_tareas", {}),
+        "Ya está: hay muchos errores.",
+    )
+    await voz.esperar(lambda: voz.tts.textos[-1:] == ["Ya está: hay muchos errores."])
+
+    contexto = TOKENS_DE_CONTEXTO_POR_DEFECTO
+    for peticion in voz.peticiones_llm:
+        ocupado = tokens_estimados(peticion["messages"]) + tokens_estimados(peticion["tools"])
+        assert ocupado + RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA <= contexto
+    # El LLM lee el principio del Resultado; el texto completo llega a la app.
+    [peticion] = _peticiones_de_aviso(voz)
+    assert larguisimo[:200] in peticion["messages"][-1]["content"]
+    [cambio] = [e for e in _eventos_de_delegacion(voz) if e["evento"] == "estado"]
+    assert cambio["delegacion"]["resultado"]["texto"] == larguisimo

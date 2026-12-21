@@ -39,6 +39,13 @@ REPOSO_ANTES_DE_UN_AVISO_S = 1.0
 Deja sitio a la respuesta que está a punto de empezar y al usuario que va a contestar.
 """
 
+CARACTERES_DEL_RESULTADO_PARA_EL_LLM = 2000
+"""Caracteres del Resultado de una Delegación que lee el LLM (en el aviso y en `estado_tareas`).
+
+Unos 700 tokens: de sobra para resumirlo de palabra, y el contexto sigue cabiendo
+con varios Resultados largos. El texto completo llega a la app.
+"""
+
 # Supervisor de servidores de modelos
 
 INACTIVIDAD_HASTA_DORMIR_S = 10 * 60

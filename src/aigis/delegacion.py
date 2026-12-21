@@ -42,7 +42,7 @@ from pipecat.processors.frameworks.rtvi.frames import RTVIServerMessageFrame
 from pipecat.services.llm_service import FunctionCallParams, LLMService
 
 from aigis import configuracion as cfg
-from aigis.umbrales import REPOSO_ANTES_DE_UN_AVISO_S
+from aigis.umbrales import CARACTERES_DEL_RESULTADO_PARA_EL_LLM, REPOSO_ANTES_DE_UN_AVISO_S
 
 
 @dataclass(frozen=True)
@@ -298,7 +298,7 @@ class GestorDeDelegaciones:
             tarea["inicio"] = delegacion.inicio.astimezone().strftime("%H:%M")
             tarea["minutos_en_curso"] = int((self._ahora() - delegacion.inicio).total_seconds() // 60)
         elif delegacion.resultado:
-            tarea["resultado"] = delegacion.resultado.texto
+            tarea["resultado"] = _para_leer_el_llm(delegacion.resultado.texto)
         return tarea
 
     async def _cancelar_tarea(self, params: FunctionCallParams) -> None:
@@ -398,6 +398,20 @@ _PALABRAS_VACIAS = set(
 )
 
 
+RECORTADO = " […recortado: el resto está en la app]"
+
+
+def _para_leer_el_llm(texto: str) -> str:
+    """El Resultado tal como lo lee el LLM: solo el principio, si es largo.
+
+    Un Resultado largo no cabría en el contexto, y el recorte del historial
+    nunca descarta el Turno más reciente, que es justo el que lo lleva.
+    """
+    if len(texto) <= CARACTERES_DEL_RESULTADO_PARA_EL_LLM:
+        return texto
+    return texto[:CARACTERES_DEL_RESULTADO_PARA_EL_LLM].rstrip() + RECORTADO
+
+
 def mensaje_de_aviso(delegacion: Delegacion) -> dict:
     """El mensaje que pide al LLM anunciar el Resultado de una Delegación.
 
@@ -405,10 +419,11 @@ def mensaje_de_aviso(delegacion: Delegacion) -> dict:
     """
     resultado = delegacion.resultado
     assert resultado is not None
+    texto = _para_leer_el_llm(resultado.texto)
     if resultado.ok:
-        desenlace = f"Ha terminado. Resultado:\n{resultado.texto}"
+        desenlace = f"Ha terminado. Resultado:\n{texto}"
     else:
-        desenlace = f"Ha fallado. Motivo: {resultado.texto}"
+        desenlace = f"Ha fallado. Motivo: {texto}"
     return {
         "role": "developer",
         "content": (
