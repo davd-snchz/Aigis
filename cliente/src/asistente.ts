@@ -37,7 +37,9 @@ type MensajeDelServidor =
   | { tipo: "corte"; texto: string }
   | { tipo: "union"; texto: string }
   /** Otro dispositivo ha tomado la conversación: el backend cierra esta conexión. */
-  | { tipo: "otro_dispositivo" };
+  | { tipo: "otro_dispositivo" }
+  /** Se ha pulsado la tecla global de push-to-talk: la voz se calla aquí, como al pulsar en la app. */
+  | { tipo: "vaciar_reproduccion" };
 
 /** Lo que muestran el eclipse y la palabra del estado. */
 export type Visual =
@@ -232,6 +234,13 @@ export function useAsistente() {
   useRTVIClientEvent(RTVIEvent.ServerMessage, (datos: MensajeDelServidor) => {
     if (datos?.tipo === "otro_dispositivo") {
       setEnOtroDispositivo(true);
+      return;
+    }
+    if (datos?.tipo === "vaciar_reproduccion") {
+      // La tecla global abre un Turno nuevo: lo que llegue ya no es del anterior.
+      interrumpirEnLocal(performance.now());
+      marcas.current = {};
+      usuarioActual.current = asistenteActual.current = null;
       return;
     }
     if (datos?.tipo === "corte") {
