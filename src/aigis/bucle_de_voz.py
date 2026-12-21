@@ -64,7 +64,6 @@ from pipecat.services.llm_service import LLMService
 from pipecat.services.stt_service import STTService
 from pipecat.services.tts_service import TTSService
 from pipecat.transports.base_transport import BaseTransport
-from pipecat.turns.user_start import ExternalUserTurnStartStrategy
 from pipecat.turns.user_stop import BaseUserTurnStopStrategy
 from pipecat.turns.user_turn_strategies import (
     StrategyMode,
@@ -84,7 +83,7 @@ from aigis.adaptadores.falsos import (
 from aigis.adaptadores.llm import LlmLocal
 from aigis.contexto import RecorteDelContexto, UnionDeTurnos
 from aigis.delegacion import GestorDeDelegaciones
-from aigis.manos_libres import DetectorDeVoz, FinTrasSmartTurn, ModoDeEscucha
+from aigis.manos_libres import DetectorDeVoz, FinTrasSmartTurn, InicioDelTurno, ModoDeEscucha
 
 FRECUENCIA_ENTRADA = 16000
 """Silero y Parakeet trabajan a 16 kHz."""
@@ -168,11 +167,12 @@ def montar_bucle_de_voz(
     delegaciones.instalar(llm, contexto)
     vad = _crear_vad(configuracion.vad)
     detector_de_turno = _crear_detector_de_turno(configuracion.turno)
+    inicio = InicioDelTurno(modo)
     usuario, asistente = LLMContextAggregatorPair(
         contexto,
         user_params=LLMUserAggregatorParams(
             user_turn_strategies=UserTurnStrategies(
-                start=[ExternalUserTurnStartStrategy()],
+                start=[inicio],
                 stop=[
                     FinAlSoltar(),
                     FinTrasSmartTurn(modo, detector_de_turno),
@@ -188,10 +188,10 @@ def montar_bucle_de_voz(
 
     @asistente.event_handler("on_assistant_turn_stopped")
     async def _fin_del_turno_del_asistente(agregador, mensaje):
-        if not mensaje.interrupted:
-            return
-        texto = marcar_corte(contexto) if mensaje.content else ""
-        await worker.rtvi.send_server_message(mensaje_de_corte(texto))
+        if mensaje.interrupted:
+            texto = marcar_corte(contexto) if mensaje.content else ""
+            await worker.rtvi.send_server_message(mensaje_de_corte(texto))
+        await inicio.fin_del_turno_del_asistente()
 
     @usuario.event_handler("on_user_turn_stopped")
     async def _fin_del_turno(agregador, estrategia, mensaje):

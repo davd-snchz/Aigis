@@ -60,12 +60,13 @@ export function Eclipse({
     const dibujar = (t: number) => {
       const v = visualRef.current;
       const micro = v === "escuchando" ? medidor.nivel("micro") : 0;
-      const voz = v === "hablando" ? medidor.nivel("voz") : 0;
+      const habla = v === "hablando" || v === "interrupcion_falsa";
+      const voz = habla ? medidor.nivel("voz") : 0;
       sol.current?.setAttribute("r", String(SOL + micro * 14));
-      borde.current?.setAttribute("d", mediaLuna(CENTRO, CENTRO, SOL, v === "hablando" ? 10 + voz * 14 : BORDE));
+      borde.current?.setAttribute("d", mediaLuna(CENTRO, CENTRO, SOL, habla ? 10 + voz * 14 : BORDE));
       rayos.current?.querySelectorAll("line").forEach((linea, i) => {
         const a = ANGULOS[i];
-        const largo = v === "hablando" ? 4 + voz * 30 * (0.4 + 0.6 * Math.abs(Math.sin(t / 140 + i * 1.7))) : 0;
+        const largo = habla ? 4 + voz * 30 * (0.4 + 0.6 * Math.abs(Math.sin(t / 140 + i * 1.7))) : 0;
         linea.setAttribute("x2", String(CENTRO + Math.cos(a) * (RADIO_RAYOS + largo)));
         linea.setAttribute("y2", String(CENTRO + Math.sin(a) * (RADIO_RAYOS + largo)));
       });

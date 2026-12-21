@@ -353,6 +353,18 @@ button {
   opacity: 0;
 }
 
+/*
+ * Interrupción falsa: el asistente baja la voz mientras decide si le han interrumpido.
+ * La luna se aparta a medias, hacia escuchando, y el borde se apaga sin desaparecer.
+ */
+.eclipse.interrupcion_falsa .luna {
+  transform: translateX(56px);
+}
+
+.eclipse.interrupcion_falsa .borde {
+  opacity: 0.35;
+}
+
 /* Pensando: el eclipse gira. */
 .eclipse.pensando .giro {
   animation: giro 2.4s linear infinite;
