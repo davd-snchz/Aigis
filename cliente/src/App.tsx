@@ -17,6 +17,7 @@ const PALABRA: Record<Visual, string> = {
   escuchando: "escuchando",
   pensando: "pensando",
   hablando: "hablando",
+  interrupcion_falsa: "¿decías?",
 };
 
 const INDICACION: Record<Visual, string> = {
@@ -29,6 +30,7 @@ const INDICACION: Record<Visual, string> = {
   escuchando: "suelta para terminar tu Turno",
   pensando: "mantén pulsado para hablar",
   hablando: "mantén pulsado para hablar",
+  interrupcion_falsa: "baja la voz mientras decide si le has interrumpido",
 };
 
 /** En manos libres el escenario no se mantiene pulsado: se habla sin más, y tocarlo calla. */
@@ -37,6 +39,7 @@ const INDICACION_MANOS_LIBRES: Partial<Record<Visual, string>> = {
   escuchando: "te escucho · termina la frase y espera",
   pensando: "habla o toca para callar",
   hablando: "habla o toca para callar",
+  interrupcion_falsa: "sigue hablando para interrumpir · si no, recupera el volumen",
 };
 
 /**
@@ -116,11 +119,11 @@ export function App() {
 
   const etapa = transcribiendo
     ? "transcribir"
-    : ({ escuchando: "escuchar", pensando: "pensar", hablando: "hablar" } as Partial<Record<Visual, string>>)[visual];
+    : ({ escuchando: "escuchar", pensando: "pensar", hablando: "hablar", interrupcion_falsa: "hablar" } as Partial<Record<Visual, string>>)[visual];
   const ultimoUsuario = [...registro].reverse().find((e) => e.quien === "usuario");
   const ultimoAsistente = [...registro].reverse().find((e) => e.quien === "asistente");
   const respuestaVigente = ultimoAsistente && (!ultimoUsuario || ultimoAsistente.id > ultimoUsuario.id);
-  const despierto = ["reposo", "escuchando", "pensando", "hablando"].includes(visual);
+  const despierto = ["reposo", "escuchando", "pensando", "hablando", "interrupcion_falsa"].includes(visual);
 
   return (
     <div className="app">
@@ -142,7 +145,7 @@ export function App() {
         <button
           className="boton mono callar"
           onClick={(evento) => asistente.callar(evento.timeStamp)}
-          disabled={visual !== "hablando" && visual !== "pensando"}
+          disabled={!["hablando", "interrupcion_falsa", "pensando"].includes(visual)}
           title="Callar (Esc)"
         >
           Callar
@@ -168,7 +171,7 @@ export function App() {
           {!manosLibres && ["reposo", "pensando", "hablando"].includes(visual) && (
             <span className="solo-teclado"> · espacio</span>
           )}
-          {manosLibres && ["pensando", "hablando"].includes(visual) && <span className="solo-teclado"> · esc</span>}
+          {manosLibres && ["pensando", "hablando", "interrupcion_falsa"].includes(visual) && <span className="solo-teclado"> · esc</span>}
         </div>
         <div className="heroe">
           <div className="contenedor-eclipse">

@@ -51,7 +51,8 @@ export type Visual =
   | "reposo"
   | "escuchando"
   | "pensando"
-  | "hablando";
+  | "hablando"
+  | "interrupcion_falsa";
 
 const VISUALES = new Set<string>(["dormido", "despertando", "averia", "reposo", "escuchando", "pensando", "hablando"]);
 
@@ -116,6 +117,8 @@ export function useAsistente() {
   const [transcribiendo, setTranscribiendo] = useState(false);
   const [registro, setRegistro] = useState<Entrada[]>([]);
   const [tachado, setTachado] = useState(false);
+  /** El servidor decide si la voz oída mientras habla el asistente es una Interrupción. */
+  const [decidiendo, setDecidiendo] = useState(false);
   const tachadoHasta = useRef<number | undefined>(undefined);
   const pulsadoRef = useRef(false);
   const conectandoRef = useRef(false);
@@ -220,6 +223,7 @@ export function useAsistente() {
     estadoAnterior.current = undefined;
     setServidor(null);
     setTranscribiendo(false);
+    setDecidiendo(false);
   });
   useRTVIClientEvent(RTVIEvent.TrackStarted, (pista: MediaStreamTrack, participante?: Participant) => {
     if (pista.kind !== "audio" || participante?.local) return;
@@ -242,16 +246,20 @@ export function useAsistente() {
     }
     if (datos?.tipo === "posible_interrupcion") {
       altavoz.atenuar(datos.ganancia);
+      setDecidiendo(true);
       return;
     }
     if (datos?.tipo === "recuperar_volumen") {
       altavoz.recuperar();
+      setDecidiendo(false);
       return;
     }
     if (datos?.tipo !== "estado") return;
     const anterior = estadoAnterior.current;
     estadoAnterior.current = datos.estado;
     setServidor(datos);
+    // Se ha decidido: o era una Interrupción (escuchando) o el asistente ha acabado.
+    if (datos.estado !== "hablando") setDecidiendo(false);
     if (modoRef.current === "manos_libres") {
       // Sin pulsar ni soltar: el Turno empieza al oír la voz y acaba al decidirlo el servidor.
       if (datos.estado === "escuchando" && anterior !== "escuchando") {
@@ -361,6 +369,7 @@ export function useAsistente() {
 
   let visual: Visual = conexion === "conectado" ? "conectando" : conexion;
   if (conexion === "conectado" && servidor && VISUALES.has(servidor.estado)) visual = servidor.estado as Visual;
+  if (visual === "hablando" && decidiendo) visual = "interrupcion_falsa";
 
   return {
     conexion,
