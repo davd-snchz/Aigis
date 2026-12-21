@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from enum import StrEnum
 
 from aigis import servidores, umbrales
@@ -18,16 +19,59 @@ class Estado(StrEnum):
     AVERIA = "averia"
 
 
+@dataclass(frozen=True)
+class CambioDeEstado:
+    estado: Estado
+    motivo: str | None = None
+    """Por qué está en avería; en los demás estados, `None`."""
+
+
+AlCambiarEstado = Callable[[CambioDeEstado], None]
+
+
 class Supervisor:
+    """Lanza, vigila y descarga los servidores de modelos.
+
+    Interfaz para el resto del backend:
+    - `dispositivo_conectado()` / `dispositivo_desconectado()`: los llama la conexión
+      WebRTC al empezar y acabar;
+    - `despertar()` / `dormir()`: pulsar estando Dormido, y el endpoint o el CLI `dormir`;
+    - `suscribir(callback)`: cada cambio de estado, para reenviarlo por RTVI;
+    - `acepta_voz`: el Bucle de voz descarta la voz mientras sea falso;
+    - `cerrar()`: al parar el backend, descarga todo.
+    """
+
     def __init__(self, configuracion: Configuracion, *, esperar: Esperar = asyncio.sleep):
         self._configuracion = configuracion
         self._esperar = esperar
-        self.estado = Estado.DORMIDO
+        self._cambio = CambioDeEstado(Estado.DORMIDO)
+        self._suscritos: list[AlCambiarEstado] = []
         self._procesos: list[servidores.Proceso] = []
         self._conectados = 0
         self._temporizador: asyncio.Task | None = None
         self._despertar: asyncio.Task | None = None
         self._transicion = asyncio.Lock()
+
+    @property
+    def estado(self) -> Estado:
+        return self._cambio.estado
+
+    @property
+    def cambio(self) -> CambioDeEstado:
+        """El último cambio de estado: el estado actual y su motivo."""
+        return self._cambio
+
+    def suscribir(self, al_cambiar: AlCambiarEstado) -> Callable[[], None]:
+        """Llama a `al_cambiar` en cada cambio de estado. Devuelve cómo darse de baja."""
+        self._suscritos.append(al_cambiar)
+        return lambda: self._suscritos.remove(al_cambiar)
+
+    def _cambiar(self, estado: Estado, motivo: str | None = None) -> None:
+        if self._cambio == (cambio := CambioDeEstado(estado, motivo)):
+            return
+        self._cambio = cambio
+        for al_cambiar in list(self._suscritos):
+            al_cambiar(cambio)
 
     @property
     def acepta_voz(self) -> bool:
@@ -70,19 +114,19 @@ class Supervisor:
         async with self._transicion:
             if self.estado is Estado.DESPIERTO:
                 return
-            self.estado = Estado.DESPERTANDO
+            self._cambiar(Estado.DESPERTANDO)
             for lanzamiento in servidores.lanzamientos(self._configuracion):
                 self._procesos.append(await servidores.Proceso.lanzar(lanzamiento))
             await asyncio.gather(*(p.esperar_listo() for p in self._procesos))
             if isinstance(tts := self._configuracion.tts, TtsQwentts):
                 await servidores.registrar_voz(tts, self._configuracion.persona)
-            self.estado = Estado.DESPIERTO
+            self._cambiar(Estado.DESPIERTO)
 
     async def dormir(self) -> None:
         """Descarga los servidores de modelos, haya o no Dispositivo activo."""
         if self._despertar is not None:
             self._despertar.cancel()
         async with self._transicion:
-            self.estado = Estado.DORMIDO
+            self._cambiar(Estado.DORMIDO)
             procesos, self._procesos = self._procesos, []
             await asyncio.gather(*(p.parar(self._esperar) for p in procesos))

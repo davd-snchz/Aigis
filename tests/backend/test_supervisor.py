@@ -250,3 +250,15 @@ async def test_si_se_conecta_durante_la_descarga_espera_y_vuelve_a_despertar(ins
         assert not any(vivo(pid) for pid in viejos)
         assert arrancados(instalacion) == set(SERVIDORES)
         assert len(pids(instalacion)) == 6
+
+
+async def test_los_cambios_de_estado_llegan_al_cliente_por_rtvi(instalacion):
+    async with backend_en_marcha(instalacion) as backend:
+        dispositivo = await backend.conectar_dispositivo()
+        await backend.esperar_estado("despierto")
+        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["despierto"])
+
+        await backend.http.post("/api/dormir")
+        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["dormido"])
+
+    assert dispositivo.estados() == ["dormido", "despertando", "despierto", "dormido"]
