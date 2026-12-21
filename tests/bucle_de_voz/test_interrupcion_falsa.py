@@ -1,6 +1,10 @@
 """La Interrupción falsa: en manos libres, una tos o un eco no le cuestan la respuesta al usuario."""
 
-RESPUESTA = "Primera frase. Segunda frase. Tercera frase. Cuarta frase."
+RESPUESTA = (
+    "Primera frase, que dura un rato. Segunda frase, que también dura. "
+    "Tercera frase, algo más larga que las otras. Cuarta frase, y se acaba."
+)
+"""Unos cinco segundos de voz con el TTS falso a 0,2 s por palabra."""
 
 
 def _avisos(voz, tipo: str) -> list[dict]:
@@ -48,3 +52,16 @@ async def test_una_palabra_del_stt_confirma_la_interrupcion_y_el_turno_acaba_en_
         {"role": "user", "content": "para"},
         {"role": "assistant", "content": "Vale, me callo."},
     ]
+
+
+async def test_hablar_seguido_el_tope_de_voz_continua_confirma_la_interrupcion_sin_palabras(voz):
+    await _hablando_en_manos_libres(voz)
+
+    await voz.empezar_a_hablar()
+    await voz.esperar(lambda: _avisos(voz, "posible_interrupcion"))
+    await voz.durante(1.2)
+    assert _avisos(voz, "corte") == []
+
+    await voz.esperar(lambda: _avisos(voz, "corte"), timeout=0.6)
+    assert voz.estados[-1] == "escuchando"
+    assert voz.historial[1]["content"].endswith("—")

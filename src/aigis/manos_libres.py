@@ -19,6 +19,7 @@ from pipecat.frames.frames import (
     InputAudioRawFrame,
     ProposedUserStartedSpeakingFrame,
     TranscriptionFrame,
+    VADUserStoppedSpeakingFrame,
 )
 from pipecat.processors.audio.vad_processor import VADProcessor
 from pipecat.processors.frame_processor import FrameDirection
@@ -31,7 +32,11 @@ from pipecat.turns.user_stop import TurnAnalyzerUserTurnStopStrategy
 
 from pipecat.utils.text.word_count import count_spoken_words
 
-from aigis.umbrales import GANANCIA_INTERRUPCION_FALSA, PALABRAS_PARA_CONFIRMAR_INTERRUPCION
+from aigis.umbrales import (
+    GANANCIA_INTERRUPCION_FALSA,
+    PALABRAS_PARA_CONFIRMAR_INTERRUPCION,
+    VOZ_CONTINUA_PARA_CONFIRMAR_INTERRUPCION_S,
+)
 
 MODO = "modo"
 """Tipo del `client-message` RTVI con el Modo: `{"modo": "push_to_talk" | "manos_libres"}`."""
@@ -124,7 +129,8 @@ class InicioDelTurno(BaseUserTurnStartStrategy):
 
     En manos libres, si el asistente está hablando, la voz no lo interrumpe en el
     acto: puede ser una tos, un ruido o un eco (Interrupción falsa). Se avisa al
-    cliente de la posible Interrupción, para que baje la voz, y se decide después.
+    cliente de la posible Interrupción, para que baje la voz, y se decide después:
+    la confirman una palabra del STT o un rato de voz continua.
     """
 
     def __init__(self, modo: ModoDeEscucha):
@@ -132,6 +138,7 @@ class InicioDelTurno(BaseUserTurnStartStrategy):
         self._modo = modo
         self._asistente_habla = False
         self._decidiendo = False
+        self._tope_de_voz: asyncio.Task | None = None
         self._asistente_cerrado = asyncio.Event()
 
     @property
@@ -145,34 +152,52 @@ class InicioDelTurno(BaseUserTurnStartStrategy):
             case BotStoppedSpeakingFrame():
                 self._asistente_habla = False
             case ProposedUserStartedSpeakingFrame():
-                if self._decidiendo:
-                    return
-                if self._modo.manos_libres and self._asistente_habla:
-                    self._decidiendo = True
-                    await self.push_frame(
-                        RTVIServerMessageFrame(data=mensaje_de_posible_interrupcion())
-                    )
-                else:
-                    await self.report_user_turn_started()
+                await self._voz_empezada()
+            case VADUserStoppedSpeakingFrame():
+                await self._parar_tope_de_voz()
             case TranscriptionFrame() if self._decidiendo:
                 if count_spoken_words(frame.text) >= PALABRAS_PARA_CONFIRMAR_INTERRUPCION:
-                    await self._confirmar()
+                    await self._confirmar_tras_el_segmento()
 
     async def handle_user_turn_started(self):
         self._decidiendo = False
+        await self._parar_tope_de_voz()
+
+    async def cleanup(self):
+        await super().cleanup()
+        await self._parar_tope_de_voz()
 
     async def fin_del_turno_del_asistente(self):
         """El agregador del asistente ha escrito su Turno en el historial."""
         self._asistente_cerrado.set()
 
-    async def _confirmar(self):
-        """Hace la Interrupción y abre el Turno del usuario.
+    async def _voz_empezada(self):
+        if not (self._modo.manos_libres and self._asistente_habla):
+            await self.report_user_turn_started()
+            return
+        if not self._decidiendo:
+            self._decidiendo = True
+            await self.push_frame(RTVIServerMessageFrame(data=mensaje_de_posible_interrupcion()))
+        await self._parar_tope_de_voz()
+        self._tope_de_voz = self.create_task(self._confirmar_al_tope_de_voz(), "tope_de_voz")
 
-        Si el segmento ya está transcrito, el Turno del usuario puede cerrarse
-        enseguida: antes hay que esperar a que el Turno interrumpido del
-        asistente quede escrito, o el del usuario llegaría antes al historial.
+    async def _confirmar_al_tope_de_voz(self):
+        await asyncio.sleep(VOZ_CONTINUA_PARA_CONFIRMAR_INTERRUPCION_S)
+        self._tope_de_voz = None
+        await self.report_user_turn_started()
+
+    async def _parar_tope_de_voz(self):
+        tarea, self._tope_de_voz = self._tope_de_voz, None
+        if tarea and tarea is not asyncio.current_task():
+            await self.cancel_task(tarea)
+
+    async def _confirmar_tras_el_segmento(self):
+        """Hace la Interrupción y abre el Turno del usuario con el segmento ya transcrito.
+
+        Ese Turno puede cerrarse enseguida: antes hay que esperar a que el Turno
+        interrumpido del asistente quede escrito, o el del usuario llegaría antes
+        al historial.
         """
-        self._decidiendo = False
         self._asistente_cerrado.clear()
         await self.report_user_turn_started()
         try:
