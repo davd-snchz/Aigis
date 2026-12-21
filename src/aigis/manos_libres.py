@@ -7,20 +7,37 @@ el fin del Turno, que espera si la pausa llega a mitad de frase.
 En push-to-talk los dos están parados: el Turno lo marcan pulsar y soltar.
 """
 
+import asyncio
+
+from loguru import logger
 from pipecat.audio.turn.base_turn_analyzer import BaseTurnAnalyzer
 from pipecat.audio.vad.vad_analyzer import VADAnalyzer
 from pipecat.frames.frames import (
+    BotStartedSpeakingFrame,
+    BotStoppedSpeakingFrame,
     Frame,
     InputAudioRawFrame,
     ProposedUserStartedSpeakingFrame,
+    TranscriptionFrame,
 )
 from pipecat.processors.audio.vad_processor import VADProcessor
 from pipecat.processors.frame_processor import FrameDirection
-from pipecat.processors.frameworks.rtvi.frames import RTVIClientMessageFrame
+from pipecat.processors.frameworks.rtvi.frames import (
+    RTVIClientMessageFrame,
+    RTVIServerMessageFrame,
+)
+from pipecat.turns.user_start import BaseUserTurnStartStrategy
 from pipecat.turns.user_stop import TurnAnalyzerUserTurnStopStrategy
+
+from pipecat.utils.text.word_count import count_spoken_words
+
+from aigis.umbrales import GANANCIA_INTERRUPCION_FALSA, PALABRAS_PARA_CONFIRMAR_INTERRUPCION
 
 MODO = "modo"
 """Tipo del `client-message` RTVI con el Modo: `{"modo": "push_to_talk" | "manos_libres"}`."""
+
+ESPERA_AL_TURNO_INTERRUMPIDO_S = 0.5
+"""Lo más que se espera a que el Turno interrumpido del asistente quede en el historial."""
 
 PUSH_TO_TALK = "push_to_talk"
 MANOS_LIBRES = "manos_libres"
@@ -84,7 +101,81 @@ class FinTrasSmartTurn(TurnAnalyzerUserTurnStopStrategy):
         # usuario no debe poner su Silero por defecto.
         return False
 
+    async def handle_user_turn_started(self):
+        # Una Interrupción confirmada por las palabras del STT abre el Turno
+        # cuando el segmento ya ha terminado: lo que Smart Turn concluyó de él
+        # sigue valiendo para cerrar el Turno.
+        if self._vad_user_speaking or not self._vad_stopped:
+            await super().handle_user_turn_started()
+
     async def process_frame(self, frame: Frame):
         if not self._modo.manos_libres:
             return None
         return await super().process_frame(frame)
+
+
+def mensaje_de_posible_interrupcion() -> dict:
+    """El `server-message` RTVI que pide al cliente bajar la voz mientras se decide."""
+    return {"tipo": "posible_interrupcion", "ganancia": GANANCIA_INTERRUPCION_FALSA}
+
+
+class InicioDelTurno(BaseUserTurnStartStrategy):
+    """Abre el Turno del usuario propuesto por pulsar o por la voz, con la Interrupción.
+
+    En manos libres, si el asistente está hablando, la voz no lo interrumpe en el
+    acto: puede ser una tos, un ruido o un eco (Interrupción falsa). Se avisa al
+    cliente de la posible Interrupción, para que baje la voz, y se decide después.
+    """
+
+    def __init__(self, modo: ModoDeEscucha):
+        super().__init__()
+        self._modo = modo
+        self._asistente_habla = False
+        self._decidiendo = False
+        self._asistente_cerrado = asyncio.Event()
+
+    @property
+    def resolves_proposed_turn_start_frames(self) -> bool:
+        return True
+
+    async def process_frame(self, frame: Frame):
+        match frame:
+            case BotStartedSpeakingFrame():
+                self._asistente_habla = True
+            case BotStoppedSpeakingFrame():
+                self._asistente_habla = False
+            case ProposedUserStartedSpeakingFrame():
+                if self._decidiendo:
+                    return
+                if self._modo.manos_libres and self._asistente_habla:
+                    self._decidiendo = True
+                    await self.push_frame(
+                        RTVIServerMessageFrame(data=mensaje_de_posible_interrupcion())
+                    )
+                else:
+                    await self.report_user_turn_started()
+            case TranscriptionFrame() if self._decidiendo:
+                if count_spoken_words(frame.text) >= PALABRAS_PARA_CONFIRMAR_INTERRUPCION:
+                    await self._confirmar()
+
+    async def handle_user_turn_started(self):
+        self._decidiendo = False
+
+    async def fin_del_turno_del_asistente(self):
+        """El agregador del asistente ha escrito su Turno en el historial."""
+        self._asistente_cerrado.set()
+
+    async def _confirmar(self):
+        """Hace la Interrupción y abre el Turno del usuario.
+
+        Si el segmento ya está transcrito, el Turno del usuario puede cerrarse
+        enseguida: antes hay que esperar a que el Turno interrumpido del
+        asistente quede escrito, o el del usuario llegaría antes al historial.
+        """
+        self._decidiendo = False
+        self._asistente_cerrado.clear()
+        await self.report_user_turn_started()
+        try:
+            await asyncio.wait_for(self._asistente_cerrado.wait(), ESPERA_AL_TURNO_INTERRUMPIDO_S)
+        except TimeoutError:
+            logger.warning("El Turno interrumpido del asistente no se cerró a tiempo")
