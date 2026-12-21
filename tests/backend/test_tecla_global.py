@@ -53,3 +53,14 @@ async def test_pulsar_la_tecla_pide_al_cliente_que_vacie_la_reproduccion(instala
         await esperar_hasta(lambda: pc.estados()[-1:] == ["reposo"])
 
     assert avisos_de_vaciar(pc) == [{"tipo": "vaciar_reproduccion"}]
+
+
+async def test_sin_dispositivo_activo_la_tecla_no_hace_nada_ni_despierta(instalacion):
+    async with backend_en_marcha(instalacion) as backend:
+        for endpoint in ("/api/pulsar", "/api/soltar"):
+            respuesta = await backend.http.post(endpoint)
+            assert respuesta.status_code == 200
+            assert respuesta.json() == {"dispositivo_activo": False}
+
+        assert (await backend.estado())["estado"] == "dormido"
+        assert instalacion.registro("arranque") == []
