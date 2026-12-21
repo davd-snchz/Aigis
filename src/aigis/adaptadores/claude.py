@@ -23,18 +23,16 @@ class AgenteClaude:
 
     Llegar al límite de turnos o de presupuesto, o cualquier error del SDK que
     acabe en un `result` fallido, es un Resultado fallido con el motivo.
-    Cancelar la tarea de asyncio cierra el CLI del SDK. `consultar` sustituye a
-    `query` en los tests.
+    Cancelar la tarea de asyncio cierra el CLI del SDK.
     """
 
-    def __init__(self, config: cfg.AgenteClaude, *, consultar=query):
+    def __init__(self, config: cfg.AgenteClaude):
         self._config = config
-        self._consultar = consultar
 
     async def ejecutar(self, encargo: str) -> Resultado:
         final: ResultMessage | None = None
         try:
-            async for mensaje in self._consultar(prompt=encargo, options=self._opciones()):
+            async for mensaje in query(prompt=encargo, options=self._opciones()):
                 if isinstance(mensaje, ResultMessage):
                     final = mensaje
         except ResultError as error:
