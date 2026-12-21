@@ -145,6 +145,15 @@ class Costura:
         """El campo `data` de los mensajes RTVI de un tipo (`user-transcription`…)."""
         return [m.get("data") for m in self.mensajes_rtvi if m.get("type") == tipo]
 
+    @property
+    def estados(self) -> list[str]:
+        """Los estados del asistente que ha recibido el cliente, en orden."""
+        return [
+            datos["estado"]
+            for datos in self.mensajes_al_cliente("server-message")
+            if datos.get("tipo") == "estado"
+        ]
+
     # Lo que se hace.
 
     async def mensaje_cliente(self, tipo: str, datos: Any = None):

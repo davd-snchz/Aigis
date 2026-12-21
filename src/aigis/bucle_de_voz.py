@@ -8,6 +8,7 @@ transporte que se le pasa y el `tipo` de cada puerto en la configuración.
     → stt
     → agregador del usuario  escribe el Turno del usuario en el contexto
     → llm
+    → EstadoDelAsistente     escuchando / pensando / hablando / reposo → server-message RTVI
     → tts
     → transporte.output()
     → agregador del asistente  escribe lo que llegó a decirse (va detrás de la salida)
@@ -17,11 +18,18 @@ import asyncio
 from dataclasses import dataclass
 
 from pipecat.frames.frames import (
+    BotStartedSpeakingFrame,
+    BotStoppedSpeakingFrame,
     Frame,
+    InterruptionFrame,
+    LLMFullResponseEndFrame,
+    LLMFullResponseStartFrame,
+    LLMTextFrame,
     ProposedUserStartedSpeakingFrame,
     ProposedUserStoppedSpeakingFrame,
     TranscriptionFinalizedFrame,
     TranscriptionFrame,
+    UserStartedSpeakingFrame,
     VADUserStartedSpeakingFrame,
     VADUserStoppedSpeakingFrame,
 )
@@ -33,7 +41,10 @@ from pipecat.processors.aggregators.llm_response_universal import (
     LLMUserAggregatorParams,
 )
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
-from pipecat.processors.frameworks.rtvi.frames import RTVIClientMessageFrame
+from pipecat.processors.frameworks.rtvi.frames import (
+    RTVIClientMessageFrame,
+    RTVIServerMessageFrame,
+)
 from pipecat.services.llm_service import LLMService
 from pipecat.services.stt_service import STTService
 from pipecat.services.tts_service import TTSService
@@ -92,6 +103,12 @@ def montar_bucle_de_voz(configuracion: cfg.Configuracion, transporte: BaseTransp
             empty_user_turn=None,
         ),
     )
+    estado = EstadoDelAsistente()
+
+    @usuario.event_handler("on_user_turn_stopped")
+    async def _fin_del_turno(agregador, estrategia, mensaje):
+        await estado.fin_del_turno_del_usuario(con_palabras=bool(mensaje.content))
+
     pipeline = Pipeline(
         [
             transporte.input(),
@@ -99,6 +116,7 @@ def montar_bucle_de_voz(configuracion: cfg.Configuracion, transporte: BaseTransp
             stt,
             usuario,
             llm,
+            estado,
             tts,
             transporte.output(),
             asistente,
@@ -219,3 +237,77 @@ class FinAlSoltar(BaseUserTurnStopStrategy):
         if self._soltado and self._transcrito:
             self._soltado = self._transcrito = False
             await self.report_user_turn_stopped()
+
+
+ESCUCHANDO = "escuchando"
+PENSANDO = "pensando"
+HABLANDO = "hablando"
+REPOSO = "reposo"
+
+
+def mensaje_de_estado(estado: str) -> dict:
+    """El `server-message` RTVI con el estado del asistente."""
+    return {"tipo": "estado", "estado": estado}
+
+
+class EstadoDelAsistente(FrameProcessor):
+    """Le dice al cliente qué hace el asistente: escuchando, pensando, hablando o en reposo.
+
+    Va entre el LLM y el TTS: ve bajar los Turnos del usuario y las respuestas del
+    LLM, y subir desde la salida el habla del asistente. Solo avisa de los cambios.
+
+    El fin del Turno del usuario no se toma de `UserStoppedSpeakingFrame`: ese
+    frame no dice si el Turno tuvo palabras (y habrá respuesta) o fue vacío, y
+    llega antes que la respuesta del LLM, así que el estado pasaría por «reposo»
+    antes de «pensando». Lo avisa el agregador del usuario con
+    `fin_del_turno_del_usuario`.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self._usuario_habla = False
+        self._pensando = False
+        self._respuesta_con_texto = False
+        self._asistente_habla = False
+        self._estado = REPOSO
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection):
+        await super().process_frame(frame, direction)
+        await self.push_frame(frame, direction)
+        match frame:
+            case UserStartedSpeakingFrame():
+                self._usuario_habla = True
+            case LLMFullResponseStartFrame():
+                self._pensando, self._respuesta_con_texto = True, False
+            case LLMTextFrame():
+                self._respuesta_con_texto = True
+            case LLMFullResponseEndFrame() if not self._respuesta_con_texto:
+                self._pensando = False
+            case InterruptionFrame():
+                self._pensando = False
+            case BotStartedSpeakingFrame():
+                self._pensando, self._asistente_habla = False, True
+            case BotStoppedSpeakingFrame():
+                self._asistente_habla = False
+            case _:
+                return
+        await self._avisar()
+
+    async def fin_del_turno_del_usuario(self, con_palabras: bool):
+        self._usuario_habla = False
+        if con_palabras:
+            self._pensando = True
+        await self._avisar()
+
+    async def _avisar(self):
+        if self._usuario_habla:
+            estado = ESCUCHANDO
+        elif self._asistente_habla:
+            estado = HABLANDO
+        elif self._pensando:
+            estado = PENSANDO
+        else:
+            estado = REPOSO
+        if estado != self._estado:
+            self._estado = estado
+            await self.push_frame(RTVIServerMessageFrame(data=mensaje_de_estado(estado)))
