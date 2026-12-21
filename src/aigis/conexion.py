@@ -66,7 +66,7 @@ class Conversacion:
         Dispositivo activo no hace nada (ni Despierta) y devuelve `False`.
         """
         if (activo := self._activo) is not None:
-            await activo.bucle.worker.rtvi.send_server_message(protocolo.mensaje_de_vaciar_reproduccion())
+            await activo.bucle.enviar_al_cliente(protocolo.mensaje_de_vaciar_reproduccion())
         return await self._tecla(protocolo.PULSAR)
 
     async def soltar(self) -> bool:
@@ -76,7 +76,7 @@ class Conversacion:
     async def _tecla(self, tipo: str) -> bool:
         if (activo := self._activo) is None:
             return False
-        await activo.bucle.worker.queue_frame(RTVIClientMessageFrame(msg_id="tecla", type=tipo))
+        await activo.bucle.meter_frame(RTVIClientMessageFrame(msg_id="tecla", type=tipo))
         return True
 
     async def atender(self, conexion: SmallWebRTCConnection) -> None:
@@ -127,7 +127,7 @@ class Conversacion:
                 if anterior is Estado.DESPIERTO and cambio.estado is not Estado.DESPIERTO:
                     await bucle.perder_turno()
                 anterior = cambio.estado
-                await worker.rtvi.send_server_message(mensaje_de_estado(cambio))
+                await bucle.enviar_al_cliente(mensaje_de_estado(cambio))
 
         @transporte.event_handler("on_client_connected")
         async def _conectado(_transporte, _cliente):
@@ -135,7 +135,7 @@ class Conversacion:
             cambios.put_nowait(supervisor.cambio)
             # Las Delegaciones son del proceso: el dispositivo que llega las ve todas.
             for mensaje in self._delegaciones.mensajes_hasta_ahora():
-                await worker.rtvi.send_server_message(mensaje)
+                await bucle.enviar_al_cliente(mensaje)
             darse_de_baja = supervisor.suscribir(cambios.put_nowait)
             reenvio = worker.create_task(reenviar_cambios())
             supervisor.dispositivo_conectado()

@@ -119,6 +119,14 @@ class BucleDeVoz:
     detector_de_turno: BaseTurnAnalyzer
     """El de manos libres."""
 
+    async def enviar_al_cliente(self, mensaje: dict) -> None:
+        """Manda un `server-message` RTVI a la app (ver `protocolo`)."""
+        await self.worker.rtvi.send_server_message(mensaje)
+
+    async def meter_frame(self, frame: Frame) -> None:
+        """Mete un frame por el principio de la pipeline, como si llegara del transporte."""
+        await self.worker.queue_frame(frame)
+
     async def perder_turno(self) -> None:
         """Se ha caído un servidor de modelos: el Turno en curso se pierde.
 
@@ -183,7 +191,7 @@ def montar_bucle_de_voz(
     async def _fin_del_turno_del_asistente(agregador, mensaje):
         if mensaje.interrupted:
             texto = marcar_corte(contexto) if mensaje.content else ""
-            await worker.rtvi.send_server_message(mensaje_de_corte(texto))
+            await bucle.enviar_al_cliente(mensaje_de_corte(texto))
         await inicio.fin_del_turno_del_asistente()
 
     @usuario.event_handler("on_user_turn_stopped")
@@ -230,7 +238,7 @@ def montar_bucle_de_voz(
         # sin actividad lo gestiona el supervisor (Dormir), no la pipeline.
         idle_timeout_secs=None,
     )
-    return BucleDeVoz(
+    bucle = BucleDeVoz(
         worker=worker,
         contexto=contexto,
         stt=stt,
@@ -239,6 +247,7 @@ def montar_bucle_de_voz(
         vad=vad,
         detector_de_turno=detector_de_turno,
     )
+    return bucle
 
 
 MARCA_DE_CORTE = "—"
