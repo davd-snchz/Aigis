@@ -97,3 +97,23 @@ async def test_el_nuevo_dispositivo_activo_recibe_las_delegaciones_existentes(in
     assert vista["estado"] == "terminada"
     assert vista["ultimo_evento"] == "anunciada"
     assert vista["resultado"] is not None
+
+
+async def test_un_aviso_pendiente_suena_en_el_nuevo_dispositivo_activo(instalacion):
+    instalacion.crear_fichero("control/llama-server.respuesta", "Vale, se lo pido.")
+    async with backend_en_marcha(instalacion) as backend:
+        pc = await en_reposo(backend)
+        pedir_delegacion(instalacion, "revisar los logs")
+        await turno(instalacion, pc, "pídele que revise los logs", respuestas=2)
+        # El usuario vuelve a pulsar enseguida: en el PC no llega a haber Reposo para el aviso.
+        pc.pulsar()
+        await esperar_hasta(lambda: pc.estados()[-1:] == ["escuchando"])
+        assert [d["ultimo_evento"] for d in delegaciones(pc).values()] == ["estado"]
+
+        movil = await en_reposo(backend)
+        await esperar_hasta(lambda: [d["ultimo_evento"] for d in delegaciones(movil).values()] == ["anunciada"])
+        await esperar_hasta(lambda: movil.muestras_con_sonido > 0)
+
+    aviso = instalacion.registro("chat")[2]["messages"][-1]
+    assert "Aviso de una Delegación" in aviso["content"]
+    assert [d["ultimo_evento"] for d in delegaciones(pc).values()] == ["estado"]
