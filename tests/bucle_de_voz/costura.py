@@ -39,7 +39,7 @@ from aigis.adaptadores.falsos import (
 )
 from aigis.bucle_de_voz import montar_bucle_de_voz
 from aigis.configuracion import Configuracion
-from aigis.delegacion import GestorDeDelegaciones, crear_agente_delegado
+from aigis.delegacion import GestorDeDelegaciones, crear_agente_delegado, nombre_del_agente
 
 TROZO_DE_MICRO_S = 0.02
 """El micro falso manda silencio en trozos de 20 ms, como una pista WebRTC."""
@@ -133,7 +133,9 @@ class Costura:
     ):
         self.transporte = TransporteFalso()
         self.agente = agente or crear_agente_delegado(configuracion.agente_delegado)
-        self.delegaciones = delegaciones or GestorDeDelegaciones(self.agente)
+        self.delegaciones = delegaciones or GestorDeDelegaciones(
+            self.agente, nombre_del_agente=nombre_del_agente(configuracion.agente_delegado)
+        )
         self.bucle = montar_bucle_de_voz(
             configuracion, self.transporte, delegaciones=self.delegaciones
         )

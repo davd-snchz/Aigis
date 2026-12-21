@@ -2,8 +2,10 @@ import marcaPequena from "@marca/assets/mark-eclipse-small.svg?raw";
 import { useEffect, useState, type PointerEvent } from "react";
 
 import { useAsistente, type Entrada, type Latencias, type Visual } from "./asistente";
+import { situacion, useDelegaciones, type Delegacion } from "./delegaciones";
 import { Eclipse } from "./Eclipse";
 import { Onda } from "./Onda";
+import { IconoDeDelegacion } from "./Satelite";
 import { useMantenerPantalla } from "./pantalla";
 import { useTema } from "./tema";
 
@@ -18,6 +20,7 @@ const PALABRA: Record<Visual, string> = {
   escuchando: "escuchando",
   pensando: "pensando",
   hablando: "hablando",
+  interrupcion_falsa: "¿decías?",
 };
 
 const INDICACION: Record<Visual, string> = {
@@ -31,6 +34,7 @@ const INDICACION: Record<Visual, string> = {
   escuchando: "suelta para terminar tu Turno",
   pensando: "mantén pulsado para hablar",
   hablando: "mantén pulsado para hablar",
+  interrupcion_falsa: "baja la voz mientras decide si le has interrumpido",
 };
 
 /** En manos libres el escenario no se mantiene pulsado: se habla sin más, y tocarlo calla. */
@@ -39,6 +43,7 @@ const INDICACION_MANOS_LIBRES: Partial<Record<Visual, string>> = {
   escuchando: "te escucho · termina la frase y espera",
   pensando: "habla o toca para callar",
   hablando: "habla o toca para callar",
+  interrupcion_falsa: "sigue hablando para interrumpir · si no, recupera el volumen",
 };
 
 /**
@@ -70,6 +75,7 @@ export function App() {
   const { visual, conexion, modo, pulsado, transcribiendo, tachado, registro, medidor } = asistente;
   const [tema, cambiarTema] = useTema();
   const nombre = useNombreDelProducto();
+  const delegaciones = useDelegaciones(asistente.listo);
 
   const manosLibres = modo === "manos_libres";
   useMantenerPantalla(manosLibres);
@@ -126,11 +132,11 @@ export function App() {
 
   const etapa = transcribiendo
     ? "transcribir"
-    : ({ escuchando: "escuchar", pensando: "pensar", hablando: "hablar" } as Partial<Record<Visual, string>>)[visual];
+    : ({ escuchando: "escuchar", pensando: "pensar", hablando: "hablar", interrupcion_falsa: "hablar" } as Partial<Record<Visual, string>>)[visual];
   const ultimoUsuario = [...registro].reverse().find((e) => e.quien === "usuario");
   const ultimoAsistente = [...registro].reverse().find((e) => e.quien === "asistente");
   const respuestaVigente = ultimoAsistente && (!ultimoUsuario || ultimoAsistente.id > ultimoUsuario.id);
-  const despierto = ["reposo", "escuchando", "pensando", "hablando"].includes(visual);
+  const despierto = ["reposo", "escuchando", "pensando", "hablando", "interrupcion_falsa"].includes(visual);
 
   return (
     <div className="app">
@@ -152,7 +158,7 @@ export function App() {
         <button
           className="boton mono callar"
           onClick={(evento) => asistente.callar(evento.timeStamp)}
-          disabled={visual !== "hablando" && visual !== "pensando"}
+          disabled={!["hablando", "interrupcion_falsa", "pensando"].includes(visual)}
           title="Callar (Esc)"
         >
           Callar
@@ -178,11 +184,11 @@ export function App() {
           {!manosLibres && ["reposo", "pensando", "hablando"].includes(visual) && (
             <span className="solo-teclado"> · espacio</span>
           )}
-          {manosLibres && ["pensando", "hablando"].includes(visual) && <span className="solo-teclado"> · esc</span>}
+          {manosLibres && ["pensando", "hablando", "interrupcion_falsa"].includes(visual) && <span className="solo-teclado"> · esc</span>}
         </div>
         <div className="heroe">
           <div className="contenedor-eclipse">
-            <Eclipse visual={visual} medidor={medidor} />
+            <Eclipse visual={visual} medidor={medidor} delegaciones={delegaciones} />
           </div>
           <span className={tachado ? "palabra serif tachada" : "palabra serif"} aria-live="polite">
             {PALABRA[visual]}
@@ -222,7 +228,11 @@ export function App() {
         </section>
         <section className="seccion">
           <h3 className="mono">Delegaciones</h3>
-          <div className="vacio">Nada delegado.</div>
+          {delegaciones.length ? (
+            <ListaDeDelegaciones delegaciones={delegaciones} />
+          ) : (
+            <div className="vacio">Nada delegado.</div>
+          )}
         </section>
         <section className="registro" aria-label="Registro de la conversación">
           {[...registro].reverse().map((entrada) => (
@@ -230,6 +240,85 @@ export function App() {
           ))}
         </section>
       </aside>
+    </div>
+  );
+}
+
+/** Un reloj que avanza cada segundo mientras haga falta (para el tiempo de las en curso). */
+function useAhora(activo: boolean): number {
+  const [ahora, setAhora] = useState(Date.now);
+  useEffect(() => {
+    if (!activo) return;
+    const reloj = window.setInterval(() => setAhora(Date.now()), 1000);
+    return () => clearInterval(reloj);
+  }, [activo]);
+  return ahora;
+}
+
+function duracion(segundosTotales: number): string {
+  const s = Math.max(0, Math.round(segundosTotales));
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
+}
+
+/** Cuánto lleva (en curso) o cuánto tardó. Las dos marcas son del reloj del backend salvo «ahora». */
+function tiempo(d: Delegacion, ahora: number): string {
+  if (d.estado === "en_curso") return duracion((ahora - Date.parse(d.inicio)) / 1000);
+  if (d.fin) return duracion((Date.parse(d.fin) - Date.parse(d.inicio)) / 1000);
+  return "";
+}
+
+/** Una fila por Delegación; tocarla despliega el encargo y el resultado completo. */
+function ListaDeDelegaciones({ delegaciones }: { delegaciones: Delegacion[] }) {
+  const [abiertas, setAbiertas] = useState<Set<string>>(() => new Set());
+  const ahora = useAhora(delegaciones.some((d) => d.estado === "en_curso"));
+  const alternar = (clave: string) =>
+    setAbiertas((a) => {
+      const nuevas = new Set(a);
+      if (!nuevas.delete(clave)) nuevas.add(clave);
+      return nuevas;
+    });
+  return (
+    <ul className="delegaciones">
+      {delegaciones.map((d) => {
+        const clave = `${d.arranque}:${d.id}`;
+        const abierta = abiertas.has(clave);
+        return (
+          <li key={clave} className={`delegacion ${d.estado}`} data-situacion={situacion(d)}>
+            <button className="cabecera" onClick={() => alternar(clave)} aria-expanded={abierta}>
+              <IconoDeDelegacion delegacion={d} />
+              <span className="descripcion">{d.descripcion || d.encargo}</span>
+              <span className="mono tiempo">{tiempo(d, ahora)}</span>
+              <span />
+              <span className="mono meta">
+                {[d.agente, d.estado === "fallida" ? "fallida" : null, situacion(d)].filter(Boolean).join(" · ")}
+              </span>
+            </button>
+            {abierta && <DetalleDeDelegacion delegacion={d} />}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function DetalleDeDelegacion({ delegacion: d }: { delegacion: Delegacion }) {
+  return (
+    <div className="detalle">
+      <p className="mono meta">Encargo · {hora(new Date(d.inicio))}</p>
+      <p>{d.encargo}</p>
+      {d.resultado && (
+        <>
+          <p className="mono meta">
+            {d.resultado.ok ? "Resultado" : "Motivo del fallo"}
+            {d.fin && ` · ${hora(new Date(d.fin))}`}
+          </p>
+          <p className="resultado">{d.resultado.texto}</p>
+        </>
+      )}
+      {d.estado === "cancelada" && (
+        <p className="mono meta">{d.perdida ? "Se perdió al reiniciarse el backend." : "Cancelada antes de terminar."}</p>
+      )}
+      {d.estado === "en_curso" && <p className="mono meta">Aún trabajando.</p>}
     </div>
   );
 }
@@ -242,6 +331,8 @@ function latencias(l: Latencias): string[] {
   if (l.transcripcion !== undefined) partes.push(`transcrito en ${segundos(l.transcripcion)}`);
   if (l.respuesta !== undefined) partes.push(`${l.respuestaPorAviso ? "aviso de voz" : "primer audio"} en ${segundos(l.respuesta)}`);
   if (l.silencio !== undefined) partes.push(`callado en ${Math.round(l.silencio * 1000)} ms`);
+  if (l.bajada !== undefined) partes.push(`voz bajada en ${Math.round(l.bajada * 1000)} ms`);
+  if (l.recuperacion !== undefined) partes.push(`volumen recuperado en ${Math.round(l.recuperacion * 1000)} ms`);
   return partes;
 }
 

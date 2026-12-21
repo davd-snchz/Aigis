@@ -3,13 +3,20 @@
  *
  * Da la amplitud que dibujan el eclipse y la onda, y el instante en que empieza a
  * sonar la voz del asistente: la marca con la que el cliente mide la Latencia de
- * respuesta con su propio reloj.
+ * respuesta con su propio reloj. Del micro da también cuándo empieza y acaba de
+ * hablar el usuario, para medir la Interrupción falsa.
  */
 
 export type Fuente = "micro" | "voz";
 
 /** RMS a partir del cual se considera que la voz del asistente ya suena. */
 const UMBRAL_DE_SONIDO = 0.005;
+
+/** RMS del micro a partir del cual se considera que el usuario habla (o tose). */
+const UMBRAL_DE_VOZ = 0.02;
+
+/** Silencio del micro tras el que la voz siguiente cuenta como un inicio nuevo. */
+const PAUSA_ENTRE_VOCES_MS = 200;
 
 export class Medidor {
   private contexto: AudioContext | null = null;
@@ -18,6 +25,13 @@ export class Medidor {
   private muestras = new Float32Array(1024);
   private sonando = false;
   private bucle = 0;
+
+  /**
+   * Del micro, en `performance.now()`: cuándo empezó la última voz y cuándo se oyó por
+   * última vez. Son las marcas con las que se mide la Interrupción falsa.
+   */
+  inicioDeVoz: number | undefined;
+  ultimaVoz: number | undefined;
 
   /** Se llama cuando la voz del asistente pasa de silencio a sonar, con `performance.now()`. */
   alEmpezarAOirse: ((instante: number) => void) | null = null;
@@ -57,6 +71,11 @@ export class Medidor {
       const objetivo = Math.min(1, rms * 6);
       const anterior = this.niveles[fuente];
       this.niveles[fuente] = anterior + (objetivo - anterior) * (objetivo > anterior ? 0.5 : 0.15);
+      if (fuente === "micro" && rms > UMBRAL_DE_VOZ) {
+        const ahora = performance.now();
+        if (this.ultimaVoz === undefined || ahora - this.ultimaVoz > PAUSA_ENTRE_VOCES_MS) this.inicioDeVoz = ahora;
+        this.ultimaVoz = ahora;
+      }
       if (fuente === "voz") {
         const suena = rms > UMBRAL_DE_SONIDO;
         if (suena && !this.sonando) this.alEmpezarAOirse?.(performance.now());

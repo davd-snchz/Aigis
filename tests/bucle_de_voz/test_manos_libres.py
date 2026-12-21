@@ -102,3 +102,13 @@ async def test_en_manos_libres_pulsar_no_abre_un_turno(voz):
     await voz.durante(0.5)
 
     assert voz.estados == []
+
+
+async def test_un_segmento_sin_palabras_cierra_el_turno_enseguida_y_sin_respuesta(voz):
+    await _manos_libres(voz)
+
+    await voz.decir("")  # una tos
+    await voz.esperar(lambda: voz.estados == ["escuchando", "reposo"], timeout=1.5)
+
+    assert voz.historial == []
+    assert voz.peticiones_llm == []

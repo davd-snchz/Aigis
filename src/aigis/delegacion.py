@@ -16,6 +16,7 @@ import asyncio
 import itertools
 import re
 import unicodedata
+import uuid
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -79,6 +80,16 @@ def crear_agente_delegado(agente: cfg.AgenteDelegado) -> AgenteDelegado:
     assert_never(agente)
 
 
+def nombre_del_agente(agente: cfg.AgenteDelegado) -> str:
+    """Cómo ve la app al Agente delegado de la configuración."""
+    match agente:
+        case cfg.Falso():
+            return "Agente falso"
+        case cfg.AgenteClaude():
+            return "Claude"
+    assert_never(agente)
+
+
 class Estado(StrEnum):
     """El estado de una Delegación, al estilo de MCP Tasks."""
 
@@ -96,9 +107,15 @@ class Delegacion:
     encargo: str
     """Tal como se le pasa al Agente delegado: se entiende solo."""
     inicio: datetime
+    agente: str = ""
+    """El nombre del Agente delegado que la lleva."""
     estado: Estado = Estado.EN_CURSO
     fin: datetime | None = None
     resultado: Resultado | None = None
+    anunciada: bool = False
+    """Su aviso ya salió de la bandeja (aunque luego se interrumpiera)."""
+    arranque: str = ""
+    """El arranque del backend que la lleva: si la app ve otro, sabe que esta se perdió."""
 
     def a_dict(self) -> dict:
         """Tal como la ve la app."""
@@ -106,6 +123,7 @@ class Delegacion:
             "id": self.id,
             "descripcion": self.descripcion,
             "encargo": self.encargo,
+            "agente": self.agente,
             "estado": self.estado.value,
             "inicio": self.inicio.isoformat(),
             "fin": self.fin.isoformat() if self.fin else None,
@@ -114,6 +132,8 @@ class Delegacion:
                 if self.resultado
                 else None
             ),
+            "anunciada": self.anunciada,
+            "arranque": self.arranque,
         }
 
 
@@ -180,8 +200,17 @@ CANCELAR_TAREA = FunctionSchema(
 class GestorDeDelegaciones:
     """Lleva las Delegaciones del proceso. Uno por backend, no por conexión."""
 
-    def __init__(self, agente: AgenteDelegado, *, ahora: Callable[[], datetime] | None = None):
+    def __init__(
+        self,
+        agente: AgenteDelegado,
+        *,
+        nombre_del_agente: str = "Agente delegado",
+        ahora: Callable[[], datetime] | None = None,
+    ):
         self._agente = agente
+        self._nombre_del_agente = nombre_del_agente
+        self._arranque = uuid.uuid4().hex
+        """Este arranque del backend: las Delegaciones no sobreviven a un reinicio."""
         self._ahora = ahora or (lambda: datetime.now().astimezone())
         self._ids = itertools.count(1)
         self._delegaciones: dict[str, Delegacion] = {}
@@ -206,6 +235,13 @@ class GestorDeDelegaciones:
         """
         return Anunciador(self, acepta_voz)
 
+    def para_la_app(self) -> dict:
+        """Las Delegaciones de este arranque del backend, tal como las ve la app."""
+        return {
+            "arranque": self._arranque,
+            "delegaciones": [d.a_dict() for d in self._delegaciones.values()],
+        }
+
     def suscribir(self, al_ocurrir: Callable[[dict], None]) -> Callable[[], None]:
         """Llama a `al_ocurrir(mensaje)` con cada evento de Delegación. Devuelve cómo darse de baja."""
         self._suscriptores.append(al_ocurrir)
@@ -223,7 +259,7 @@ class GestorDeDelegaciones:
             mensajes.append(mensaje_de_delegacion(ALTA, delegacion))
             if delegacion.estado is not Estado.EN_CURSO:
                 mensajes.append(mensaje_de_delegacion(CAMBIO_DE_ESTADO, delegacion))
-            if delegacion.resultado is not None and delegacion not in self._bandeja:
+            if delegacion.anunciada:
                 mensajes.append(mensaje_de_delegacion(ANUNCIADA, delegacion))
         return mensajes
 
@@ -306,7 +342,12 @@ class GestorDeDelegaciones:
 
     def _delegar(self, *, descripcion: str, encargo: str) -> Delegacion:
         delegacion = Delegacion(
-            id=str(next(self._ids)), descripcion=descripcion, encargo=encargo, inicio=self._ahora()
+            id=str(next(self._ids)),
+            descripcion=descripcion,
+            encargo=encargo,
+            inicio=self._ahora(),
+            agente=self._nombre_del_agente,
+            arranque=self._arranque,
         )
         self._delegaciones[delegacion.id] = delegacion
         # Una tarea propia, no de la pipeline: ni la Interrupción ni la desconexión la cancelan.
@@ -339,6 +380,7 @@ class GestorDeDelegaciones:
         if not self._bandeja:
             return None
         delegacion = self._bandeja.popleft()
+        delegacion.anunciada = True
         self._avisar(ANUNCIADA, delegacion)
         return delegacion
 

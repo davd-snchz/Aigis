@@ -30,12 +30,16 @@ type MensajeDeEstado = { tipo: "estado"; estado: string; motivo?: string };
 
 /**
  * Los otros `server-message` del backend: el Turno del asistente interrumpido tal
- * como queda (lo dicho y «—», o vacío si no llegó a decir nada) y la Unión de Turnos.
+ * como queda (lo dicho y «—», o vacío si no llegó a decir nada), la Unión de Turnos
+ * y, en manos libres, la posible Interrupción (bajar la voz a `ganancia`) y el aviso
+ * de que era falsa (recuperar el volumen).
  */
 type MensajeDelServidor =
   | MensajeDeEstado
   | { tipo: "corte"; texto: string }
   | { tipo: "union"; texto: string }
+  | { tipo: "posible_interrupcion"; ganancia: number }
+  | { tipo: "recuperar_volumen" }
   /** Otro dispositivo ha tomado la conversación: el backend cierra esta conexión. */
   | { tipo: "otro_dispositivo" }
   /** Se ha pulsado la tecla global de push-to-talk: la voz se calla aquí, como al pulsar en la app. */
@@ -52,7 +56,8 @@ export type Visual =
   | "reposo"
   | "escuchando"
   | "pensando"
-  | "hablando";
+  | "hablando"
+  | "interrupcion_falsa";
 
 const VISUALES = new Set<string>(["dormido", "despertando", "averia", "reposo", "escuchando", "pensando", "hablando"]);
 
@@ -68,6 +73,10 @@ export type Latencias = {
   respuestaPorAviso?: boolean;
   /** Desde el gesto de interrumpir (pulsar o Callar) hasta que la voz queda en silencio. */
   silencio?: number;
+  /** Manos libres: desde que el micro oye voz hasta que la del asistente baja. */
+  bajada?: number;
+  /** Interrupción falsa: desde que el micro deja de oír voz hasta que la del asistente recupera el volumen. */
+  recuperacion?: number;
 };
 
 export type Entrada = {
@@ -119,6 +128,8 @@ export function useAsistente() {
   const [transcribiendo, setTranscribiendo] = useState(false);
   const [registro, setRegistro] = useState<Entrada[]>([]);
   const [tachado, setTachado] = useState(false);
+  /** El servidor decide si la voz oída mientras habla el asistente es una Interrupción. */
+  const [decidiendo, setDecidiendo] = useState(false);
   const tachadoHasta = useRef<number | undefined>(undefined);
   const pulsadoRef = useRef(false);
   const conectandoRef = useRef(false);
@@ -139,6 +150,14 @@ export function useAsistente() {
     setTachado(true);
     clearTimeout(tachadoHasta.current);
     tachadoHasta.current = window.setTimeout(() => setTachado(false), TACHADO_MS);
+  }, []);
+
+  /** Apunta una latencia en la última respuesta del asistente, la que sonaba. */
+  const apuntarEnLaRespuesta = useCallback((latencias: Latencias) => {
+    setRegistro((r) => {
+      const respuesta = [...r].reverse().find((e) => e.quien === "asistente");
+      return r.map((e) => (e === respuesta ? { ...e, latencias: { ...e.latencias, ...latencias } } : e));
+    });
   }, []);
 
   const anotar = useCallback((entrada: Omit<Entrada, "id">) => {
@@ -162,14 +181,8 @@ export function useAsistente() {
 
   // La voz se calla en local: el registro apunta cuánto tardó, en la respuesta cortada.
   useEffect(() => {
-    altavoz.alCallarse = (milisegundos) => {
-      const silencio = milisegundos / 1000;
-      setRegistro((r) => {
-        const cortada = [...r].reverse().find((e) => e.quien === "asistente");
-        return r.map((e) => (e === cortada ? { ...e, latencias: { ...e.latencias, silencio } } : e));
-      });
-    };
-  }, [altavoz]);
+    altavoz.alCallarse = (milisegundos) => apuntarEnLaRespuesta({ silencio: milisegundos / 1000 });
+  }, [altavoz, apuntarEnLaRespuesta]);
 
   useEffect(() => {
     medidor.alEmpezarAOirse = (instante) => {
@@ -225,6 +238,7 @@ export function useAsistente() {
     estadoAnterior.current = undefined;
     setServidor(null);
     setTranscribiendo(false);
+    setDecidiendo(false);
   });
   useRTVIClientEvent(RTVIEvent.TrackStarted, (pista: MediaStreamTrack, participante?: Participant) => {
     if (pista.kind !== "audio" || participante?.local) return;
@@ -256,10 +270,26 @@ export function useAsistente() {
       setRegistro((r) => unirAlTurnoAnterior(r, (id) => (usuarioActual.current = id)));
       return;
     }
+    if (datos?.tipo === "posible_interrupcion") {
+      altavoz.atenuar(datos.ganancia);
+      setDecidiendo(true);
+      const { inicioDeVoz } = medidor;
+      if (inicioDeVoz !== undefined) apuntarEnLaRespuesta({ bajada: (performance.now() - inicioDeVoz) / 1000 });
+      return;
+    }
+    if (datos?.tipo === "recuperar_volumen") {
+      altavoz.recuperar();
+      setDecidiendo(false);
+      const { ultimaVoz } = medidor;
+      if (ultimaVoz !== undefined) apuntarEnLaRespuesta({ recuperacion: (performance.now() - ultimaVoz) / 1000 });
+      return;
+    }
     if (datos?.tipo !== "estado") return;
     const anterior = estadoAnterior.current;
     estadoAnterior.current = datos.estado;
     setServidor(datos);
+    // Se ha decidido: o era una Interrupción (escuchando) o el asistente ha acabado.
+    if (datos.estado !== "hablando") setDecidiendo(false);
     if (modoRef.current === "manos_libres") {
       // Sin pulsar ni soltar: el Turno empieza al oír la voz y acaba al decidirlo el servidor.
       if (datos.estado === "escuchando" && anterior !== "escuchando") {
@@ -369,10 +399,12 @@ export function useAsistente() {
 
   let visual: Visual = conexion === "conectado" ? "conectando" : conexion;
   if (conexion === "conectado" && servidor && VISUALES.has(servidor.estado)) visual = servidor.estado as Visual;
+  if (visual === "hablando" && decidiendo) visual = "interrupcion_falsa";
   if (enOtroDispositivo) visual = "otro_dispositivo";
 
   return {
     conexion,
+    listo,
     modo,
     cambiarModo,
     visual,

@@ -24,7 +24,7 @@ from pipecat.transports.smallwebrtc.request_handler import (
 
 from aigis import conexion
 from aigis.configuracion import Configuracion
-from aigis.delegacion import GestorDeDelegaciones, crear_agente_delegado
+from aigis.delegacion import GestorDeDelegaciones, crear_agente_delegado, nombre_del_agente
 from aigis.supervisor import Esperar, Supervisor
 
 
@@ -41,7 +41,10 @@ def crear_app(
 ) -> FastAPI:
     supervisor = Supervisor(configuracion, esperar=esperar, ahora=ahora)
     # Las Delegaciones son del proceso: siguen sin conexión y con el asistente Dormido.
-    delegaciones = GestorDeDelegaciones(crear_agente_delegado(configuracion.agente_delegado))
+    delegaciones = GestorDeDelegaciones(
+        crear_agente_delegado(configuracion.agente_delegado),
+        nombre_del_agente=nombre_del_agente(configuracion.agente_delegado),
+    )
     conversacion = conexion.Conversacion(supervisor, configuracion, delegaciones)
     # MULTIPLE: con SINGLE, Pipecat rechaza la conexión nueva (400) en vez de sustituir a la anterior.
     senalizacion = SmallWebRTCRequestHandler(connection_mode=ConnectionMode.MULTIPLE)
@@ -57,6 +60,7 @@ def crear_app(
     app = FastAPI(title=configuracion.nombre_producto, lifespan=ciclo_de_vida)
     app.state.supervisor = supervisor
     app.state.conversacion = conversacion
+    app.state.delegaciones = delegaciones
 
     @app.get("/api/estado")
     async def estado() -> dict:
@@ -65,6 +69,11 @@ def crear_app(
             "motivo": supervisor.cambio.motivo,
             "acepta_voz": supervisor.acepta_voz,
         }
+
+    @app.get("/api/delegaciones")
+    async def lista_de_delegaciones() -> dict:
+        """Las Delegaciones de este arranque: la app da por canceladas las en curso de otro."""
+        return delegaciones.para_la_app()
 
     @app.post("/api/dormir")
     async def dormir() -> dict:

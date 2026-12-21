@@ -99,6 +99,10 @@ async def test_el_nuevo_dispositivo_activo_recibe_las_delegaciones_existentes(in
     assert vista["estado"] == "terminada"
     assert vista["ultimo_evento"] == "anunciada"
     assert vista["resultado"] is not None
+    assert vista["anunciada"] is True
+    assert vista["agente"] == "Agente falso"
+    [vista_en_el_pc] = delegaciones(pc).values()
+    assert vista["arranque"] == vista_en_el_pc["arranque"] != ""
 
 
 async def test_un_aviso_pendiente_suena_en_el_nuevo_dispositivo_activo(instalacion):
