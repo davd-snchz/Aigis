@@ -42,7 +42,8 @@ url = "http://127.0.0.1:8083"
 
 [tts.servidor]
 binario = "~/qwentts.cpp/build/tts-server"
-modelo = "~/models/qwentts"                  # 1.7B: el directorio con el talker 1.7B
+modelo = "~/models/qwentts/qwen-talker-0.6b-base-Q8_0.gguf"  # 1.7B: ~/bench/tts/qwen/models/qwen-talker-1.7b-base-Q8_0.gguf
+codec = "~/models/qwentts/qwen-tokenizer-12hz-Q8_0.gguf"     # obligatorio en tts-server
 dispositivo = "vulkan"
 args_extra = ["--lang", "spanish"]
 entorno = {}

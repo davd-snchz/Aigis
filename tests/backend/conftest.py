@@ -5,7 +5,10 @@ Cada test monta en un directorio temporal una instalación completa y válida
 estropea en un punto y lanza el CLI de verdad en un subproceso.
 """
 
+import json
+import socket
 import stat
+import sys
 from pathlib import Path
 
 import pytest
@@ -21,10 +24,11 @@ class Instalacion:
         self.raiz = raiz
         self.entorno = {"ANTHROPIC_API_KEY": "sk-de-prueba"}
         for nombre in ("llama-server", "parakeet-server", "tts-server"):
-            self.crear_binario(f"bin/{nombre}")
+            self.crear_servidor_falso(f"bin/{nombre}")
         self.crear_fichero("modelos/llm.gguf")
         self.crear_fichero("modelos/stt.gguf")
-        (raiz / "modelos/tts").mkdir(parents=True)
+        self.crear_fichero("modelos/tts.gguf")
+        self.crear_fichero("modelos/codec.gguf")
         self.crear_fichero("persona/prompt.txt", "Eres el asistente {nombre}.")
         self.crear_fichero("persona/referencia.wav", "RIFF")
         self.crear_fichero("persona/referencia.txt", "Hola, ¿qué tal?")
@@ -54,7 +58,8 @@ class Instalacion:
                 "url": "http://127.0.0.1:8083",
                 "servidor": {
                     "binario": "bin/tts-server",
-                    "modelo": "modelos/tts",
+                    "modelo": "modelos/tts.gguf",
+                    "codec": "modelos/codec.gguf",
                     "args_extra": ["--lang", "spanish"],
                     "entorno": {"GGML_VK_VISIBLE_DEVICES": "0"},
                 },
@@ -82,6 +87,36 @@ class Instalacion:
         destino.chmod(destino.stat().st_mode | stat.S_IXUSR)
         return destino
 
+    def crear_servidor_falso(self, ruta: str) -> Path:
+        """Instala `servidor_falso.py` como binario; su tipo sale del nombre."""
+        fuente = (Path(__file__).parent / "servidor_falso.py").read_text()
+        destino = self.crear_fichero(ruta, f"#!{sys.executable} -I\n{fuente}")
+        destino.chmod(destino.stat().st_mode | stat.S_IXUSR)
+        return destino
+
+    def con_puertos_libres(self) -> "Instalacion":
+        """Pone los servidores de modelos y la web en puertos libres de esta máquina."""
+        for puerto in ("llm", "stt", "tts"):
+            if "url" in self.config[puerto]:
+                self.config[puerto]["url"] = f"http://127.0.0.1:{_puerto_libre()}"
+        self.config["web"]["puerto"] = _puerto_libre()
+        return self
+
+    def controlar(self, servidor: str, control: str, activo: bool = True) -> None:
+        """Activa o quita un control del servidor falso (ver `servidor_falso.py`)."""
+        fichero = self.raiz / "control" / f"{servidor}.{control}"
+        if activo:
+            self.crear_fichero(str(fichero.relative_to(self.raiz)))
+        else:
+            fichero.unlink(missing_ok=True)
+
+    def registro(self, evento: str | None = None) -> list[dict]:
+        """Lo que han apuntado los servidores falsos, en orden."""
+        ruta = self.raiz / "registro.jsonl"
+        lineas = ruta.read_text().splitlines() if ruta.exists() else []
+        entradas = [json.loads(linea) for linea in lineas]
+        return [e for e in entradas if evento is None or e["evento"] == evento]
+
     def escribir_config(self) -> Path:
         ruta = self.raiz / "config.toml"
         ruta.write_bytes(tomli_w.dumps(self.config).encode())
@@ -90,6 +125,12 @@ class Instalacion:
     def validar_config(self, *args: str) -> Salida:
         ruta = self.escribir_config()
         return ejecutar_cli("validar-config", "--config", str(ruta), *args, entorno=self.entorno)
+
+
+def _puerto_libre() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 @pytest.fixture
