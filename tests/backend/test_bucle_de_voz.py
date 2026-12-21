@@ -9,6 +9,7 @@ import asyncio
 
 from aigis.servidores import VOZ_PERSONA
 from tests.backend.backend import backend_en_marcha, esperar_hasta
+from tests.backend.test_caidas import matar
 
 
 async def turno(instalacion, backend):
@@ -79,3 +80,23 @@ async def test_pulsar_estando_dormido_despierta(instalacion):
         dispositivo.pulsar()
 
         await backend.esperar_estado("despierto")
+
+
+async def test_si_se_cae_un_servidor_mientras_habla_el_turno_se_pierde(instalacion):
+    frase = "Esta es una frase bastante larga que tarda varios segundos en decirse entera. "
+    instalacion.crear_fichero("control/parakeet-server.texto", "cuéntame algo")
+    instalacion.crear_fichero("control/llama-server.respuesta", frase * 4)
+    async with backend_en_marcha(instalacion) as backend:
+        dispositivo = await turno(instalacion, backend)
+        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["hablando"])
+
+        matar(instalacion, "parakeet-server")
+        await backend.esperar_estado("despertando")
+        # La respuesta entera dura más de 5 s; callarse no.
+        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["reposo"], plazo_s=1)
+        await asyncio.sleep(0.3)
+        sonado = dispositivo.muestras_con_sonido
+        await asyncio.sleep(1)
+
+        assert dispositivo.muestras_con_sonido == sonado, "el asistente se ha callado"
+        assert len(instalacion.registro("chat")) == 1, "y no retoma el Turno"

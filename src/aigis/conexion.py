@@ -1,7 +1,9 @@
 """Lo que vive mientras un dispositivo está conectado por WebRTC.
 
 El Bucle de voz sobre el transporte de esa conexión, enganchado al supervisor:
-le avisa de la conexión y la desconexión y reenvía al cliente sus cambios de estado.
+le avisa de la conexión y la desconexión, reenvía al cliente sus cambios de
+estado y, si el supervisor deja de estar despierto (una caída, `dormir`), da por
+perdido el Turno en curso.
 """
 
 import asyncio
@@ -30,19 +32,24 @@ async def atender(
         if supervisor.estado is Estado.DORMIDO:
             worker.create_task(supervisor.despertar())
 
-    worker = bucle_de_voz.montar_bucle_de_voz(
+    bucle = bucle_de_voz.montar_bucle_de_voz(
         configuracion,
         transporte,
         acepta_voz=lambda: supervisor.acepta_voz,
         al_pulsar_sin_voz=pulsar_sin_voz,
-    ).worker
+    )
+    worker = bucle.worker
 
     cambios: asyncio.Queue[CambioDeEstado] = asyncio.Queue()
     darse_de_baja = None
 
     async def reenviar_cambios():
+        anterior = supervisor.cambio.estado
         while True:
             cambio = await cambios.get()
+            if anterior is Estado.DESPIERTO and cambio.estado is not Estado.DESPIERTO:
+                await bucle.perder_turno()
+            anterior = cambio.estado
             await worker.rtvi.send_server_message(mensaje_de_estado(cambio))
 
     @transporte.event_handler("on_client_connected")
