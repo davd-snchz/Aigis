@@ -155,6 +155,19 @@ async def test_interrumpir_descarta_la_tool_call_que_aun_no_se_ha_ejecutado(voz)
     assert len(voz.peticiones_llm) == 1
 
 
+def _avisos(voz, tipo: str) -> list[dict]:
+    return [d for d in voz.mensajes_al_cliente("server-message") if d.get("tipo") == tipo]
+
+
+async def test_el_cliente_recibe_el_turno_cortado_con_solo_lo_dicho(voz):
+    await _hablando(voz, "Primera frase. Segunda frase, que ya no llega a decirse.", 0.6)
+
+    await voz.mensaje_cliente("callar")
+    await voz.esperar(lambda: _avisos(voz, "corte"))
+
+    assert _avisos(voz, "corte") == [{"tipo": "corte", "texto": "Primera frase.—"}]
+
+
 async def test_la_respuesta_cortada_mientras_piensa_no_llega_al_cliente(voz):
     await _pensando(voz)
 
@@ -164,3 +177,13 @@ async def test_la_respuesta_cortada_mientras_piensa_no_llega_al_cliente(voz):
 
     assert voz.tts.textos == []
     assert voz.mensajes_al_cliente("bot-output") == []
+
+
+async def test_el_cliente_sabe_que_no_llego_a_decirse_nada_si_se_corta_la_primera_frase(voz):
+    await _hablando(voz, "Una primera frase bastante larga que no llega a terminar.", 0.3)
+
+    await voz.mensaje_cliente("callar")
+    await voz.esperar(lambda: _avisos(voz, "corte"))
+
+    assert _avisos(voz, "corte") == [{"tipo": "corte", "texto": ""}]
+    assert voz.historial == [{"role": "user", "content": "cuéntame algo"}]

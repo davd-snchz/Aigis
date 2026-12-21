@@ -151,8 +151,10 @@ def montar_bucle_de_voz(
 
     @asistente.event_handler("on_assistant_turn_stopped")
     async def _fin_del_turno_del_asistente(agregador, mensaje):
-        if mensaje.interrupted and mensaje.content:
-            marcar_corte(contexto)
+        if not mensaje.interrupted:
+            return
+        texto = marcar_corte(contexto) if mensaje.content else ""
+        await worker.rtvi.send_server_message(mensaje_de_corte(texto))
 
     @usuario.event_handler("on_user_turn_stopped")
     async def _fin_del_turno(agregador, estrategia, mensaje):
@@ -203,15 +205,25 @@ MARCA_DE_CORTE = "—"
 """Cierra el Turno del asistente interrumpido, para que «sigue» o «¿qué ibas a decir?» funcionen."""
 
 
-def marcar_corte(contexto: LLMContext) -> None:
-    """Añade la marca de corte al último Turno del asistente.
+def marcar_corte(contexto: LLMContext) -> str:
+    """Añade la marca de corte al último Turno del asistente y devuelve cómo queda.
 
     El agregador del asistente ya lo ha escrito con solo lo que llegó a decirse.
     """
     for mensaje in reversed(contexto.get_messages()):
         if mensaje.get("role") == "assistant" and isinstance(mensaje.get("content"), str):
             mensaje["content"] = mensaje["content"].rstrip() + MARCA_DE_CORTE
-            return
+            return mensaje["content"]
+    return ""
+
+
+def mensaje_de_corte(texto: str) -> dict:
+    """El `server-message` RTVI con el Turno del asistente interrumpido, tal como queda.
+
+    La app muestra las frases según se generan; al cortar, las sustituye por lo
+    que llegó a decirse. Vacío si no llegó a decir nada: la respuesta no deja rastro.
+    """
+    return {"tipo": "corte", "texto": texto}
 
 
 def desglose_de_latencia(desglose: LatencyBreakdown) -> str:
