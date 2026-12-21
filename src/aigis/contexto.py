@@ -54,6 +54,40 @@ class RecorteDelContexto(FrameProcessor):
         return _juntar(bloques)
 
 
+class UnionDeTurnos(FrameProcessor):
+    """Va antes del LLM y funde en uno los Turnos del usuario seguidos.
+
+    Si el usuario interrumpe mientras el asistente piensa, la respuesta se
+    descarta sin rastro y el historial queda con dos Turnos del usuario seguidos:
+    lo nuevo completa lo anterior, así que se envían como un único mensaje.
+    """
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection):
+        await super().process_frame(frame, direction)
+        if isinstance(frame, LLMContextFrame) and direction == FrameDirection.DOWNSTREAM:
+            frame.context.transform_messages(unir_turnos_del_usuario)
+        await self.push_frame(frame, direction)
+
+
+def unir_turnos_del_usuario(mensajes: list[LLMContextMessage]) -> list[LLMContextMessage]:
+    unidos: list[LLMContextMessage] = []
+    for mensaje in mensajes:
+        if unidos and _es_texto_del_usuario(mensaje) and _es_texto_del_usuario(unidos[-1]):
+            anterior = unidos[-1]["content"].rstrip()
+            unidos[-1] = {"role": "user", "content": f"{anterior} {mensaje['content'].lstrip()}"}
+        else:
+            unidos.append(mensaje)
+    return unidos
+
+
+def _es_texto_del_usuario(mensaje: LLMContextMessage) -> bool:
+    return (
+        isinstance(mensaje, dict)
+        and mensaje.get("role") == "user"
+        and isinstance(mensaje.get("content"), str)
+    )
+
+
 def _por_turnos(mensajes: list[LLMContextMessage]) -> list[list[LLMContextMessage]]:
     """Agrupa el historial en bloques que empiezan en un Turno del usuario.
 

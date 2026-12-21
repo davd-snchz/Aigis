@@ -25,3 +25,35 @@ async def test_pulsar_mientras_habla_deja_su_turno_con_solo_lo_dicho_y_la_marca_
         {"role": "assistant", "content": "Primera frase.—"},
         {"role": "user", "content": "para"},
     ]
+
+
+async def _pensando(voz):
+    """Un Turno cuya respuesta el LLM aún está generando, sin que haya sonado nada."""
+    voz.llm.retraso_entre_trozos = 0.5
+    voz.stt.guion.append("cuéntame algo")
+    voz.llm.guion.append("Una respuesta que nunca llega a decirse.")
+    await voz.pulsar()
+    await voz.soltar()
+    await voz.esperar(lambda: voz.peticiones_llm)
+
+
+async def test_pulsar_mientras_piensa_une_lo_nuevo_al_turno_anterior_sin_rastro_de_la_respuesta(
+    voz,
+):
+    await _pensando(voz)
+    voz.llm.retraso_entre_trozos = 0.01
+    voz.stt.guion.append("sobre Madrid")
+    voz.llm.guion.append("Madrid es la capital.")
+
+    await voz.pulsar()
+    await voz.soltar()
+    await voz.esperar(lambda: len(voz.historial) == 2)
+
+    assert voz.historial == [
+        {"role": "user", "content": "cuéntame algo sobre Madrid"},
+        {"role": "assistant", "content": "Madrid es la capital."},
+    ]
+    assert voz.peticiones_llm[-1]["messages"][1:] == [
+        {"role": "user", "content": "cuéntame algo sobre Madrid"}
+    ]
+    assert voz.tts.textos == ["Madrid es la capital."]
