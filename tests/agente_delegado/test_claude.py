@@ -165,3 +165,11 @@ async def test_cualquier_otro_fallo_del_agente_es_un_resultado_fallido_con_lo_qu
     hecho = await AgenteClaude(config(), consultar=sdk).ejecutar("revisa los logs")
 
     assert hecho == Resultado(ok=False, texto=f"Ha fallado: {motivo}")
+
+
+async def test_si_la_sesion_acaba_sin_resultado_el_encargo_falla():
+    sdk = SdkConGuion()
+
+    hecho = await AgenteClaude(config(), consultar=sdk).ejecutar("revisa los logs")
+
+    assert hecho == Resultado(ok=False, texto="Ha fallado: la sesión de Claude terminó sin resultado")

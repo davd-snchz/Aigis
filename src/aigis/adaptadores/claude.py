@@ -31,7 +31,9 @@ class AgenteClaude:
                     final = mensaje
         except ResultError as error:
             return self._fallo(error)
-        return Resultado(ok=True, texto=final.result)
+        if final is None:
+            return Resultado(ok=False, texto="Ha fallado: la sesión de Claude terminó sin resultado")
+        return Resultado(ok=True, texto=final.result or "")
 
     def _fallo(self, error: ResultError) -> Resultado:
         match error.subtype:
