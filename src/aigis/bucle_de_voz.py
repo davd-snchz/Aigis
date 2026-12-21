@@ -7,6 +7,7 @@ transporte que se le pasa y el `tipo` de cada puerto en la configuración.
     → ControlPushToTalk      pulsar/soltar (client-message RTVI) → frames de Turno y de voz
     → stt
     → agregador del usuario  escribe el Turno del usuario en el contexto
+    → RecorteDelContexto     descarta los Turnos más antiguos para caber en el contexto del LLM
     → llm
     → EstadoDelAsistente     escuchando / pensando / hablando / reposo → server-message RTVI
     → tts
@@ -55,6 +56,7 @@ from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
 from aigis import configuracion as cfg
 from aigis.adaptadores.falsos import LlmFalso, SttFalso, TtsFalso
+from aigis.contexto import RecorteDelContexto
 
 FRECUENCIA_ENTRADA = 16000
 """Silero y Parakeet trabajan a 16 kHz."""
@@ -123,6 +125,9 @@ def montar_bucle_de_voz(configuracion: cfg.Configuracion, transporte: BaseTransp
             ControlPushToTalk(),
             stt,
             usuario,
+            RecorteDelContexto(
+                system_prompt=configuracion.system_prompt, contexto=configuracion.llm.contexto
+            ),
             llm,
             estado,
             tts,

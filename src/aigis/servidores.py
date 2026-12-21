@@ -48,10 +48,12 @@ def lanzamientos(configuracion: Configuracion) -> list[Lanzamiento]:
 
 
 LLAMA_FIJOS = [
-    "-ngl", "99", "-c", "8192", "-fa", "on", "--jinja",
+    "-ngl", "99", "-fa", "on", "--jinja",
     "--reasoning", "off", "--reasoning-budget", "0", "--reasoning-format", "deepseek",
 ]  # fmt: skip
-"""Flags de llama-server que no se configuran: contexto de 8k y sin razonamiento."""
+"""Flags de llama-server que no se configuran: todas las capas en la GPU y sin razonamiento.
+
+El contexto (`-c`) sale de `[llm].contexto`, el mismo límite que usa el recorte del historial."""
 
 # `dispositivo` traducido a cada servidor. Con dos dispositivos Vulkan (la dGPU y
 # la iGPU) hay que fijar `Vulkan0`; si no, llama.cpp reparte capas con la iGPU.
@@ -65,7 +67,7 @@ def _lanzamiento(nombre: str, puerto: PuertoDeModelo) -> Lanzamiento:
     escucha = ["--host", puerto.url.host, "--port", str(puerto.url.port)]
     match puerto:
         case LlmOpenai():
-            argv = ["-m", str(servidor.modelo), *escucha, *LLAMA_FIJOS]
+            argv = ["-m", str(servidor.modelo), *escucha, "-c", str(puerto.contexto), *LLAMA_FIJOS]
             argv += LLAMA_DISPOSITIVO[servidor.dispositivo]
             entorno = {}
             salud = ("/health", "/v1/models")
