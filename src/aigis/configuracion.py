@@ -7,6 +7,7 @@ no son configuración; viven en `aigis.umbrales`.
 
 import os
 import tomllib
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, ClassVar, Literal
 
@@ -212,6 +213,14 @@ Tts = Annotated[TtsQwentts | Falso, Field(discriminator="tipo")]
 AgenteDelegado = Annotated[AgenteClaude | Falso, Field(discriminator="tipo")]
 Vad = Annotated[VadSilero | Falso, Field(discriminator="tipo")]
 Turno = Annotated[TurnoSmartTurn | Falso, Field(discriminator="tipo")]
+
+
+class PuertoConServidor(StrEnum):
+    """Los puertos con servidor de modelos: cada uno es su sección de `config.toml`."""
+
+    LLM = "llm"
+    STT = "stt"
+    TTS = "tts"
 
 
 class Configuracion(_Seccion):

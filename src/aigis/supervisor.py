@@ -9,7 +9,7 @@ from enum import StrEnum
 import httpx
 
 from aigis import servidores, umbrales
-from aigis.configuracion import Configuracion, TtsQwentts
+from aigis.configuracion import Configuracion, PuertoConServidor, TtsQwentts
 
 Esperar = Callable[[float], Awaitable[None]]
 """Cómo espera el supervisor en sus temporizadores. En producción, `asyncio.sleep`."""
@@ -58,12 +58,12 @@ class Supervisor:
         self._ahora = ahora
         self._cambio = CambioDeEstado(Estado.DORMIDO)
         self._suscritos: list[AlCambiarEstado] = []
-        self._procesos: dict[str, servidores.Proceso] = {}
+        self._procesos: dict[PuertoConServidor, servidores.Proceso] = {}
         self._vigilantes: list[asyncio.Task] = []
-        self._listos: dict[str, bool] = {}
+        self._listos: dict[PuertoConServidor, bool] = {}
         self._voz_pendiente = False
         self._listos_cambiaron = asyncio.Event()
-        self._motivos_de_caida: dict[str, str] = {}
+        self._motivos_de_caida: dict[PuertoConServidor, str] = {}
         self._caidas: list[float] = []
         """Cuándo se cayó un servidor, dentro de la ventana."""
         self._conectados = 0
@@ -190,7 +190,7 @@ class Supervisor:
                 listo.cancel()
                 fin.cancel()
             self._marcar_listo(nombre, False)
-            if nombre == "tts":
+            if nombre is PuertoConServidor.TTS:
                 self._voz_pendiente = isinstance(self._configuracion.tts, TtsQwentts)
             motivo = self._motivos_de_caida.pop(nombre, None) or (
                 f"el servidor del {nombre} ha terminado con el código {fin.result()}"
@@ -218,8 +218,8 @@ class Supervisor:
             self._cambiar(Estado.AVERIA, f"{n} caídas en {minutos} minutos; la última, {motivo}")
             await self._descargar()
 
-    def servidor_caido(self, puerto: str, motivo: str) -> None:
-        """El adaptador de `puerto` ("llm", "stt" o "tts") ha dado un timeout.
+    def servidor_caido(self, puerto: PuertoConServidor, motivo: str) -> None:
+        """El adaptador de `puerto` ha dado un timeout.
 
         Cuenta como caída: se mata el servidor (puede estar colgado) y se reinicia
         como si hubiera terminado solo. Si ya está caído o no hay servidor que
@@ -231,7 +231,7 @@ class Supervisor:
         self._motivos_de_caida[puerto] = motivo
         proceso.matar()
 
-    def _marcar_listo(self, nombre: str, listo: bool) -> None:
+    def _marcar_listo(self, nombre: PuertoConServidor, listo: bool) -> None:
         self._listos[nombre] = listo
         self._listos_cambiaron.set()
 
@@ -249,7 +249,7 @@ class Supervisor:
                     await servidores.registrar_voz(tts, self._configuracion.persona)
                 except httpx.HTTPError as error:
                     self._voz_pendiente = True
-                    self.servidor_caido("tts", f"no se pudo registrar la voz: {error!r}")
+                    self.servidor_caido(PuertoConServidor.TTS, f"no se pudo registrar la voz: {error!r}")
                     continue
                 if not all(self._listos.values()):
                     continue

@@ -14,9 +14,17 @@ from dataclasses import dataclass
 import httpx
 
 from aigis import umbrales
-from aigis.configuracion import Configuracion, LlmOpenai, Persona, SttParakeet, TtsQwentts
+from aigis.configuracion import (
+    Configuracion,
+    LlmOpenai,
+    Persona,
+    PuertoConServidor,
+    SttParakeet,
+    TtsQwentts,
+)
 
-PuertoDeModelo = LlmOpenai | SttParakeet | TtsQwentts
+ConServidor = LlmOpenai | SttParakeet | TtsQwentts
+"""La configuración de un puerto con un servidor de modelos de verdad (no `falso`)."""
 
 VOZ_PERSONA = "persona"
 """Nombre con el que se registra en tts-server la voz clonada de la Persona."""
@@ -29,7 +37,7 @@ INTERVALO_DE_SONDEO_S = 0.1
 class Lanzamiento:
     """Lo necesario para lanzar un servidor y saber cuándo está listo."""
 
-    nombre: str
+    nombre: PuertoConServidor
     argv: list[str]
     entorno: dict[str, str]
     url: str
@@ -39,11 +47,10 @@ class Lanzamiento:
 
 def lanzamientos(configuracion: Configuracion) -> list[Lanzamiento]:
     """Los servidores que hay que lanzar para Despertar, uno por puerto de modelo real."""
-    puertos = {"llm": configuracion.llm, "stt": configuracion.stt, "tts": configuracion.tts}
     return [
         _lanzamiento(nombre, puerto)
-        for nombre, puerto in puertos.items()
-        if isinstance(puerto, PuertoDeModelo)
+        for nombre in PuertoConServidor
+        if isinstance(puerto := getattr(configuracion, nombre), ConServidor)
     ]
 
 
@@ -62,7 +69,7 @@ PARAKEET_DISPOSITIVO = {"vulkan": "Vulkan0", "cpu": "cpu"}  # entorno PARAKEET_D
 QWENTTS_DISPOSITIVO = {"vulkan": "Vulkan0", "cpu": "CPU"}  # entorno GGML_BACKEND
 
 
-def _lanzamiento(nombre: str, puerto: PuertoDeModelo) -> Lanzamiento:
+def _lanzamiento(nombre: PuertoConServidor, puerto: ConServidor) -> Lanzamiento:
     servidor = puerto.servidor
     escucha = ["--host", puerto.url.host, "--port", str(puerto.url.port)]
     match puerto:

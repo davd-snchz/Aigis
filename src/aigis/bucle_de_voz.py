@@ -100,8 +100,8 @@ CALLAR = "callar"
 """Tipo del `client-message` RTVI del control para callar (la barra y Esc)."""
 
 
-AlCaer = Callable[[str, str], None]
-"""`al_caer(puerto, motivo)`: el servidor de `puerto` ("llm", "stt" o "tts") no contesta."""
+AlCaer = Callable[[cfg.PuertoConServidor, str], None]
+"""`al_caer(puerto, motivo)`: el servidor de `puerto` no contesta."""
 
 
 @dataclass
@@ -151,12 +151,12 @@ def montar_bucle_de_voz(
     """
     contexto = contexto if contexto is not None else LLMContext()
     modo = ModoDeEscucha()
-    def caida(puerto: str) -> Callable[[str], None] | None:
+    def caida(puerto: cfg.PuertoConServidor) -> Callable[[str], None] | None:
         return (lambda motivo: al_caer(puerto, motivo)) if al_caer else None
 
-    stt = _crear_stt(configuracion.stt, caida("stt"))
-    llm = _crear_llm(configuracion.llm, configuracion.system_prompt, caida("llm"))
-    tts = _crear_tts(configuracion.tts, caida("tts"))
+    stt = _crear_stt(configuracion.stt, caida(cfg.PuertoConServidor.STT))
+    llm = _crear_llm(configuracion.llm, configuracion.system_prompt, caida(cfg.PuertoConServidor.LLM))
+    tts = _crear_tts(configuracion.tts, caida(cfg.PuertoConServidor.TTS))
     delegaciones.instalar(llm, contexto)
     vad = _crear_vad(configuracion.vad)
     detector_de_turno = _crear_detector_de_turno(configuracion.turno)
