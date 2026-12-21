@@ -23,6 +23,7 @@ from pipecat.transports.smallwebrtc.request_handler import (
 
 from aigis import conexion
 from aigis.configuracion import Configuracion
+from aigis.delegacion import GestorDeDelegaciones, crear_agente_delegado
 from aigis.supervisor import Esperar, Supervisor
 
 
@@ -38,6 +39,8 @@ def crear_app(
     cliente: Path | None = None,
 ) -> FastAPI:
     supervisor = Supervisor(configuracion, esperar=esperar, ahora=ahora)
+    # Las Delegaciones son del proceso: siguen sin conexión y con el asistente Dormido.
+    delegaciones = GestorDeDelegaciones(crear_agente_delegado(configuracion.agente_delegado))
     senalizacion = SmallWebRTCRequestHandler()
     conexiones: set[asyncio.Task] = set()
 
@@ -46,6 +49,7 @@ def crear_app(
         yield
         await senalizacion.close()
         await supervisor.cerrar()
+        await delegaciones.cerrar()
 
     app = FastAPI(title=configuracion.nombre_producto, lifespan=ciclo_de_vida)
     app.state.supervisor = supervisor
@@ -71,7 +75,7 @@ def crear_app(
     @app.post("/api/offer")
     async def offer(peticion: dict) -> dict:
         async def al_conectar(nueva):
-            tarea = asyncio.create_task(conexion.atender(nueva, supervisor, configuracion))
+            tarea = asyncio.create_task(conexion.atender(nueva, supervisor, configuracion, delegaciones))
             conexiones.add(tarea)
             tarea.add_done_callback(conexiones.discard)
 

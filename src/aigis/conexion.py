@@ -15,11 +15,15 @@ from pipecat.workers.runner import WorkerRunner
 
 from aigis import bucle_de_voz
 from aigis.configuracion import Configuracion
+from aigis.delegacion import GestorDeDelegaciones
 from aigis.supervisor import CambioDeEstado, Estado, Supervisor
 
 
 async def atender(
-    conexion: SmallWebRTCConnection, supervisor: Supervisor, configuracion: Configuracion
+    conexion: SmallWebRTCConnection,
+    supervisor: Supervisor,
+    configuracion: Configuracion,
+    delegaciones: GestorDeDelegaciones,
 ) -> None:
     """Corre mientras dure la conexión."""
     transporte = SmallWebRTCTransport(
@@ -35,6 +39,7 @@ async def atender(
     bucle = bucle_de_voz.montar_bucle_de_voz(
         configuracion,
         transporte,
+        delegaciones=delegaciones,
         acepta_voz=lambda: supervisor.acepta_voz,
         al_pulsar_sin_voz=pulsar_sin_voz,
         al_caer=supervisor.servidor_caido,

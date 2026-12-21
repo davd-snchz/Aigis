@@ -28,9 +28,10 @@ from pipecat.transports.base_output import BaseOutputTransport
 from pipecat.transports.base_transport import BaseTransport, TransportParams
 from pipecat.workers.runner import WorkerRunner
 
-from aigis.adaptadores.falsos import LlmFalso, SttFalso, TtsFalso
+from aigis.adaptadores.falsos import AgenteDelegadoFalso, LlmFalso, SttFalso, TtsFalso
 from aigis.bucle_de_voz import montar_bucle_de_voz
 from aigis.configuracion import Configuracion
+from aigis.delegacion import GestorDeDelegaciones, crear_agente_delegado
 
 TROZO_DE_MICRO_S = 0.02
 """El micro falso manda silencio en trozos de 20 ms, como una pista WebRTC."""
@@ -102,12 +103,24 @@ class TransporteFalso(BaseTransport):
 class Costura:
     """El Bucle de voz arrancado y visto desde el borde del transporte.
 
-    Uso: `async with Costura(configuracion) as voz: ...`.
+    Uso: `async with Costura(configuracion) as voz: ...`. Las Delegaciones viven
+    en el proceso, no en la conexión: para conectar otra vez con las mismas, se
+    pasa el `agente` y las `delegaciones` de una Costura anterior.
     """
 
-    def __init__(self, configuracion: Configuracion):
+    def __init__(
+        self,
+        configuracion: Configuracion,
+        *,
+        agente: AgenteDelegadoFalso | None = None,
+        delegaciones: GestorDeDelegaciones | None = None,
+    ):
         self.transporte = TransporteFalso()
-        self.bucle = montar_bucle_de_voz(configuracion, self.transporte)
+        self.agente = agente or crear_agente_delegado(configuracion.agente_delegado)
+        self.delegaciones = delegaciones or GestorDeDelegaciones(self.agente)
+        self.bucle = montar_bucle_de_voz(
+            configuracion, self.transporte, delegaciones=self.delegaciones
+        )
         self._ids = itertools.count(1)
 
     # Adaptadores falsos: su `guion` se fija desde el test.

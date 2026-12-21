@@ -67,6 +67,7 @@ from aigis.adaptadores import parakeet, qwentts
 from aigis.adaptadores.falsos import LlmFalso, SttFalso, TtsFalso
 from aigis.adaptadores.llm import LlmLocal
 from aigis.contexto import RecorteDelContexto, UnionDeTurnos
+from aigis.delegacion import GestorDeDelegaciones
 
 FRECUENCIA_ENTRADA = 16000
 """Silero y Parakeet trabajan a 16 kHz."""
@@ -118,6 +119,7 @@ def montar_bucle_de_voz(
     configuracion: cfg.Configuracion,
     transporte: BaseTransport,
     *,
+    delegaciones: GestorDeDelegaciones,
     acepta_voz: Callable[[], bool] = lambda: True,
     al_pulsar_sin_voz: Callable[[], Awaitable[None]] | None = None,
     al_caer: AlCaer | None = None,
@@ -128,6 +130,8 @@ def montar_bucle_de_voz(
     mientras no lo estén, se descartan el audio y pulsar, y pulsar llama a
     `al_pulsar_sin_voz` (para Despertar). Si el servidor de un puerto no contesta
     a tiempo, se llama a `al_caer(puerto, motivo)` (el supervisor lo reinicia).
+
+    Las `delegaciones` son del proceso: sobreviven a la conexión.
     """
     contexto = LLMContext()
     def caida(puerto: str) -> Callable[[str], None] | None:
@@ -136,6 +140,7 @@ def montar_bucle_de_voz(
     stt = _crear_stt(configuracion.stt, caida("stt"))
     llm = _crear_llm(configuracion.llm, configuracion.system_prompt, caida("llm"))
     tts = _crear_tts(configuracion.tts, caida("tts"))
+    delegaciones.instalar(llm, contexto)
     usuario, asistente = LLMContextAggregatorPair(
         contexto,
         user_params=LLMUserAggregatorParams(

@@ -1,4 +1,4 @@
-"""Adaptadores `tipo = "falso"` del LLM, el STT y el TTS: sin GPU ni red.
+"""Adaptadores `tipo = "falso"` del LLM, el STT, el TTS y el Agente delegado: sin GPU ni red.
 
 Son servicios de Pipecat de verdad con lo mínimo sustituido, así que el Bucle de
 voz corre igual que en producción. Cada uno sigue un `guion` que se puede fijar
@@ -31,9 +31,11 @@ from pipecat.services.tts_service import TTSService
 from pipecat.utils.time import time_now_iso8601
 
 from aigis.adaptadores.llm import LlmLocal
+from aigis.delegacion import Resultado
 
 TRANSCRIPCION_POR_DEFECTO = "Esto es una transcripción de prueba."
 RESPUESTA_POR_DEFECTO = "Esto es una respuesta de prueba."
+RESULTADO_POR_DEFECTO = Resultado(ok=True, texto="Esto es el resultado de una Delegación de prueba.")
 
 
 @dataclass(frozen=True)
@@ -193,3 +195,21 @@ class TtsFalso(TTSService):
             yield TTSAudioRawFrame(
                 audio[inicio : inicio + paso], self.FRECUENCIA, 1, context_id=context_id
             )
+
+
+class AgenteDelegadoFalso:
+    """Contesta cada encargo con la siguiente entrada del `guion`, tras `segundos` de trabajo.
+
+    `encargos` guarda lo que se le ha encargado, en orden.
+    """
+
+    def __init__(self, *, segundos: float = 0.0):
+        self.guion: list[Resultado] = []
+        self.encargos: list[str] = []
+        self.segundos = segundos
+
+    async def ejecutar(self, encargo: str) -> Resultado:
+        self.encargos.append(encargo)
+        resultado = self.guion.pop(0) if self.guion else RESULTADO_POR_DEFECTO
+        await asyncio.sleep(self.segundos)
+        return resultado
