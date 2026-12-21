@@ -235,6 +235,8 @@ function latencias(l: Latencias): string[] {
   if (l.transcripcion !== undefined) partes.push(`transcrito en ${segundos(l.transcripcion)}`);
   if (l.respuesta !== undefined) partes.push(`${l.respuestaPorAviso ? "aviso de voz" : "primer audio"} en ${segundos(l.respuesta)}`);
   if (l.silencio !== undefined) partes.push(`callado en ${Math.round(l.silencio * 1000)} ms`);
+  if (l.bajada !== undefined) partes.push(`voz bajada en ${Math.round(l.bajada * 1000)} ms`);
+  if (l.recuperacion !== undefined) partes.push(`volumen recuperado en ${Math.round(l.recuperacion * 1000)} ms`);
   return partes;
 }
 

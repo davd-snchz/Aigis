@@ -68,6 +68,10 @@ export type Latencias = {
   respuestaPorAviso?: boolean;
   /** Desde el gesto de interrumpir (pulsar o Callar) hasta que la voz queda en silencio. */
   silencio?: number;
+  /** Manos libres: desde que el micro oye voz hasta que la del asistente baja. */
+  bajada?: number;
+  /** Interrupción falsa: desde que el micro deja de oír voz hasta que la del asistente recupera el volumen. */
+  recuperacion?: number;
 };
 
 export type Entrada = {
@@ -141,6 +145,14 @@ export function useAsistente() {
     tachadoHasta.current = window.setTimeout(() => setTachado(false), TACHADO_MS);
   }, []);
 
+  /** Apunta una latencia en la última respuesta del asistente, la que sonaba. */
+  const apuntarEnLaRespuesta = useCallback((latencias: Latencias) => {
+    setRegistro((r) => {
+      const respuesta = [...r].reverse().find((e) => e.quien === "asistente");
+      return r.map((e) => (e === respuesta ? { ...e, latencias: { ...e.latencias, ...latencias } } : e));
+    });
+  }, []);
+
   const anotar = useCallback((entrada: Omit<Entrada, "id">) => {
     const id = ++siguienteId;
     setRegistro((r) => [...r, { ...entrada, id }]);
@@ -162,14 +174,8 @@ export function useAsistente() {
 
   // La voz se calla en local: el registro apunta cuánto tardó, en la respuesta cortada.
   useEffect(() => {
-    altavoz.alCallarse = (milisegundos) => {
-      const silencio = milisegundos / 1000;
-      setRegistro((r) => {
-        const cortada = [...r].reverse().find((e) => e.quien === "asistente");
-        return r.map((e) => (e === cortada ? { ...e, latencias: { ...e.latencias, silencio } } : e));
-      });
-    };
-  }, [altavoz]);
+    altavoz.alCallarse = (milisegundos) => apuntarEnLaRespuesta({ silencio: milisegundos / 1000 });
+  }, [altavoz, apuntarEnLaRespuesta]);
 
   useEffect(() => {
     medidor.alEmpezarAOirse = (instante) => {
@@ -247,11 +253,15 @@ export function useAsistente() {
     if (datos?.tipo === "posible_interrupcion") {
       altavoz.atenuar(datos.ganancia);
       setDecidiendo(true);
+      const { inicioDeVoz } = medidor;
+      if (inicioDeVoz !== undefined) apuntarEnLaRespuesta({ bajada: (performance.now() - inicioDeVoz) / 1000 });
       return;
     }
     if (datos?.tipo === "recuperar_volumen") {
       altavoz.recuperar();
       setDecidiendo(false);
+      const { ultimaVoz } = medidor;
+      if (ultimaVoz !== undefined) apuntarEnLaRespuesta({ recuperacion: (performance.now() - ultimaVoz) / 1000 });
       return;
     }
     if (datos?.tipo !== "estado") return;
