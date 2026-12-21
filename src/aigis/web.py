@@ -1,6 +1,8 @@
 """API HTTP del backend (FastAPI). Escucha solo en local."""
 
 import asyncio
+import time
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -14,8 +16,13 @@ from aigis.configuracion import Configuracion
 from aigis.supervisor import Esperar, Supervisor
 
 
-def crear_app(configuracion: Configuracion, *, esperar: Esperar = asyncio.sleep) -> FastAPI:
-    supervisor = Supervisor(configuracion, esperar=esperar)
+def crear_app(
+    configuracion: Configuracion,
+    *,
+    esperar: Esperar = asyncio.sleep,
+    ahora: Callable[[], float] = time.monotonic,
+) -> FastAPI:
+    supervisor = Supervisor(configuracion, esperar=esperar, ahora=ahora)
     senalizacion = SmallWebRTCRequestHandler()
     conexiones: set[asyncio.Task] = set()
 
@@ -29,7 +36,11 @@ def crear_app(configuracion: Configuracion, *, esperar: Esperar = asyncio.sleep)
 
     @app.get("/api/estado")
     async def estado() -> dict:
-        return {"estado": supervisor.estado, "acepta_voz": supervisor.acepta_voz}
+        return {
+            "estado": supervisor.estado,
+            "motivo": supervisor.cambio.motivo,
+            "acepta_voz": supervisor.acepta_voz,
+        }
 
     @app.post("/api/dormir")
     async def dormir() -> dict:

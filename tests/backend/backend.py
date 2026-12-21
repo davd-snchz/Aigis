@@ -139,7 +139,7 @@ async def backend_en_marcha(instalacion, reloj: RelojFalso | None = None) -> Asy
     configuracion = cargar(instalacion.escribir_config())
     servidor = uvicorn.Server(
         uvicorn.Config(
-            crear_app(configuracion, esperar=reloj.esperar),
+            crear_app(configuracion, esperar=reloj.esperar, ahora=lambda: reloj.ahora),
             host=configuracion.web.host,
             port=configuracion.web.puerto,
             log_level="warning",

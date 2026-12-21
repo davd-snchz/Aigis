@@ -9,7 +9,7 @@ import asyncio
 import os
 import signal
 
-from tests.backend.backend import backend_en_marcha, esperar_hasta
+from tests.backend.backend import backend_en_marcha, esperar_hasta, vivo
 
 
 def arranques_de(instalacion, servidor: str) -> list[dict]:
@@ -68,3 +68,51 @@ async def test_si_se_reinicia_otro_servidor_la_voz_no_se_vuelve_a_registrar(inst
         await backend.esperar_estado("despierto")
 
     assert len(instalacion.registro("voz")) == 1
+
+
+async def caer_y_reiniciar(backend, instalacion, servidor: str) -> None:
+    """El servidor se cae y el test deja pasar el backoff hasta que vuelve."""
+    matar(instalacion, servidor)
+    await backend.esperar_estado("despertando")
+    await esperar_hasta(backend.reloj.hay_esperas)
+    backend.reloj.avanzar(5)  # más que cualquier backoff de dos caídas
+    await backend.esperar_estado("despierto")
+
+
+async def test_tras_tres_caidas_en_dos_minutos_entra_en_averia_con_el_motivo(instalacion):
+    async with backend_en_marcha(instalacion) as backend:
+        dispositivo = await backend.conectar_dispositivo()
+        await backend.esperar_estado("despierto")
+        await caer_y_reiniciar(backend, instalacion, "llama-server")
+        await caer_y_reiniciar(backend, instalacion, "llama-server")
+        assert backend.reloj.ahora < 120
+
+        matar(instalacion, "llama-server")
+        await backend.esperar_estado("averia")
+
+        estado = await backend.estado()
+        assert "llm" in estado["motivo"]
+        assert estado["acepta_voz"] is False
+        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["averia"])
+        [averia] = [
+            m["data"] for m in dispositivo.mensajes
+            if m.get("type") == "server-message" and m["data"].get("estado") == "averia"
+        ]  # fmt: skip
+        assert averia["motivo"] == estado["motivo"]
+        assert len(arranques_de(instalacion, "llama-server")) == 3, "no se relanza"
+        await esperar_hasta(
+            lambda: not any(vivo(e["pid"]) for e in instalacion.registro("arranque")),
+        )
+
+
+async def test_las_caidas_de_hace_mas_de_dos_minutos_no_cuentan(instalacion):
+    async with backend_en_marcha(instalacion) as backend:
+        await backend.conectar_dispositivo()
+        await backend.esperar_estado("despierto")
+        await caer_y_reiniciar(backend, instalacion, "llama-server")
+        await caer_y_reiniciar(backend, instalacion, "tts-server")
+        backend.reloj.avanzar(120)
+
+        await caer_y_reiniciar(backend, instalacion, "llama-server")
+
+        assert (await backend.estado())["estado"] == "despierto"

@@ -1,6 +1,7 @@
 """Supervisor de servidores de modelos: Dormido, despertando, despierto y avería."""
 
 import asyncio
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from enum import StrEnum
@@ -41,9 +42,16 @@ class Supervisor:
     - `cerrar()`: al parar el backend, descarga todo.
     """
 
-    def __init__(self, configuracion: Configuracion, *, esperar: Esperar = asyncio.sleep):
+    def __init__(
+        self,
+        configuracion: Configuracion,
+        *,
+        esperar: Esperar = asyncio.sleep,
+        ahora: Callable[[], float] = time.monotonic,
+    ):
         self._configuracion = configuracion
         self._esperar = esperar
+        self._ahora = ahora
         self._cambio = CambioDeEstado(Estado.DORMIDO)
         self._suscritos: list[AlCambiarEstado] = []
         self._procesos: dict[str, servidores.Proceso] = {}
@@ -51,7 +59,8 @@ class Supervisor:
         self._listos: dict[str, bool] = {}
         self._voz_pendiente = False
         self._listos_cambiaron = asyncio.Event()
-        self._caidas = 0
+        self._caidas: list[float] = []
+        """Cuándo se cayó un servidor, dentro de la ventana."""
         self._conectados = 0
         self._temporizador: asyncio.Task | None = None
         self._despertar: asyncio.Task | None = None
@@ -156,9 +165,28 @@ class Supervisor:
             self._marcar_listo(nombre, False)
             if nombre == "tts":
                 self._voz_pendiente = isinstance(self._configuracion.tts, TtsQwentts)
+            motivo = f"el servidor del {nombre} ha terminado con el código {fin.result()}"
+            if not self._contar_caida():
+                asyncio.create_task(self._averiar(motivo))
+                return
             self._cambiar(Estado.DESPERTANDO)
-            self._caidas += 1
-            await self._esperar(umbrales.ESPERA_ANTES_DE_REINICIAR_S * 2 ** (self._caidas - 1))
+            await self._esperar(umbrales.ESPERA_ANTES_DE_REINICIAR_S * 2 ** (len(self._caidas) - 1))
+
+    def _contar_caida(self) -> bool:
+        """Apunta una caída. Falso si con ella se llega a la avería."""
+        ahora = self._ahora()
+        self._caidas = [t for t in self._caidas if ahora - t < umbrales.VENTANA_DE_CAIDAS_S]
+        self._caidas.append(ahora)
+        return len(self._caidas) < umbrales.CAIDAS_HASTA_AVERIA
+
+    async def _averiar(self, motivo: str) -> None:
+        """Demasiadas caídas: descarga los servidores y se queda en avería."""
+        async with self._transicion:
+            if self.estado not in (Estado.DESPERTANDO, Estado.DESPIERTO):
+                return
+            n, minutos = umbrales.CAIDAS_HASTA_AVERIA, umbrales.VENTANA_DE_CAIDAS_S // 60
+            self._cambiar(Estado.AVERIA, f"{n} caídas en {minutos} minutos; la última, {motivo}")
+            await self._descargar()
 
     def _marcar_listo(self, nombre: str, listo: bool) -> None:
         self._listos[nombre] = listo
