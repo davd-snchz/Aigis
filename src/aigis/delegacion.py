@@ -71,18 +71,10 @@ def crear_agente_delegado(agente: cfg.AgenteDelegado) -> AgenteDelegado:
 
             return AgenteDelegadoFalso()
         case cfg.AgenteClaude():
-            return _AgenteSinAdaptador(agente.tipo)
+            from aigis.adaptadores.claude import AgenteClaude
+
+            return AgenteClaude(agente)
     assert_never(agente)
-
-
-class _AgenteSinAdaptador:
-    """Un `tipo` cuyo adaptador aún no existe: cada encargo falla diciéndolo."""
-
-    def __init__(self, tipo: str):
-        self._tipo = tipo
-
-    async def ejecutar(self, encargo: str) -> Resultado:
-        return Resultado(ok=False, texto=f"el Agente delegado «{self._tipo}» aún no está disponible")
 
 
 class Estado(StrEnum):
