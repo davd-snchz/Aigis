@@ -231,3 +231,23 @@ async def test_la_app_recibe_el_alta_el_cambio_de_estado_con_el_resultado_y_el_a
         alta["delegacion"]["inicio"]
     )
     assert anuncio["delegacion"] == cambio["delegacion"]
+
+
+async def test_en_manos_libres_el_aviso_espera_a_que_el_usuario_deje_de_hablar(voz):
+    await voz.mensaje_cliente("modo", {"modo": "manos_libres"})
+    voz.agente.segundos = 0.5
+    voz.stt.guion.append("pídele a Claude que revise los logs")
+    voz.llm.guion += [_delegar(), ACUSE]
+    await voz.empezar_a_hablar()
+    await voz.durante(0.4)
+    await voz.dejar_de_hablar()
+    await voz.esperar(lambda: voz.estados[-2:] == ["hablando", "reposo"])
+    voz.detector_de_turno.veredictos.append(False)  # una pausa a mitad de frase: sigue su Turno
+    voz.llm.guion.append(AVISO)
+
+    await voz.empezar_a_hablar()
+    await voz.durante(2.0)
+    assert _peticiones_de_aviso(voz) == []
+    await voz.dejar_de_hablar()
+    await voz.durante(1.5)
+    assert _peticiones_de_aviso(voz) == []
