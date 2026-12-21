@@ -18,6 +18,7 @@ from pipecat.frames.frames import (
     Frame,
     InputAudioRawFrame,
     ProposedUserStartedSpeakingFrame,
+    TranscriptionFinalizedFrame,
     TranscriptionFrame,
     VADUserStoppedSpeakingFrame,
 )
@@ -124,6 +125,10 @@ def mensaje_de_posible_interrupcion() -> dict:
     return {"tipo": "posible_interrupcion", "ganancia": GANANCIA_INTERRUPCION_FALSA}
 
 
+MENSAJE_DE_RECUPERAR_VOLUMEN = {"tipo": "recuperar_volumen"}
+"""El `server-message` RTVI que devuelve la voz del asistente a su volumen: la Interrupción era falsa."""
+
+
 class InicioDelTurno(BaseUserTurnStartStrategy):
     """Abre el Turno del usuario propuesto por pulsar o por la voz, con la Interrupción.
 
@@ -158,6 +163,10 @@ class InicioDelTurno(BaseUserTurnStartStrategy):
             case TranscriptionFrame() if self._decidiendo:
                 if count_spoken_words(frame.text) >= PALABRAS_PARA_CONFIRMAR_INTERRUPCION:
                     await self._confirmar_tras_el_segmento()
+                else:
+                    await self._descartar_si_ya_no_habla()
+            case TranscriptionFinalizedFrame() if self._decidiendo:
+                await self._descartar_si_ya_no_habla()
 
     async def handle_user_turn_started(self):
         self._decidiendo = False
@@ -180,6 +189,15 @@ class InicioDelTurno(BaseUserTurnStartStrategy):
             await self.push_frame(RTVIServerMessageFrame(data=mensaje_de_posible_interrupcion()))
         await self._parar_tope_de_voz()
         self._tope_de_voz = self.create_task(self._confirmar_al_tope_de_voz(), "tope_de_voz")
+
+    async def _descartar_si_ya_no_habla(self):
+        """El segmento no tenía palabras: si no sigue la voz, la Interrupción era falsa."""
+        if self._tope_de_voz:
+            return
+        self._decidiendo = False
+        # Por si el STT dio algo sin palabras (puntuación): no es de ningún Turno.
+        await self.trigger_reset_aggregation()
+        await self.push_frame(RTVIServerMessageFrame(data=MENSAJE_DE_RECUPERAR_VOLUMEN))
 
     async def _confirmar_al_tope_de_voz(self):
         await asyncio.sleep(VOZ_CONTINUA_PARA_CONFIRMAR_INTERRUPCION_S)

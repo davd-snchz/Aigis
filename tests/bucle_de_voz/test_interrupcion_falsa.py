@@ -65,3 +65,19 @@ async def test_hablar_seguido_el_tope_de_voz_continua_confirma_la_interrupcion_s
     await voz.esperar(lambda: _avisos(voz, "corte"), timeout=0.6)
     assert voz.estados[-1] == "escuchando"
     assert voz.historial[1]["content"].endswith("—")
+
+
+async def test_un_segmento_sin_palabras_recupera_el_volumen_y_el_asistente_acaba_su_respuesta(voz):
+    await _hablando_en_manos_libres(voz)
+
+    await voz.decir("")  # una tos
+    await voz.esperar(lambda: _avisos(voz, "recuperar_volumen"))
+    assert voz.estados[-1] == "hablando"
+
+    await voz.esperar(lambda: voz.estados[-1] == "reposo", timeout=8)
+    assert voz.historial == [
+        {"role": "user", "content": "cuéntame algo"},
+        {"role": "assistant", "content": RESPUESTA},
+    ]
+    assert _avisos(voz, "corte") == []
+    assert len(voz.peticiones_llm) == 1
