@@ -86,7 +86,8 @@ En KDE y GNOME, el escritorio pregunta qué tecla usar la primera vez que el dem
 ### sway y otros compositores wlroots
 
 No implementan el portal de atajos: el bind nativo llama a `ptt`. `--no-repeat` evita que la repetición
-de teclado vuelva a pulsar mientras la mantienes.
+de teclado vuelva a pulsar mientras la mantienes. Un bind `--release` con modificador solo salta si sueltas
+la tecla antes que el modificador; con una tecla sola (p. ej. `F13` o `Pause`) no hay que pensarlo.
 
 ```
 # ~/.config/sway/config
