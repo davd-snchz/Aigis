@@ -4,6 +4,7 @@ Es la misma fábrica en producción y en los tests (costura 1): solo cambia el
 transporte que se le pasa y el `tipo` de cada puerto en la configuración.
 
     transporte.input()
+    → PuertaDeVoz            sin modelos listos (Dormido, despertando…) se descarta la voz
     → ControlPushToTalk      pulsar/soltar (client-message RTVI) → frames de Turno y de voz
     → stt
     → agregador del usuario  escribe el Turno del usuario en el contexto
@@ -15,6 +16,7 @@ transporte que se le pasa y el `tipo` de cada puerto en la configuración.
 """
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import assert_never
 
@@ -22,6 +24,7 @@ from pipecat.frames.frames import (
     BotStartedSpeakingFrame,
     BotStoppedSpeakingFrame,
     Frame,
+    InputAudioRawFrame,
     InterruptionFrame,
     LLMFullResponseEndFrame,
     LLMFullResponseStartFrame,
@@ -92,7 +95,19 @@ class BucleDeVoz:
     tts: TTSService
 
 
-def montar_bucle_de_voz(configuracion: cfg.Configuracion, transporte: BaseTransport) -> BucleDeVoz:
+def montar_bucle_de_voz(
+    configuracion: cfg.Configuracion,
+    transporte: BaseTransport,
+    *,
+    acepta_voz: Callable[[], bool] = lambda: True,
+    al_pulsar_sin_voz: Callable[[], Awaitable[None]] | None = None,
+) -> BucleDeVoz:
+    """Monta el Bucle de voz sobre `transporte`.
+
+    `acepta_voz` dice si los servidores de modelos están listos (el supervisor);
+    mientras no lo estén, se descartan el audio y pulsar, y pulsar llama a
+    `al_pulsar_sin_voz` (para Despertar).
+    """
     contexto = LLMContext()
     stt = _crear_stt(configuracion.stt)
     llm = _crear_llm(configuracion.llm, configuracion.system_prompt)
@@ -123,6 +138,7 @@ def montar_bucle_de_voz(configuracion: cfg.Configuracion, transporte: BaseTransp
     pipeline = Pipeline(
         [
             transporte.input(),
+            PuertaDeVoz(acepta_voz, al_pulsar_sin_voz),
             ControlPushToTalk(),
             stt,
             usuario,
@@ -183,6 +199,34 @@ def _crear_tts(tts: cfg.Tts) -> TTSService:
         case cfg.TtsQwentts():
             return qwentts.TtsQwentts(url=str(tts.url))
     assert_never(tts)
+
+
+class PuertaDeVoz(FrameProcessor):
+    """Descarta la voz del usuario mientras el asistente no puede escucharla.
+
+    Sin los modelos listos no hay Turno posible: el audio del micro y pulsar no
+    pasan. Soltar sí, para cerrar un Turno que empezó antes de cerrarse la puerta.
+    """
+
+    def __init__(
+        self,
+        acepta_voz: Callable[[], bool],
+        al_pulsar_sin_voz: Callable[[], Awaitable[None]] | None,
+    ):
+        super().__init__()
+        self._acepta_voz = acepta_voz
+        self._al_pulsar_sin_voz = al_pulsar_sin_voz
+
+    async def process_frame(self, frame: Frame, direction: FrameDirection):
+        await super().process_frame(frame, direction)
+        if not self._acepta_voz():
+            if isinstance(frame, InputAudioRawFrame):
+                return
+            if isinstance(frame, RTVIClientMessageFrame) and frame.type == PULSAR:
+                if self._al_pulsar_sin_voz:
+                    await self._al_pulsar_sin_voz()
+                return
+        await self.push_frame(frame, direction)
 
 
 class ControlPushToTalk(FrameProcessor):

@@ -24,7 +24,18 @@ async def atender(
         webrtc_connection=conexion,
         params=TransportParams(audio_in_enabled=True, audio_out_enabled=True),
     )
-    worker = bucle_de_voz.montar_bucle_de_voz(configuracion, transporte).worker
+
+    async def pulsar_sin_voz():
+        # Pulsar estando Dormido (tras `dormir`) Despierta; despertando, no hace nada.
+        if supervisor.estado is Estado.DORMIDO:
+            worker.create_task(supervisor.despertar())
+
+    worker = bucle_de_voz.montar_bucle_de_voz(
+        configuracion,
+        transporte,
+        acepta_voz=lambda: supervisor.acepta_voz,
+        al_pulsar_sin_voz=pulsar_sin_voz,
+    ).worker
 
     cambios: asyncio.Queue[CambioDeEstado] = asyncio.Queue()
     darse_de_baja = None
