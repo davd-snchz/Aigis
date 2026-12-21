@@ -6,6 +6,9 @@
  * acto y no la recupera hasta que empieza la respuesta siguiente. El servidor, por
  * su parte, descarta lo que no llegó a decirse.
  *
+ * En manos libres, mientras el servidor decide si la voz del usuario es una
+ * Interrupción o solo una tos (Interrupción falsa), la voz baja sin callarse.
+ *
  * La voz pasa por Web Audio (pista → ganancia → salida) para que callar sea
  * inmediato y medible: un analizador detrás de la ganancia dice cuándo la salida
  * queda en silencio, con el reloj del propio cliente.
@@ -21,6 +24,7 @@ export class Altavoz {
   private elemento: HTMLAudioElement | null = null;
   private muestras = new Float32Array(512);
   private callado = false;
+  private atenuado = false;
   private esperandoFin = false;
   private vigilancia = 0;
 
@@ -58,6 +62,22 @@ export class Altavoz {
     if (this.nivel() > UMBRAL_DE_SILENCIO) this.vigilarSilencio(desde);
   }
 
+  /**
+   * Interrupción falsa: el servidor ha oído voz mientras habla el asistente y aún no
+   * sabe si es una Interrupción. La voz baja a `ganancia` (≈20 %) sin callarse.
+   */
+  atenuar(ganancia: number): void {
+    this.atenuado = true;
+    if (!this.callado) this.fijarGanancia(ganancia);
+  }
+
+  /** La Interrupción era falsa: la voz vuelve a su volumen. */
+  recuperar(): void {
+    if (!this.atenuado) return;
+    this.atenuado = false;
+    if (!this.callado) this.fijarGanancia(1);
+  }
+
   /** El servidor avisa de que el asistente ha dejado de hablar. */
   finDeLaVoz(): void {
     this.esperandoFin = false;
@@ -65,10 +85,16 @@ export class Altavoz {
 
   /** El servidor avisa de que el asistente empieza a hablar: si es la respuesta siguiente, suena. */
   empiezaLaVoz(): void {
-    if (!this.callado || this.esperandoFin) return;
-    this.callado = false;
+    if (this.esperandoFin) return;
+    // Una Interrupción confirmada no recupera el volumen: la respuesta siguiente, sí.
+    if (!this.callado && !this.atenuado) return;
+    this.callado = this.atenuado = false;
+    this.fijarGanancia(1);
+  }
+
+  private fijarGanancia(valor: number): void {
     const contexto = this.asegurarContexto();
-    this.ganancia!.gain.setValueAtTime(1, contexto.currentTime);
+    this.ganancia!.gain.setValueAtTime(valor, contexto.currentTime);
   }
 
   cerrar(): void {

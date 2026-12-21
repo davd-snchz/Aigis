@@ -30,9 +30,16 @@ type MensajeDeEstado = { tipo: "estado"; estado: string; motivo?: string };
 
 /**
  * Los otros `server-message` del backend: el Turno del asistente interrumpido tal
- * como queda (lo dicho y «—», o vacío si no llegó a decir nada) y la Unión de Turnos.
+ * como queda (lo dicho y «—», o vacío si no llegó a decir nada), la Unión de Turnos
+ * y, en manos libres, la posible Interrupción (bajar la voz a `ganancia`) y el aviso
+ * de que era falsa (recuperar el volumen).
  */
-type MensajeDelServidor = MensajeDeEstado | { tipo: "corte"; texto: string } | { tipo: "union"; texto: string };
+type MensajeDelServidor =
+  | MensajeDeEstado
+  | { tipo: "corte"; texto: string }
+  | { tipo: "union"; texto: string }
+  | { tipo: "posible_interrupcion"; ganancia: number }
+  | { tipo: "recuperar_volumen" };
 
 /** Lo que muestran el eclipse y la palabra del estado. */
 export type Visual =
@@ -231,6 +238,14 @@ export function useAsistente() {
     }
     if (datos?.tipo === "union") {
       setRegistro((r) => unirAlTurnoAnterior(r, (id) => (usuarioActual.current = id)));
+      return;
+    }
+    if (datos?.tipo === "posible_interrupcion") {
+      altavoz.atenuar(datos.ganancia);
+      return;
+    }
+    if (datos?.tipo === "recuperar_volumen") {
+      altavoz.recuperar();
       return;
     }
     if (datos?.tipo !== "estado") return;
