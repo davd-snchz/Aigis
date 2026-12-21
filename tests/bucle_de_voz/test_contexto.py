@@ -47,3 +47,14 @@ async def test_tras_muchos_turnos_el_contexto_enviado_no_pasa_del_limite(config_
     assert voz.peticiones_llm[-1]["messages"][-1] == {
         "role": "user", "content": _frase(30, "usuario")
     }
+
+
+async def test_el_system_prompt_sigue_siendo_el_primer_mensaje_tras_recortar(config_de_prueba):
+    config_de_prueba.prompt = "Eres {nombre}, una asistente de voz."
+
+    voz = await _conversacion(config_de_prueba, turnos=10)
+
+    ultima = voz.peticiones_llm[-1]["messages"]
+    assert {"role": "user", "content": _frase(1, "usuario")} not in ultima  # hubo recorte
+    assert ultima[0] == {"role": "system", "content": "Eres Producto, una asistente de voz."}
+    assert [m["role"] for m in ultima].count("system") == 1
