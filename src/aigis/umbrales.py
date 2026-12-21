@@ -25,6 +25,12 @@ RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA = 512
 Las respuestas habladas son cortas: 512 tokens son varios párrafos.
 """
 
+CARACTERES_POR_TOKEN = 3
+"""Estimación pesimista para contar tokens sin el tokenizador del modelo.
+
+La habitual es 4 caracteres por token; con 3 el recorte se queda corto antes que pasarse.
+"""
+
 # Supervisor de servidores de modelos
 
 INACTIVIDAD_HASTA_DORMIR_S = 10 * 60
