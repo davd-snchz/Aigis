@@ -62,7 +62,8 @@ export function App() {
     setRespuesta("");
   });
   useRTVIClientEvent(RTVIEvent.BotOutput, (datos: BotOutputData) => {
-    if (datos.output_type !== "sentence") return;
+    // Cada frase llega dos veces: al generarse («new») y al terminar de sonar («completed»).
+    if (datos.output_type !== "sentence" || datos.spoken_status === "completed") return;
     setRespuesta((anterior) => (anterior ? `${anterior} ${datos.text}` : datos.text));
   });
 
