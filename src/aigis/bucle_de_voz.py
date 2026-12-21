@@ -141,6 +141,7 @@ def montar_bucle_de_voz(
     transporte: BaseTransport,
     *,
     delegaciones: GestorDeDelegaciones,
+    contexto: LLMContext | None = None,
     acepta_voz: Callable[[], bool] = lambda: True,
     al_pulsar_sin_voz: Callable[[], Awaitable[None]] | None = None,
     al_caer: AlCaer | None = None,
@@ -152,9 +153,11 @@ def montar_bucle_de_voz(
     `al_pulsar_sin_voz` (para Despertar). Si el servidor de un puerto no contesta
     a tiempo, se llama a `al_caer(puerto, motivo)` (el supervisor lo reinicia).
 
-    Las `delegaciones` son del proceso: sobreviven a la conexión.
+    Las `delegaciones` son del proceso: sobreviven a la conexión. El `contexto`
+    (el historial) también, cuando se pasa: así el Dispositivo activo nuevo
+    sigue la misma conversación. Sin él, el Bucle de voz empieza una nueva.
     """
-    contexto = LLMContext()
+    contexto = contexto if contexto is not None else LLMContext()
     modo = ModoDeEscucha()
     def caida(puerto: str) -> Callable[[str], None] | None:
         return (lambda motivo: al_caer(puerto, motivo)) if al_caer else None

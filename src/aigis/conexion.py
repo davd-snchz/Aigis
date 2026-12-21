@@ -1,13 +1,15 @@
-"""Lo que vive mientras un dispositivo está conectado por WebRTC.
+"""La conversación del proceso y lo que vive mientras un dispositivo está conectado.
 
-El Bucle de voz sobre el transporte de esa conexión, enganchado al supervisor:
-le avisa de la conexión y la desconexión, reenvía al cliente sus cambios de
-estado y, si el supervisor deja de estar despierto (una caída, `dormir`), da por
-perdido el Turno en curso.
+Hay una sola conversación (`Conversacion`): su historial es del proceso, como
+las Delegaciones. Cada conexión WebRTC monta su Bucle de voz sobre ese
+historial, enganchado al supervisor: le avisa de la conexión y la desconexión,
+reenvía al cliente sus cambios de estado y, si el supervisor deja de estar
+despierto (una caída, `dormir`), da por perdido el Turno en curso.
 """
 
 import asyncio
 
+from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.transports.base_transport import TransportParams
 from pipecat.transports.smallwebrtc.connection import SmallWebRTCConnection
 from pipecat.transports.smallwebrtc.transport import SmallWebRTCTransport
@@ -19,11 +21,37 @@ from aigis.delegacion import GestorDeDelegaciones
 from aigis.supervisor import CambioDeEstado, Estado, Supervisor
 
 
+class Conversacion:
+    """La única conversación del backend y su Dispositivo activo.
+
+    Una conexión nueva sustituye a la anterior y sigue con el mismo historial.
+    """
+
+    def __init__(
+        self,
+        supervisor: Supervisor,
+        configuracion: Configuracion,
+        delegaciones: GestorDeDelegaciones,
+    ):
+        self._supervisor = supervisor
+        self._configuracion = configuracion
+        self._delegaciones = delegaciones
+        self.contexto = LLMContext()
+        """El historial: sobrevive a las conexiones."""
+
+    async def atender(self, conexion: SmallWebRTCConnection) -> None:
+        """Corre mientras dure la conexión: su dispositivo es el Dispositivo activo."""
+        await atender(
+            conexion, self._supervisor, self._configuracion, self._delegaciones, self.contexto
+        )
+
+
 async def atender(
     conexion: SmallWebRTCConnection,
     supervisor: Supervisor,
     configuracion: Configuracion,
     delegaciones: GestorDeDelegaciones,
+    contexto: LLMContext | None = None,
 ) -> None:
     """Corre mientras dure la conexión."""
     transporte = SmallWebRTCTransport(
@@ -40,6 +68,7 @@ async def atender(
         configuracion,
         transporte,
         delegaciones=delegaciones,
+        contexto=contexto,
         acepta_voz=lambda: supervisor.acepta_voz,
         al_pulsar_sin_voz=pulsar_sin_voz,
         al_caer=supervisor.servidor_caido,
