@@ -187,3 +187,25 @@ async def test_el_cliente_sabe_que_no_llego_a_decirse_nada_si_se_corta_la_primer
 
     assert _avisos(voz, "corte") == [{"tipo": "corte", "texto": ""}]
     assert voz.historial == [{"role": "user", "content": "cuéntame algo"}]
+
+
+async def test_el_cliente_sabe_que_el_turno_del_usuario_se_ha_unido_al_anterior(voz):
+    await _pensando(voz)
+    voz.stt.guion.append("sobre Madrid")
+
+    await voz.pulsar()
+    await voz.soltar()
+    await voz.esperar(lambda: _avisos(voz, "union"))
+
+    assert _avisos(voz, "union") == [{"tipo": "union", "texto": "cuéntame algo sobre Madrid"}]
+
+
+async def test_un_turno_tras_una_respuesta_no_se_une(voz):
+    voz.stt.guion += ["hola", "adiós"]
+    voz.llm.guion += ["Hola.", "Adiós."]
+    for turnos in (2, 4):
+        await voz.pulsar()
+        await voz.soltar()
+        await voz.esperar(lambda: len(voz.historial) == turnos and voz.estados[-1] == "reposo")
+
+    assert _avisos(voz, "union") == []
