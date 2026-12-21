@@ -46,7 +46,7 @@ from loguru import logger
 from pipecat.audio.turn.base_turn_analyzer import BaseTurnAnalyzer
 from pipecat.audio.turn.smart_turn.local_smart_turn_v3 import LocalSmartTurnAnalyzerV3
 from pipecat.audio.vad.silero import SileroVADAnalyzer
-from pipecat.audio.vad.vad_analyzer import VADAnalyzer
+from pipecat.audio.vad.vad_analyzer import VADAnalyzer, VADParams
 from pipecat.observers.user_bot_latency_observer import LatencyBreakdown, UserBotLatencyObserver
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
@@ -84,6 +84,7 @@ from aigis.adaptadores.llm import LlmLocal
 from aigis.contexto import RecorteDelContexto, UnionDeTurnos
 from aigis.delegacion import GestorDeDelegaciones
 from aigis.manos_libres import DetectorDeVoz, FinTrasSmartTurn, InicioDelTurno, ModoDeEscucha
+from aigis.umbrales import UMBRAL_VAD
 
 FRECUENCIA_ENTRADA = 16000
 """Silero y Parakeet trabajan a 16 kHz."""
@@ -318,7 +319,7 @@ def _crear_vad(vad: cfg.Vad) -> VADAnalyzer:
         case cfg.Falso():
             return VadFalso()
         case cfg.VadSilero():
-            return SileroVADAnalyzer()
+            return SileroVADAnalyzer(params=VADParams(confidence=UMBRAL_VAD))
     assert_never(vad)
 
 
