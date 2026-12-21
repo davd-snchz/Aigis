@@ -6,6 +6,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from enum import StrEnum
 
+import httpx
+
 from aigis import servidores, umbrales
 from aigis.configuracion import Configuracion, TtsQwentts
 
@@ -67,6 +69,7 @@ class Supervisor:
         self._conectados = 0
         self._temporizador: asyncio.Task | None = None
         self._despertar: asyncio.Task | None = None
+        self._averia: asyncio.Task | None = None
         self._transicion = asyncio.Lock()
 
     @property
@@ -182,7 +185,8 @@ class Supervisor:
                 f"el servidor del {nombre} ha terminado con el código {fin.result()}"
             )
             if not self._contar_caida():
-                asyncio.create_task(self._averiar(motivo))
+                # Fuera de los vigilantes: la avería los cancela a todos.
+                self._averia = asyncio.create_task(self._averiar(motivo))
                 return
             self._cambiar(Estado.DESPERTANDO)
             await self._esperar(umbrales.ESPERA_ANTES_DE_REINICIAR_S * 2 ** (len(self._caidas) - 1))
@@ -228,8 +232,14 @@ class Supervisor:
             if not all(self._listos.values()) or self.estado is not Estado.DESPERTANDO:
                 continue
             if self._voz_pendiente and isinstance(tts := self._configuracion.tts, TtsQwentts):
-                await servidores.registrar_voz(tts, self._configuracion.persona)
+                # Si el TTS se cae mientras tanto, su vigilante lo vuelve a marcar.
                 self._voz_pendiente = False
+                try:
+                    await servidores.registrar_voz(tts, self._configuracion.persona)
+                except httpx.HTTPError as error:
+                    self._voz_pendiente = True
+                    self.servidor_caido("tts", f"no se pudo registrar la voz: {error!r}")
+                    continue
                 if not all(self._listos.values()):
                     continue
             self._cambiar(Estado.DESPIERTO)
