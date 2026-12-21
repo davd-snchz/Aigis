@@ -12,6 +12,7 @@ import itertools
 from collections.abc import Callable
 from typing import Any
 
+import numpy as np
 from pipecat.frames.frames import (
     CancelFrame,
     EndFrame,
@@ -28,7 +29,14 @@ from pipecat.transports.base_output import BaseOutputTransport
 from pipecat.transports.base_transport import BaseTransport, TransportParams
 from pipecat.workers.runner import WorkerRunner
 
-from aigis.adaptadores.falsos import AgenteDelegadoFalso, LlmFalso, SttFalso, TtsFalso
+from aigis.adaptadores.falsos import (
+    AgenteDelegadoFalso,
+    DetectorDeTurnoFalso,
+    LlmFalso,
+    SttFalso,
+    TtsFalso,
+    VadFalso,
+)
 from aigis.bucle_de_voz import montar_bucle_de_voz
 from aigis.configuracion import Configuracion
 from aigis.delegacion import GestorDeDelegaciones, crear_agente_delegado
@@ -38,7 +46,12 @@ TROZO_DE_MICRO_S = 0.02
 
 
 class _EntradaFalsa(BaseInputTransport):
-    """Un micro siempre abierto que manda silencio a tiempo real, como el del navegador."""
+    """Un micro siempre abierto a tiempo real, como el del navegador.
+
+    Manda silencio, o voz (un tono) mientras `hablando`.
+    """
+
+    hablando = False
 
     async def start(self, frame: StartFrame):
         await super().start(frame)
@@ -55,8 +68,11 @@ class _EntradaFalsa(BaseInputTransport):
 
     async def _mandar_silencio(self):
         frecuencia = self.sample_rate
-        trozo = b"\0" * int(frecuencia * TROZO_DE_MICRO_S) * 2
+        muestras = int(frecuencia * TROZO_DE_MICRO_S)
+        silencio = b"\0" * muestras * 2
+        voz = (np.sin(np.arange(muestras) * 2 * np.pi * 220 / frecuencia) * 8000).astype(np.int16).tobytes()
         while True:
+            trozo = voz if self.hablando else silencio
             await self.push_audio_frame(InputAudioRawFrame(trozo, frecuencia, 1))
             await asyncio.sleep(TROZO_DE_MICRO_S)
 
@@ -137,6 +153,14 @@ class Costura:
     def tts(self) -> TtsFalso:
         return self.bucle.tts
 
+    @property
+    def vad(self) -> VadFalso:
+        return self.bucle.vad
+
+    @property
+    def detector_de_turno(self) -> DetectorDeTurnoFalso:
+        return self.bucle.detector_de_turno
+
     # Lo que se observa.
 
     @property
@@ -185,6 +209,20 @@ class Costura:
 
     async def soltar(self):
         await self.mensaje_cliente("soltar")
+
+    async def empezar_a_hablar(self):
+        """El micro empieza a mandar voz (para manos libres)."""
+        self.transporte.entrada.hablando = True
+
+    async def dejar_de_hablar(self):
+        self.transporte.entrada.hablando = False
+
+    async def decir(self, texto: str, segundos: float = 0.4):
+        """Habla `segundos` al micro y calla; el STT falso lo transcribe como `texto`."""
+        self.stt.guion.append(texto)
+        await self.empezar_a_hablar()
+        await asyncio.sleep(segundos)
+        await self.dejar_de_hablar()
 
     async def esperar(self, condicion: Callable[[], object], timeout: float = 5.0):
         """Espera a que se cumpla la condición; falla si no se cumple a tiempo."""

@@ -1,4 +1,5 @@
-"""Adaptadores `tipo = "falso"` del LLM, el STT, el TTS y el Agente delegado: sin GPU ni red.
+"""Adaptadores `tipo = "falso"` del LLM, el STT, el TTS, el VAD, el detector de turnos y el
+Agente delegado: sin GPU ni red.
 
 Son servicios de Pipecat de verdad con lo mínimo sustituido, así que el Bucle de
 voz corre igual que en producción. Cada uno sigue un `guion` que se puede fijar
@@ -11,7 +12,9 @@ import json
 import re
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
+from typing import Any
 
+import numpy as np
 from openai.types.chat.chat_completion_chunk import (
     ChatCompletionChunk,
     Choice,
@@ -19,6 +22,8 @@ from openai.types.chat.chat_completion_chunk import (
     ChoiceDeltaToolCall,
     ChoiceDeltaToolCallFunction,
 )
+from pipecat.audio.turn.smart_turn.base_smart_turn import BaseSmartTurn
+from pipecat.audio.vad.vad_analyzer import VADAnalyzer, VADParams
 from pipecat.frames.frames import (
     Frame,
     TranscriptionFinalizedFrame,
@@ -195,6 +200,36 @@ class TtsFalso(TTSService):
             yield TTSAudioRawFrame(
                 audio[inicio : inicio + paso], self.FRECUENCIA, 1, context_id=context_id
             )
+
+
+class VadFalso(VADAnalyzer):
+    """Oye voz en cuanto llega algo distinto del silencio (el micro falso de la costura 1 manda un tono)."""
+
+    def __init__(self):
+        # Sin umbral de volumen: el falso decide solo por la confianza.
+        super().__init__(params=VADParams(min_volume=0))
+
+    def num_frames_required(self) -> int:
+        return int(self.sample_rate * 0.02)
+
+    def voice_confidence(self, buffer: bytes) -> float:
+        return 1.0 if any(buffer) else 0.0
+
+
+class DetectorDeTurnoFalso(BaseSmartTurn):
+    """Smart Turn con los veredictos fijados desde el test.
+
+    Cada vez que el usuario deja de hablar, toma el siguiente de `veredictos`
+    (True = la frase está completa); agotados, la da por completa.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self.veredictos: list[bool] = []
+
+    def _predict_endpoint(self, audio_array: np.ndarray) -> dict[str, Any]:
+        completa = self.veredictos.pop(0) if self.veredictos else True
+        return {"prediction": int(completa), "probability": 1.0 if completa else 0.0}
 
 
 class AgenteDelegadoFalso:

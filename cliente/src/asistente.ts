@@ -20,6 +20,11 @@ const PROCESADO_DEL_MICRO: MediaTrackConstraints = {
 
 export type Conexion = "desconectado" | "conectando" | "conectado";
 
+/** El Modo de escucha. Se recuerda entre visitas y se le dice al backend al conectar y al cambiarlo. */
+export type Modo = "push_to_talk" | "manos_libres";
+
+const CLAVE_DEL_MODO = "modo";
+
 /** Lo que manda el backend en un `server-message` con el estado del asistente. */
 type MensajeDeEstado = { tipo: "estado"; estado: string; motivo?: string };
 
@@ -70,7 +75,11 @@ export type Entrada = {
 /** Cuánto se ve tachada la palabra del estado tras una Interrupción. */
 const TACHADO_MS = 1500;
 
-/** Las marcas del Turno en curso, en `performance.now()` del cliente. */
+/**
+ * Las marcas del Turno en curso, en `performance.now()` del cliente. En manos libres
+ * no hay soltar: se toma el fin del Turno que decide el servidor, así que las latencias
+ * no cuentan la espera de Smart Turn.
+ */
 type Marcas = { soltar?: number; aviso?: number; audio?: number };
 
 let siguienteId = 0;
@@ -90,6 +99,11 @@ export function useAsistente() {
   const medidor = useMemo(() => new Medidor(), []);
   const altavoz = useMemo(() => new Altavoz(), []);
   const [conexion, setConexion] = useState<Conexion>("desconectado");
+  /** El backend ya atiende mensajes del cliente (`bot-ready`). */
+  const [listo, setListo] = useState(false);
+  const [modo, setModo] = useState<Modo>(() =>
+    localStorage.getItem(CLAVE_DEL_MODO) === "manos_libres" ? "manos_libres" : "push_to_talk",
+  );
   const [servidor, setServidor] = useState<MensajeDeEstado | null>(null);
   const [pulsado, setPulsado] = useState(false);
   const [transcribiendo, setTranscribiendo] = useState(false);
@@ -99,12 +113,22 @@ export function useAsistente() {
   const pulsadoRef = useRef(false);
   const conectandoRef = useRef(false);
   const marcas = useRef<Marcas>({});
+  const estadoAnterior = useRef<string | undefined>(undefined);
+  const modoRef = useRef(modo);
+  modoRef.current = modo;
   const usuarioActual = useRef<number | null>(null);
   const asistenteActual = useRef<number | null>(null);
 
   const actualizar = useCallback((id: number | null, cambio: (e: Entrada) => Entrada) => {
     if (id === null) return;
     setRegistro((r) => r.map((e) => (e.id === id ? cambio(e) : e)));
+  }, []);
+
+  /** La palabra del estado se tacha un momento: el asistente ha sido interrumpido. */
+  const tachar = useCallback(() => {
+    setTachado(true);
+    clearTimeout(tachadoHasta.current);
+    tachadoHasta.current = window.setTimeout(() => setTachado(false), TACHADO_MS);
   }, []);
 
   const anotar = useCallback((entrada: Omit<Entrada, "id">) => {
@@ -162,6 +186,17 @@ export function useAsistente() {
     }
   }, [cliente, medidor]);
 
+  // El backend aplica el Modo en el acto, sin reconectar; cada conexión nueva empieza en push-to-talk.
+  useEffect(() => {
+    localStorage.setItem(CLAVE_DEL_MODO, modo);
+    if (cliente && listo) cliente.sendClientMessage("modo", { modo });
+  }, [cliente, listo, modo]);
+
+  const cambiarModo = useCallback(() => {
+    if (pulsadoRef.current) return;
+    setModo((m) => (m === "manos_libres" ? "push_to_talk" : "manos_libres"));
+  }, []);
+
   // Abrir la app es conectarse: si el asistente estaba Dormido, Despierta.
   useEffect(() => {
     void conectar();
@@ -171,8 +206,11 @@ export function useAsistente() {
   useEffect(() => () => altavoz.cerrar(), [altavoz]);
 
   useRTVIClientEvent(RTVIEvent.Connected, () => setConexion("conectado"));
+  useRTVIClientEvent(RTVIEvent.BotReady, () => setListo(true));
   useRTVIClientEvent(RTVIEvent.Disconnected, () => {
     setConexion("desconectado");
+    setListo(false);
+    estadoAnterior.current = undefined;
     setServidor(null);
     setTranscribiendo(false);
   });
@@ -196,7 +234,20 @@ export function useAsistente() {
       return;
     }
     if (datos?.tipo !== "estado") return;
+    const anterior = estadoAnterior.current;
+    estadoAnterior.current = datos.estado;
     setServidor(datos);
+    if (modoRef.current === "manos_libres") {
+      // Sin pulsar ni soltar: el Turno empieza al oír la voz y acaba al decidirlo el servidor.
+      if (datos.estado === "escuchando" && anterior !== "escuchando") {
+        // Hablar encima es una Interrupción, como pulsar.
+        if (anterior === "hablando" || anterior === "pensando") tachar();
+        marcas.current = {};
+        usuarioActual.current = asistenteActual.current = null;
+      } else if (anterior === "escuchando" && datos.estado === "pensando") {
+        marcas.current = { soltar: performance.now() };
+      }
+    }
     if (datos.estado !== "escuchando" && datos.estado !== "pensando" && datos.estado !== "hablando") {
       // Fin del Turno (o pulsar y soltar sin decir nada): no hay más que esperar.
       setTranscribiendo(false);
@@ -246,12 +297,9 @@ export function useAsistente() {
       const estado = servidor?.estado;
       altavoz.reanudar();
       altavoz.callar(instante, estado === "hablando");
-      if (estado !== "hablando" && estado !== "pensando") return;
-      setTachado(true);
-      clearTimeout(tachadoHasta.current);
-      tachadoHasta.current = window.setTimeout(() => setTachado(false), TACHADO_MS);
+      if (estado === "hablando" || estado === "pensando") tachar();
     },
-    [altavoz, servidor],
+    [altavoz, servidor, tachar],
   );
 
   const pulsar = useCallback((instante = performance.now()) => {
@@ -286,6 +334,13 @@ export function useAsistente() {
     cliente.sendClientMessage("soltar");
   }, [cliente, servidor]);
 
+  /** En manos libres no se pulsa para hablar, pero pulsar estando Dormido sigue despertándolo. */
+  const despertar = useCallback(() => {
+    if (!cliente || !listo) return;
+    cliente.sendClientMessage("pulsar");
+    cliente.sendClientMessage("soltar");
+  }, [cliente, listo]);
+
   const dormir = useCallback(() => void fetch("/api/dormir", { method: "POST" }), []);
   const reintentar = useCallback(() => void fetch("/api/reintentar", { method: "POST" }), []);
 
@@ -294,6 +349,8 @@ export function useAsistente() {
 
   return {
     conexion,
+    modo,
+    cambiarModo,
     visual,
     motivo: servidor?.motivo,
     pulsado,
@@ -305,6 +362,7 @@ export function useAsistente() {
     pulsar,
     soltar,
     callar,
+    despertar,
     dormir,
     reintentar,
   };

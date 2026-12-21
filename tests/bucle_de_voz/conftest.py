@@ -1,9 +1,9 @@
 """Costura 1: el Bucle de voz con adaptadores falsos.
 
 El Bucle de voz se monta con la misma fábrica que en producción, desde un
-`config.toml` de prueba con `tipo = "falso"` en el LLM, el STT, el TTS y el
-Agente delegado. Los tests actúan por el borde del transporte y observan lo que
-sale: el texto que llega al TTS, los mensajes RTVI hacia el cliente y el historial.
+`config.toml` de prueba con `tipo = "falso"` en el LLM, el STT, el TTS, el VAD,
+el detector de turnos y el Agente delegado. Los tests actúan por el borde del
+transporte y observan lo que sale: el texto que llega al TTS, los mensajes RTVI hacia el cliente y el historial.
 """
 
 from pathlib import Path
@@ -27,6 +27,8 @@ class ConfigDePrueba:
             "llm": {"tipo": "falso"},
             "stt": {"tipo": "falso"},
             "tts": {"tipo": "falso"},
+            "vad": {"tipo": "falso"},
+            "turno": {"tipo": "falso"},
             "agente_delegado": {"tipo": "falso"},
         }
 

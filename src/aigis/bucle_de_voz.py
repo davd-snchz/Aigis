@@ -5,6 +5,7 @@ transporte que se le pasa y el `tipo` de cada puerto en la configuración.
 
     transporte.input()
     → PuertaDeVoz            sin modelos listos (Dormido, despertando…) se descarta la voz
+    → DetectorDeVoz          modo (client-message RTVI); en manos libres, Silero → frames de Turno y de voz
     → ControlPushToTalk      pulsar/soltar (client-message RTVI) → frames de Turno y de voz
     → ControlCallar          callar (client-message RTVI) → Interrupción
     → stt
@@ -42,6 +43,10 @@ from pipecat.frames.frames import (
     VADUserStoppedSpeakingFrame,
 )
 from loguru import logger
+from pipecat.audio.turn.base_turn_analyzer import BaseTurnAnalyzer
+from pipecat.audio.turn.smart_turn.local_smart_turn_v3 import LocalSmartTurnAnalyzerV3
+from pipecat.audio.vad.silero import SileroVADAnalyzer
+from pipecat.audio.vad.vad_analyzer import VADAnalyzer
 from pipecat.observers.user_bot_latency_observer import LatencyBreakdown, UserBotLatencyObserver
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
@@ -61,14 +66,25 @@ from pipecat.services.tts_service import TTSService
 from pipecat.transports.base_transport import BaseTransport
 from pipecat.turns.user_start import ExternalUserTurnStartStrategy
 from pipecat.turns.user_stop import BaseUserTurnStopStrategy
-from pipecat.turns.user_turn_strategies import UserTurnStrategies
+from pipecat.turns.user_turn_strategies import (
+    StrategyMode,
+    UserTurnStrategies,
+    UserTurnStrategiesParams,
+)
 
 from aigis import configuracion as cfg
 from aigis.adaptadores import parakeet, qwentts
-from aigis.adaptadores.falsos import LlmFalso, SttFalso, TtsFalso
+from aigis.adaptadores.falsos import (
+    DetectorDeTurnoFalso,
+    LlmFalso,
+    SttFalso,
+    TtsFalso,
+    VadFalso,
+)
 from aigis.adaptadores.llm import LlmLocal
 from aigis.contexto import RecorteDelContexto, UnionDeTurnos
 from aigis.delegacion import GestorDeDelegaciones
+from aigis.manos_libres import DetectorDeVoz, FinTrasSmartTurn, ModoDeEscucha
 
 FRECUENCIA_ENTRADA = 16000
 """Silero y Parakeet trabajan a 16 kHz."""
@@ -106,6 +122,10 @@ class BucleDeVoz:
     stt: STTService
     llm: LLMService
     tts: TTSService
+    vad: VADAnalyzer
+    """El de manos libres."""
+    detector_de_turno: BaseTurnAnalyzer
+    """El de manos libres."""
 
     async def perder_turno(self) -> None:
         """Se ha caído un servidor de modelos: el Turno en curso se pierde.
@@ -135,6 +155,7 @@ def montar_bucle_de_voz(
     Las `delegaciones` son del proceso: sobreviven a la conexión.
     """
     contexto = LLMContext()
+    modo = ModoDeEscucha()
     def caida(puerto: str) -> Callable[[str], None] | None:
         return (lambda motivo: al_caer(puerto, motivo)) if al_caer else None
 
@@ -142,13 +163,20 @@ def montar_bucle_de_voz(
     llm = _crear_llm(configuracion.llm, configuracion.system_prompt, caida("llm"))
     tts = _crear_tts(configuracion.tts, caida("tts"))
     delegaciones.instalar(llm, contexto)
+    vad = _crear_vad(configuracion.vad)
+    detector_de_turno = _crear_detector_de_turno(configuracion.turno)
     usuario, asistente = LLMContextAggregatorPair(
         contexto,
         user_params=LLMUserAggregatorParams(
             user_turn_strategies=UserTurnStrategies(
                 start=[ExternalUserTurnStartStrategy()],
-                stop=[FinAlSoltar()],
+                stop=[
+                    FinAlSoltar(),
+                    FinTrasSmartTurn(modo, detector_de_turno),
+                ],
             ),
+            # Cada Modo tiene su estrategia de fin: decide la primera que acaba.
+            user_turn_strategies_params=UserTurnStrategiesParams(stop_mode=StrategyMode.FIRST),
             # Pulsar y soltar sin hablar no es un Turno: ni mensaje ni respuesta.
             empty_user_turn=None,
         ),
@@ -176,7 +204,8 @@ def montar_bucle_de_voz(
         [
             transporte.input(),
             PuertaDeVoz(acepta_voz, al_pulsar_sin_voz),
-            ControlPushToTalk(),
+            DetectorDeVoz(modo, vad),
+            ControlPushToTalk(modo),
             ControlCallar(),
             stt,
             usuario,
@@ -205,7 +234,15 @@ def montar_bucle_de_voz(
         # sin actividad lo gestiona el supervisor (Dormir), no la pipeline.
         idle_timeout_secs=None,
     )
-    return BucleDeVoz(worker=worker, contexto=contexto, stt=stt, llm=llm, tts=tts)
+    return BucleDeVoz(
+        worker=worker,
+        contexto=contexto,
+        stt=stt,
+        llm=llm,
+        tts=tts,
+        vad=vad,
+        detector_de_turno=detector_de_turno,
+    )
 
 
 MARCA_DE_CORTE = "—"
@@ -273,6 +310,25 @@ def _crear_tts(tts: cfg.Tts, al_agotar_plazo: Callable[[str], None] | None) -> T
     assert_never(tts)
 
 
+def _crear_vad(vad: cfg.Vad) -> VADAnalyzer:
+    match vad:
+        case cfg.Falso():
+            return VadFalso()
+        case cfg.VadSilero():
+            return SileroVADAnalyzer()
+    assert_never(vad)
+
+
+def _crear_detector_de_turno(turno: cfg.Turno) -> BaseTurnAnalyzer:
+    match turno:
+        case cfg.Falso():
+            return DetectorDeTurnoFalso()
+        case cfg.TurnoSmartTurn():
+            # Smart Turn v3.2 en ONNX Runtime, en la CPU: sin torch.
+            return LocalSmartTurnAnalyzerV3()
+    assert_never(turno)
+
+
 class PuertaDeVoz(FrameProcessor):
     """Descarta la voz del usuario mientras el asistente no puede escucharla.
 
@@ -306,11 +362,12 @@ class ControlPushToTalk(FrameProcessor):
 
     Pulsar abre el Turno (y con él la Interrupción) y empieza el segmento de voz
     del STT; soltar cierra el segmento, tras `RETRASO_FIN_DE_VOZ_S`, y propone el
-    fin del Turno. No hay detector de turnos.
+    fin del Turno. No hay detector de turnos. En manos libres, pulsar no hace nada.
     """
 
-    def __init__(self):
+    def __init__(self, modo: ModoDeEscucha):
         super().__init__()
+        self._modo = modo
         self._pulsado = False
         self._soltando = None
 
@@ -324,7 +381,7 @@ class ControlPushToTalk(FrameProcessor):
                 await self._soltar()
 
     async def _pulsar(self):
-        if self._pulsado:
+        if self._pulsado or self._modo.manos_libres:
             return
         if self._soltando:
             # Se vuelve a pulsar antes de cerrar el segmento anterior: se cierra ya.

@@ -4,6 +4,7 @@ import { useEffect, useState, type PointerEvent } from "react";
 import { useAsistente, type Entrada, type Latencias, type Visual } from "./asistente";
 import { Eclipse } from "./Eclipse";
 import { Onda } from "./Onda";
+import { useMantenerPantalla } from "./pantalla";
 import { useTema } from "./tema";
 
 const PALABRA: Record<Visual, string> = {
@@ -28,6 +29,14 @@ const INDICACION: Record<Visual, string> = {
   escuchando: "suelta para terminar tu Turno",
   pensando: "mantén pulsado para hablar",
   hablando: "mantén pulsado para hablar",
+};
+
+/** En manos libres el escenario no se mantiene pulsado: se habla sin más, y tocarlo calla. */
+const INDICACION_MANOS_LIBRES: Partial<Record<Visual, string>> = {
+  reposo: "habla cuando quieras",
+  escuchando: "te escucho · termina la frase y espera",
+  pensando: "habla o toca para callar",
+  hablando: "habla o toca para callar",
 };
 
 /**
@@ -56,23 +65,26 @@ function useNombreDelProducto(): string {
 
 export function App() {
   const asistente = useAsistente();
-  const { visual, conexion, pulsado, transcribiendo, tachado, registro, medidor } = asistente;
+  const { visual, conexion, modo, pulsado, transcribiendo, tachado, registro, medidor } = asistente;
   const [tema, cambiarTema] = useTema();
   const nombre = useNombreDelProducto();
 
-  // Mantener pulsado el espacio, con la app enfocada; Esc calla.
+  const manosLibres = modo === "manos_libres";
+  useMantenerPantalla(manosLibres);
+
+  // Mantener pulsado el espacio, con la app enfocada (solo en push-to-talk); Esc calla.
   useEffect(() => {
     const abajo = (evento: KeyboardEvent) => {
       if (evento.code === "Escape") {
         if (!evento.repeat) asistente.callar(evento.timeStamp);
         return;
       }
-      if (evento.code !== "Space") return;
+      if (evento.code !== "Space" || manosLibres) return;
       evento.preventDefault();
       if (!evento.repeat) asistente.pulsar(evento.timeStamp);
     };
     const arriba = (evento: KeyboardEvent) => {
-      if (evento.code !== "Space") return;
+      if (evento.code !== "Space" || manosLibres) return;
       evento.preventDefault();
       asistente.soltar();
     };
@@ -84,13 +96,18 @@ export function App() {
       window.removeEventListener("keyup", arriba);
       window.removeEventListener("blur", asistente.soltar);
     };
-  }, [asistente.pulsar, asistente.soltar, asistente.callar]);
+  }, [asistente.pulsar, asistente.soltar, asistente.callar, manosLibres]);
 
-  // Todo el escenario sirve para pulsar y mantener.
+  // Todo el escenario sirve para pulsar y mantener; en manos libres, para callar (o Despertar).
   const pulsarEscenario = (evento: PointerEvent<HTMLElement>) => {
     if (evento.button !== 0 || (evento.target as HTMLElement).closest("button")) return;
     if (conexion === "desconectado") {
       void asistente.conectar();
+      return;
+    }
+    if (manosLibres) {
+      if (visual === "dormido") asistente.despertar();
+      else asistente.callar(evento.timeStamp);
       return;
     }
     evento.currentTarget.setPointerCapture(evento.pointerId);
@@ -114,9 +131,9 @@ export function App() {
         <span className="hueco" />
         <button
           className="interruptor mono"
-          disabled
-          aria-pressed={false}
-          title="El modo manos libres llega más adelante"
+          onClick={asistente.cambiarModo}
+          aria-pressed={modo === "manos_libres"}
+          title="Cambiar el Modo de escucha"
         >
           <span>Push-to-talk</span>
           <span className="pista" />
@@ -147,8 +164,11 @@ export function App() {
         onContextMenu={(evento) => evento.preventDefault()}
       >
         <div className="esquina mono">
-          {INDICACION[visual]}
-          {["reposo", "pensando", "hablando"].includes(visual) && <span className="solo-teclado"> · espacio</span>}
+          {(manosLibres && INDICACION_MANOS_LIBRES[visual]) || INDICACION[visual]}
+          {!manosLibres && ["reposo", "pensando", "hablando"].includes(visual) && (
+            <span className="solo-teclado"> · espacio</span>
+          )}
+          {manosLibres && ["pensando", "hablando"].includes(visual) && <span className="solo-teclado"> · esc</span>}
         </div>
         <div className="heroe">
           <div className="contenedor-eclipse">
