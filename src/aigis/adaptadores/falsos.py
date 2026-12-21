@@ -7,11 +7,18 @@ por defecto, para poder desarrollar la interfaz sin modelos.
 """
 
 import asyncio
+import json
 import re
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 
-from openai.types.chat.chat_completion_chunk import ChatCompletionChunk, Choice, ChoiceDelta
+from openai.types.chat.chat_completion_chunk import (
+    ChatCompletionChunk,
+    Choice,
+    ChoiceDelta,
+    ChoiceDeltaToolCall,
+    ChoiceDeltaToolCallFunction,
+)
 from pipecat.frames.frames import (
     Frame,
     TranscriptionFinalizedFrame,
@@ -37,16 +44,28 @@ class ConRazonamiento:
     texto: str
 
 
+@dataclass(frozen=True)
+class LlamadaATool:
+    """Una respuesta del `guion` que es una tool call, sin texto.
+
+    Llega en dos trozos, como de llama-server: primero el nombre y después los argumentos.
+    """
+
+    nombre: str
+    argumentos: dict
+
+
 class LlmFalso(LlmLocal):
     """El servicio de LLM de producción con un cliente HTTP falso.
 
     Corre el bucle de streaming real (y el filtro del razonamiento de
     `LlmLocal`); solo se sustituye `create_client`. Cada entrada del `guion` es
-    una respuesta completa (texto o `ConRazonamiento`), que se manda palabra a palabra.
+    una respuesta completa (texto, `ConRazonamiento` o `LlamadaATool`), que se manda
+    palabra a palabra.
     """
 
     def __init__(self, *, system_instruction: str, retraso_entre_trozos: float = 0.01):
-        self.guion: list[str | ConRazonamiento] = []
+        self.guion: list[str | ConRazonamiento | LlamadaATool] = []
         self.peticiones: list[dict] = []
         """Cada petición tal como se habría mandado al servidor (`messages`, `tools`…)."""
         self.retraso_entre_trozos = retraso_entre_trozos
@@ -58,6 +77,8 @@ class LlmFalso(LlmLocal):
     def _siguiente_respuesta(self, peticion: dict) -> "_Stream":
         self.peticiones.append(peticion)
         respuesta = self.guion.pop(0) if self.guion else RESPUESTA_POR_DEFECTO
+        if isinstance(respuesta, LlamadaATool):
+            return _Stream(_trozos_de_la_llamada(respuesta), self.retraso_entre_trozos)
         trozos = []
         if isinstance(respuesta, ConRazonamiento):
             trozos += [_trozo(reasoning_content=p) for p in _palabras(respuesta.razonamiento)]
@@ -66,11 +87,21 @@ class LlmFalso(LlmLocal):
         return _Stream(trozos, self.retraso_entre_trozos)
 
 
+def _trozos_de_la_llamada(llamada: LlamadaATool) -> list[ChatCompletionChunk]:
+    def trozo(funcion: ChoiceDeltaToolCallFunction, **campos) -> ChatCompletionChunk:
+        return _trozo(tool_calls=[ChoiceDeltaToolCall(index=0, function=funcion, **campos)])
+
+    return [
+        trozo(ChoiceDeltaToolCallFunction(name=llamada.nombre), id="llamada-1", type="function"),
+        trozo(ChoiceDeltaToolCallFunction(arguments=json.dumps(llamada.argumentos))),
+    ]
+
+
 def _palabras(texto: str) -> list[str]:
     return re.findall(r"\S+\s*", texto)
 
 
-def _trozo(**delta: str) -> ChatCompletionChunk:
+def _trozo(**delta) -> ChatCompletionChunk:
     # `reasoning_content` no es un campo de OpenAI: llama-server lo añade al delta.
     return ChatCompletionChunk(
         id="falso",

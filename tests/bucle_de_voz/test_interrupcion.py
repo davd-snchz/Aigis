@@ -1,5 +1,7 @@
 """La Interrupción: el usuario puede cortar al asistente siempre."""
 
+from aigis.adaptadores.falsos import LlamadaATool
+
 
 async def _hablando(voz, respuesta: str, segundos: float):
     """Un Turno cuya respuesta lleva `segundos` sonando."""
@@ -108,3 +110,45 @@ async def test_callar_en_reposo_no_hace_nada(voz):
     assert voz.historial == []
     assert voz.peticiones_llm == []
     assert voz.estados == []
+
+
+async def _con_tool(voz) -> list[dict]:
+    """Registra una tool en el LLM; devuelve la lista de sus llamadas."""
+    llamadas = []
+
+    async def consultar_hora(params):
+        llamadas.append(params.arguments)
+        await params.result_callback({"hora": "12:00"})
+
+    voz.llm.register_function("consultar_hora", consultar_hora)
+    return llamadas
+
+
+async def test_sin_interrumpir_la_tool_call_se_ejecuta(voz):
+    llamadas = await _con_tool(voz)
+    voz.stt.guion.append("qué hora es")
+    voz.llm.guion += [LlamadaATool("consultar_hora", {"zona": "Madrid"}), "Son las doce."]
+
+    await voz.pulsar()
+    await voz.soltar()
+    await voz.esperar(lambda: voz.tts.textos == ["Son las doce."])
+
+    assert llamadas == [{"zona": "Madrid"}]
+
+
+async def test_interrumpir_descarta_la_tool_call_que_aun_no_se_ha_ejecutado(voz):
+    llamadas = await _con_tool(voz)
+    voz.llm.retraso_entre_trozos = 0.3
+    voz.stt.guion.append("qué hora es")
+    voz.llm.guion.append(LlamadaATool("consultar_hora", {"zona": "Madrid"}))
+    await voz.pulsar()
+    await voz.soltar()
+    await voz.esperar(lambda: voz.peticiones_llm)
+    await voz.durante(0.4)  # ya ha llegado el nombre de la tool; los argumentos aún no
+
+    await voz.mensaje_cliente("callar")
+    await voz.durante(1.0)
+
+    assert llamadas == []
+    assert voz.historial == [{"role": "user", "content": "qué hora es"}]
+    assert len(voz.peticiones_llm) == 1
