@@ -104,13 +104,14 @@ AlCaer = Callable[[cfg.PuertoConServidor, str], None]
 """`al_caer(puerto, motivo)`: el servidor de `puerto` no contesta."""
 
 
-@dataclass
-class BucleDeVoz:
-    """Un Bucle de voz montado, listo para `WorkerRunner.add_workers(bucle.worker)`."""
+@dataclass(frozen=True)
+class Adaptadores:
+    """Los adaptadores que ha montado la fábrica, uno por puerto.
 
-    worker: PipelineWorker
-    contexto: LLMContext
-    """El historial de la conversación."""
+    El Bucle de voz no los necesita hacia fuera: están para la costura 1, que
+    fija el guion de los falsos (`tipo = "falso"`) y observa lo que reciben.
+    """
+
     stt: STTService
     llm: LLMService
     tts: TTSService
@@ -118,6 +119,16 @@ class BucleDeVoz:
     """El de manos libres."""
     detector_de_turno: BaseTurnAnalyzer
     """El de manos libres."""
+
+
+@dataclass
+class BucleDeVoz:
+    """Un Bucle de voz montado, listo para `WorkerRunner.add_workers(bucle.worker)`."""
+
+    worker: PipelineWorker
+    contexto: LLMContext
+    """El historial de la conversación."""
+    adaptadores: Adaptadores
 
     async def enviar_al_cliente(self, mensaje: dict) -> None:
         """Manda un `server-message` RTVI a la app (ver `protocolo`)."""
@@ -241,11 +252,9 @@ def montar_bucle_de_voz(
     bucle = BucleDeVoz(
         worker=worker,
         contexto=contexto,
-        stt=stt,
-        llm=llm,
-        tts=tts,
-        vad=vad,
-        detector_de_turno=detector_de_turno,
+        adaptadores=Adaptadores(
+            stt=stt, llm=llm, tts=tts, vad=vad, detector_de_turno=detector_de_turno
+        ),
     )
     return bucle
 

@@ -143,23 +143,23 @@ class Costura:
 
     @property
     def llm(self) -> LlmFalso:
-        return self.bucle.llm
+        return self.bucle.adaptadores.llm
 
     @property
     def stt(self) -> SttFalso:
-        return self.bucle.stt
+        return self.bucle.adaptadores.stt
 
     @property
     def tts(self) -> TtsFalso:
-        return self.bucle.tts
+        return self.bucle.adaptadores.tts
 
     @property
     def vad(self) -> VadFalso:
-        return self.bucle.vad
+        return self.bucle.adaptadores.vad
 
     @property
     def detector_de_turno(self) -> DetectorDeTurnoFalso:
-        return self.bucle.detector_de_turno
+        return self.bucle.adaptadores.detector_de_turno
 
     # Lo que se observa.
 
