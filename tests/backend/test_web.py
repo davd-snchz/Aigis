@@ -57,3 +57,15 @@ async def test_el_manifest_de_la_app_lleva_el_nombre_del_producto(instalacion, t
     assert manifest["icons"] == [
         {"src": "/iconos/icono-512.png", "sizes": "512x512", "type": "image/png"}
     ]
+
+
+async def test_la_app_pide_las_delegaciones_y_tras_reiniciar_el_backend_el_arranque_es_otro(
+    instalacion,
+):
+    async with backend_en_marcha(instalacion) as backend:
+        antes = (await backend.http.get("/api/delegaciones")).json()
+    async with backend_en_marcha(instalacion) as backend:
+        despues = (await backend.http.get("/api/delegaciones")).json()
+
+    assert antes["delegaciones"] == despues["delegaciones"] == []
+    assert antes["arranque"] != despues["arranque"]

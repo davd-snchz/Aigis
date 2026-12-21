@@ -56,6 +56,7 @@ def crear_app(
 
     app = FastAPI(title=configuracion.nombre_producto, lifespan=ciclo_de_vida)
     app.state.supervisor = supervisor
+    app.state.delegaciones = delegaciones
 
     @app.get("/api/estado")
     async def estado() -> dict:
@@ -64,6 +65,11 @@ def crear_app(
             "motivo": supervisor.cambio.motivo,
             "acepta_voz": supervisor.acepta_voz,
         }
+
+    @app.get("/api/delegaciones")
+    async def lista_de_delegaciones() -> dict:
+        """Las Delegaciones de este arranque: la app da por canceladas las en curso de otro."""
+        return delegaciones.para_la_app()
 
     @app.post("/api/dormir")
     async def dormir() -> dict:
