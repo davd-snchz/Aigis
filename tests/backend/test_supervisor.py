@@ -181,3 +181,50 @@ async def test_si_sigterm_no_basta_recibe_sigkill_a_los_cinco_segundos(instalaci
         backend.reloj.avanzar(0.1)
         assert (await dormir).status_code == 200
         assert not vivo(tts)
+
+
+DIEZ_MINUTOS = 10 * 60
+
+
+async def test_se_duerme_a_los_diez_minutos_sin_dispositivo_activo(instalacion):
+    async with backend_en_marcha(instalacion) as backend:
+        dispositivo = await backend.conectar_dispositivo()
+        await backend.esperar_estado("despierto")
+
+        await dispositivo.desconectar()
+        await esperar_hasta(backend.reloj.hay_esperas)
+        backend.reloj.avanzar(DIEZ_MINUTOS - 1)
+        await asyncio.sleep(0.2)
+        assert (await backend.estado())["estado"] == "despierto"
+
+        backend.reloj.avanzar(1)
+        await backend.esperar_estado("dormido")
+        await esperar_hasta(lambda: not any(vivo(pid) for pid in pids(instalacion)))
+
+
+async def test_con_un_dispositivo_conectado_no_se_duerme(instalacion):
+    async with backend_en_marcha(instalacion) as backend:
+        await backend.conectar_dispositivo()
+        await backend.esperar_estado("despierto")
+
+        backend.reloj.avanzar(10 * DIEZ_MINUTOS)
+        await asyncio.sleep(0.2)
+
+        assert (await backend.estado())["estado"] == "despierto"
+
+
+async def test_reconectar_cancela_el_temporizador_de_dormir(instalacion):
+    async with backend_en_marcha(instalacion) as backend:
+        primero = await backend.conectar_dispositivo()
+        await backend.esperar_estado("despierto")
+        await primero.desconectar()
+        await esperar_hasta(backend.reloj.hay_esperas)
+        backend.reloj.avanzar(DIEZ_MINUTOS / 2)
+
+        await backend.conectar_dispositivo()
+        await esperar_hasta(lambda: not backend.reloj.hay_esperas())
+        backend.reloj.avanzar(DIEZ_MINUTOS)
+        await asyncio.sleep(0.2)
+
+        assert (await backend.estado())["estado"] == "despierto"
+        assert all(vivo(pid) for pid in pids(instalacion))

@@ -31,6 +31,7 @@ async def atender(conexion: SmallWebRTCConnection, supervisor: Supervisor) -> No
 
     @transporte.event_handler("on_client_disconnected")
     async def _desconectado(_transporte, _cliente):
+        supervisor.dispositivo_desconectado()
         await worker.cancel()
 
     runner = WorkerRunner(handle_sigint=False)
