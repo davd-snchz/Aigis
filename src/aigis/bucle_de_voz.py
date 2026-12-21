@@ -16,6 +16,7 @@ transporte que se le pasa y el `tipo` de cada puerto en la configuración.
 
 import asyncio
 from dataclasses import dataclass
+from typing import assert_never
 
 from pipecat.frames.frames import (
     BotStartedSpeakingFrame,
@@ -56,7 +57,7 @@ from pipecat.turns.user_stop import BaseUserTurnStopStrategy
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
 from aigis import configuracion as cfg
-from aigis.adaptadores import parakeet
+from aigis.adaptadores import parakeet, qwentts
 from aigis.adaptadores.falsos import LlmFalso, SttFalso, TtsFalso
 from aigis.adaptadores.llm import LlmLocal
 
@@ -163,7 +164,7 @@ def _crear_stt(stt: cfg.Stt) -> STTService:
             return SttFalso()
         case cfg.SttParakeet():
             return parakeet.SttParakeet(url=str(stt.url))
-    raise NotImplementedError(f"adaptador de STT aún no disponible: {stt.tipo}")
+    assert_never(stt)
 
 
 def _crear_llm(llm: cfg.Llm, system_prompt: str) -> LLMService:
@@ -172,14 +173,16 @@ def _crear_llm(llm: cfg.Llm, system_prompt: str) -> LLMService:
             return LlmFalso(system_instruction=system_prompt)
         case cfg.LlmOpenai():
             return LlmLocal(url=str(llm.url), system_instruction=system_prompt)
-    raise NotImplementedError(f"adaptador de LLM aún no disponible: {llm.tipo}")
+    assert_never(llm)
 
 
 def _crear_tts(tts: cfg.Tts) -> TTSService:
     match tts:
         case cfg.Falso():
             return TtsFalso()
-    raise NotImplementedError(f"adaptador de TTS aún no disponible: {tts.tipo}")
+        case cfg.TtsQwentts():
+            return qwentts.TtsQwentts(url=str(tts.url))
+    assert_never(tts)
 
 
 class ControlPushToTalk(FrameProcessor):
