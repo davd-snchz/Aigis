@@ -96,3 +96,19 @@ async def test_el_agente_trabaja_con_los_limites_y_las_herramientas_de_la_config
     assert sdk.opciones.max_budget_usd == 0.5
     assert sdk.opciones.tools == ["Read", "Grep"]
     assert sdk.opciones.allowed_tools == ["Read", "Grep"]
+
+
+async def test_el_agente_nunca_pide_permiso_ni_confirmacion_a_mitad_de_tarea():
+    sdk = SdkConGuion(resultado(result="hecho"))
+
+    await AgenteClaude(config(), consultar=sdk).ejecutar("revisa los logs")
+
+    opciones = sdk.opciones
+    # Lo no aprobado se deniega sin preguntar, y no hay quien conteste.
+    assert opciones.permission_mode == "dontAsk"
+    assert opciones.can_use_tool is None
+    assert opciones.permission_prompt_tool_name is None
+    assert "AskUserQuestion" not in opciones.tools
+    # Ni los settings ni los MCP del usuario pueden volver a activar preguntas o hooks.
+    assert opciones.setting_sources == []
+    assert opciones.strict_mcp_config is True
