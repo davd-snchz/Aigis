@@ -84,7 +84,14 @@ from aigis.adaptadores.llm import LlmLocal
 from aigis.contexto import RecorteDelContexto, UnionDeTurnos
 from aigis.delegacion import GestorDeDelegaciones
 from aigis.manos_libres import DetectorDeVoz, FinTrasSmartTurn, InicioDelTurno, ModoDeEscucha
-from aigis.protocolo import CALLAR, PULSAR, SOLTAR, mensaje_de_corte, mensaje_de_estado
+from aigis.protocolo import (
+    CALLAR,
+    PULSAR,
+    SOLTAR,
+    Actividad,
+    mensaje_de_corte,
+    mensaje_de_estado,
+)
 from aigis.umbrales import RETRASO_FIN_DE_VOZ_S, UMBRAL_VAD
 
 FRECUENCIA_ENTRADA = 16000
@@ -432,12 +439,6 @@ class FinAlSoltar(BaseUserTurnStopStrategy):
             await self.report_user_turn_stopped()
 
 
-ESCUCHANDO = "escuchando"
-PENSANDO = "pensando"
-HABLANDO = "hablando"
-REPOSO = "reposo"
-
-
 class EstadoDelAsistente(FrameProcessor):
     """Le dice al cliente qué hace el asistente: escuchando, pensando, hablando o en reposo.
 
@@ -457,7 +458,7 @@ class EstadoDelAsistente(FrameProcessor):
         self._pensando = False
         self._respuesta_con_texto = False
         self._asistente_habla = False
-        self._estado = REPOSO
+        self._estado = Actividad.REPOSO
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
@@ -489,13 +490,13 @@ class EstadoDelAsistente(FrameProcessor):
 
     async def _avisar(self):
         if self._usuario_habla:
-            estado = ESCUCHANDO
+            estado = Actividad.ESCUCHANDO
         elif self._asistente_habla:
-            estado = HABLANDO
+            estado = Actividad.HABLANDO
         elif self._pensando:
-            estado = PENSANDO
+            estado = Actividad.PENSANDO
         else:
-            estado = REPOSO
+            estado = Actividad.REPOSO
         if estado != self._estado:
             self._estado = estado
             await self.push_frame(RTVIServerMessageFrame(data=mensaje_de_estado(estado)))

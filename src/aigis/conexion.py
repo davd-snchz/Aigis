@@ -169,5 +169,5 @@ def mensaje_de_estado(cambio: CambioDeEstado) -> dict:
     Despierto se anuncia como Reposo: al terminar de Despertar nadie tiene la
     palabra, y desde ahí el Bucle de voz cuenta si escucha, piensa o habla.
     """
-    estado = "reposo" if cambio.estado is Estado.DESPIERTO else cambio.estado.value
+    estado = protocolo.Actividad.REPOSO if cambio.estado is Estado.DESPIERTO else cambio.estado
     return protocolo.mensaje_de_estado(estado, cambio.motivo)

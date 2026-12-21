@@ -7,6 +7,8 @@ forma de cada mensaje del servidor. La app los reconoce en
 obliga a cambiarlo allí.
 """
 
+from enum import StrEnum
+
 # Cliente → servidor: tipos de los `client-message`.
 
 PULSAR = "pulsar"
@@ -26,8 +28,21 @@ MANOS_LIBRES = "manos_libres"
 # Servidor → cliente: los `server-message`.
 
 
+class Actividad(StrEnum):
+    """Qué hace el asistente despierto, tal como lo ve la app.
+
+    Con los modelos sin cargar, la app ve en su lugar el estado del supervisor
+    (dormido, despertando o avería).
+    """
+
+    ESCUCHANDO = "escuchando"
+    PENSANDO = "pensando"
+    HABLANDO = "hablando"
+    REPOSO = "reposo"
+
+
 def mensaje_de_estado(estado: str, motivo: str | None = None) -> dict:
-    """El estado del asistente: escuchando, pensando, hablando, reposo, o el del supervisor.
+    """El estado del asistente: una `Actividad`, o el estado del supervisor.
 
     `motivo` explica la avería.
     """

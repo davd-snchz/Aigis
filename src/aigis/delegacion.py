@@ -44,6 +44,7 @@ from pipecat.services.llm_service import FunctionCallParams, LLMService
 from aigis import configuracion as cfg
 from aigis.protocolo import (
     ALTA,
+    Actividad,
     ANUNCIADA,
     CAMBIO_DE_ESTADO,
     estado_del_mensaje,
@@ -440,10 +441,6 @@ def mensaje_de_aviso(delegacion: Delegacion) -> dict:
     }
 
 
-REPOSO = "reposo"
-"""El estado del asistente en Reposo, tal como lo manda el Bucle de voz."""
-
-
 class Anunciador(FrameProcessor):
     """Dice los avisos de la bandeja, uno por Reposo, como Turnos del asistente.
 
@@ -461,7 +458,7 @@ class Anunciador(FrameProcessor):
         super().__init__()
         self._gestor = gestor
         self._acepta_voz = acepta_voz
-        self._estado = REPOSO
+        self._estado: str = Actividad.REPOSO
         self._reposo_desde: float | None = None
         self._vigilante: asyncio.Task | None = None
         self._eventos: asyncio.Queue[dict] = asyncio.Queue()
@@ -485,9 +482,9 @@ class Anunciador(FrameProcessor):
                         await self.cancel_task(tarea)
             case RTVIServerMessageFrame(data=datos) if (estado := estado_del_mensaje(datos)):
                 self._estado = estado
-                self._reposo_desde = self._ahora() if estado == REPOSO else None
+                self._reposo_desde = self._ahora() if estado == Actividad.REPOSO else None
             case LLMFullResponseEndFrame() | InterruptionFrame() if (
-                self._estado == REPOSO and self._reposo_desde is None
+                self._estado == Actividad.REPOSO and self._reposo_desde is None
             ):
                 # Un aviso que no llegó a decir nada no cambia el estado: el Reposo vuelve a empezar.
                 self._reposo_desde = self._ahora()
