@@ -43,6 +43,7 @@ async def atender(
 
     cambios: asyncio.Queue[CambioDeEstado] = asyncio.Queue()
     darse_de_baja = None
+    reenvio: asyncio.Task | None = None
 
     async def reenviar_cambios():
         anterior = supervisor.cambio.estado
@@ -55,16 +56,18 @@ async def atender(
 
     @transporte.event_handler("on_client_connected")
     async def _conectado(_transporte, _cliente):
-        nonlocal darse_de_baja
+        nonlocal darse_de_baja, reenvio
         cambios.put_nowait(supervisor.cambio)
         darse_de_baja = supervisor.suscribir(cambios.put_nowait)
-        worker.create_task(reenviar_cambios())
+        reenvio = worker.create_task(reenviar_cambios())
         supervisor.dispositivo_conectado()
 
     @transporte.event_handler("on_client_disconnected")
     async def _desconectado(_transporte, _cliente):
         if darse_de_baja:
             darse_de_baja()
+        if reenvio:
+            await worker.cancel_task(reenvio)
         supervisor.dispositivo_desconectado()
         await worker.cancel()
 
