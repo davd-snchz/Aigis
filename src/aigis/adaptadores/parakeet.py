@@ -26,6 +26,12 @@ class SttParakeet(SegmentedSTTService):
     Un segmento sin palabras (o que no se pudo transcribir) acaba con
     `TranscriptionFinalizedFrame`: el Turno se cierra enseguida y sin respuesta,
     en vez de esperar al vigilante de fin de Turno.
+
+    Excepción a «las reglas del dominio van en processors propios»: cerrar el
+    Turno de un segmento vacío es una regla del Turno, pero solo el STT sabe que
+    un segmento ha acabado sin palabras; `SegmentedSTTService` no emite nada en
+    ese caso, así que un processor aparte no tendría qué observar. El falso
+    (`SttFalso`) hace lo mismo, y la costura 1 vigila la regla.
     """
 
     def __init__(self, *, url: str, al_agotar_plazo: Callable[[str], None] | None = None):

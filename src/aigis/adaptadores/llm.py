@@ -74,6 +74,11 @@ class LlmLocal(NvidiaLLMService):
         # de la respuesta *antes* de pasar la Interrupción al TTS. El TTS lo toma
         # como «ya no llega más texto» y dice lo que tenía a medias: la respuesta
         # descartada sonaría. El fin de una respuesta cancelada no se emite.
+        #
+        # Excepción a «las reglas del dominio van en processors propios»: es una
+        # regla de la Interrupción, pero solo aquí, en la tarea que genera, se sabe
+        # que la generación se está cancelando. Un processor aparte recibiría el fin
+        # por su cola sin poder distinguirlo del de una respuesta completa.
         tarea = asyncio.current_task()
         if isinstance(frame, LLMFullResponseEndFrame) and tarea and tarea.cancelling():
             return
