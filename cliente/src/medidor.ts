@@ -1,0 +1,73 @@
+/**
+ * Nivel del micro y de la voz del asistente, medido en el propio navegador.
+ *
+ * Da la amplitud que dibujan el eclipse y la onda, y el instante en que empieza a
+ * sonar la voz del asistente: la marca con la que el cliente mide la Latencia de
+ * respuesta con su propio reloj.
+ */
+
+export type Fuente = "micro" | "voz";
+
+/** RMS a partir del cual se considera que la voz del asistente ya suena. */
+const UMBRAL_DE_SONIDO = 0.005;
+
+export class Medidor {
+  private contexto: AudioContext | null = null;
+  private analizadores = new Map<Fuente, AnalyserNode>();
+  private niveles: Record<Fuente, number> = { micro: 0, voz: 0 };
+  private muestras = new Float32Array(1024);
+  private sonando = false;
+  private bucle = 0;
+
+  /** Se llama cuando la voz del asistente pasa de silencio a sonar, con `performance.now()`. */
+  alEmpezarAOirse: ((instante: number) => void) | null = null;
+
+  /** El navegador solo deja arrancar el audio tras un gesto: se llama al pulsar. */
+  reanudar(): void {
+    void this.asegurarContexto().resume();
+  }
+
+  escuchar(fuente: Fuente, pista: MediaStreamTrack): void {
+    const contexto = this.asegurarContexto();
+    const analizador = contexto.createAnalyser();
+    analizador.fftSize = this.muestras.length;
+    contexto.createMediaStreamSource(new MediaStream([pista])).connect(analizador);
+    this.analizadores.set(fuente, analizador);
+  }
+
+  /** Nivel suavizado de 0 a 1. */
+  nivel(fuente: Fuente): number {
+    return this.niveles[fuente];
+  }
+
+  private asegurarContexto(): AudioContext {
+    if (!this.contexto) {
+      this.contexto = new AudioContext();
+      this.bucle = requestAnimationFrame(this.medir);
+    }
+    return this.contexto;
+  }
+
+  private medir = () => {
+    for (const [fuente, analizador] of this.analizadores) {
+      analizador.getFloatTimeDomainData(this.muestras);
+      let suma = 0;
+      for (const m of this.muestras) suma += m * m;
+      const rms = Math.sqrt(suma / this.muestras.length);
+      const objetivo = Math.min(1, rms * 6);
+      const anterior = this.niveles[fuente];
+      this.niveles[fuente] = anterior + (objetivo - anterior) * (objetivo > anterior ? 0.5 : 0.15);
+      if (fuente === "voz") {
+        const suena = rms > UMBRAL_DE_SONIDO;
+        if (suena && !this.sonando) this.alEmpezarAOirse?.(performance.now());
+        this.sonando = suena;
+      }
+    }
+    this.bucle = requestAnimationFrame(this.medir);
+  };
+
+  cerrar(): void {
+    cancelAnimationFrame(this.bucle);
+    void this.contexto?.close();
+  }
+}

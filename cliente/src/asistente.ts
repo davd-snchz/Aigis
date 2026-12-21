@@ -1,0 +1,225 @@
+import { RTVIEvent, type BotOutputData, type Participant, type TranscriptData } from "@pipecat-ai/client-js";
+import { usePipecatClient, useRTVIClientEvent } from "@pipecat-ai/client-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { Medidor } from "./medidor";
+
+/** Señalización WebRTC del backend, en el mismo origen (en desarrollo, vía el proxy de Vite). */
+const OFERTA = "/api/offer";
+
+/**
+ * El micro con el procesado del navegador: el VAD, el turno y el STT corren en el servidor,
+ * que recibe la voz ya limpia (ADR 0001).
+ */
+const PROCESADO_DEL_MICRO: MediaTrackConstraints = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+};
+
+export type Conexion = "desconectado" | "conectando" | "conectado";
+
+/** Lo que manda el backend en un `server-message` con el estado del asistente. */
+type MensajeDeEstado = { tipo: "estado"; estado: string; motivo?: string };
+
+/** Lo que muestran el eclipse y la palabra del estado. */
+export type Visual =
+  | "desconectado"
+  | "conectando"
+  | "dormido"
+  | "despertando"
+  | "averia"
+  | "reposo"
+  | "escuchando"
+  | "pensando"
+  | "hablando";
+
+const VISUALES = new Set<string>(["dormido", "despertando", "averia", "reposo", "escuchando", "pensando", "hablando"]);
+
+/**
+ * Latencias de un Turno, medidas con el reloj del propio cliente: desde que se
+ * suelta hasta que llega la transcripción y hasta que empieza a sonar la respuesta.
+ * Nunca se restan marcas de dos máquinas.
+ */
+export type Latencias = {
+  transcripcion?: number;
+  respuesta?: number;
+  /** La respuesta se midió al llegar el aviso de que el asistente habla, no en el audio. */
+  respuestaPorAviso?: boolean;
+};
+
+export type Entrada = {
+  id: number;
+  quien: "usuario" | "asistente";
+  hora: Date;
+  texto: string;
+  latencias: Latencias;
+};
+
+/** Las marcas del Turno en curso, en `performance.now()` del cliente. */
+type Marcas = { soltar?: number; aviso?: number; audio?: number };
+
+let siguienteId = 0;
+
+export function useAsistente() {
+  const cliente = usePipecatClient();
+  const medidor = useMemo(() => new Medidor(), []);
+  const [conexion, setConexion] = useState<Conexion>("desconectado");
+  const [servidor, setServidor] = useState<MensajeDeEstado | null>(null);
+  const [pulsado, setPulsado] = useState(false);
+  const [transcribiendo, setTranscribiendo] = useState(false);
+  const [registro, setRegistro] = useState<Entrada[]>([]);
+  const pulsadoRef = useRef(false);
+  const conectandoRef = useRef(false);
+  const marcas = useRef<Marcas>({});
+  const usuarioActual = useRef<number | null>(null);
+  const asistenteActual = useRef<number | null>(null);
+
+  const actualizar = useCallback((id: number | null, cambio: (e: Entrada) => Entrada) => {
+    if (id === null) return;
+    setRegistro((r) => r.map((e) => (e.id === id ? cambio(e) : e)));
+  }, []);
+
+  const anotar = useCallback((entrada: Omit<Entrada, "id">) => {
+    const id = ++siguienteId;
+    setRegistro((r) => [...r, { ...entrada, id }]);
+    return id;
+  }, []);
+
+  /** La respuesta empieza a sonar: se apunta una vez por Turno, en la entrada del asistente. */
+  const apuntarRespuesta = useCallback(
+    (instante: number, porAviso: boolean) => {
+      const { soltar } = marcas.current;
+      if (soltar === undefined) return;
+      const respuesta = (instante - soltar) / 1000;
+      actualizar(asistenteActual.current, (e) =>
+        e.latencias.respuesta !== undefined ? e : { ...e, latencias: { ...e.latencias, respuesta, respuestaPorAviso: porAviso } },
+      );
+    },
+    [actualizar],
+  );
+
+  useEffect(() => {
+    medidor.alEmpezarAOirse = (instante) => {
+      if (marcas.current.soltar === undefined || marcas.current.audio !== undefined) return;
+      marcas.current.audio = instante;
+      apuntarRespuesta(instante, false);
+    };
+  }, [medidor, apuntarRespuesta]);
+
+  const conectar = useCallback(async () => {
+    if (!cliente || conectandoRef.current) return;
+    conectandoRef.current = true;
+    setConexion("conectando");
+    try {
+      await cliente.connect({ webrtcRequestParams: { endpoint: OFERTA } });
+      const micro = cliente.tracks().local.audio;
+      await micro?.applyConstraints(PROCESADO_DEL_MICRO);
+      if (micro) medidor.escuchar("micro", micro);
+    } catch (error) {
+      console.error("No se pudo conectar", error);
+      setConexion("desconectado");
+    } finally {
+      conectandoRef.current = false;
+    }
+  }, [cliente, medidor]);
+
+  // Abrir la app es conectarse: si el asistente estaba Dormido, Despierta.
+  useEffect(() => {
+    void conectar();
+  }, [conectar]);
+
+  useEffect(() => () => medidor.cerrar(), [medidor]);
+
+  useRTVIClientEvent(RTVIEvent.Connected, () => setConexion("conectado"));
+  useRTVIClientEvent(RTVIEvent.Disconnected, () => {
+    setConexion("desconectado");
+    setServidor(null);
+    setTranscribiendo(false);
+  });
+  useRTVIClientEvent(RTVIEvent.TrackStarted, (pista: MediaStreamTrack, participante?: Participant) => {
+    if (pista.kind === "audio" && !participante?.local) medidor.escuchar("voz", pista);
+  });
+  useRTVIClientEvent(RTVIEvent.ServerMessage, (datos: MensajeDeEstado) => {
+    if (datos?.tipo !== "estado") return;
+    setServidor(datos);
+    if (datos.estado !== "escuchando" && datos.estado !== "pensando" && datos.estado !== "hablando") {
+      // Fin del Turno (o pulsar y soltar sin decir nada): no hay más que esperar.
+      setTranscribiendo(false);
+      if (marcas.current.audio === undefined && marcas.current.aviso !== undefined) {
+        apuntarRespuesta(marcas.current.aviso, true);
+      }
+      marcas.current = {};
+      usuarioActual.current = asistenteActual.current = null;
+    }
+  });
+  useRTVIClientEvent(RTVIEvent.UserTranscript, (datos: TranscriptData) => {
+    if (!datos.final) return;
+    const ahora = performance.now();
+    const { soltar } = marcas.current;
+    const transcripcion = soltar === undefined ? undefined : (ahora - soltar) / 1000;
+    setTranscribiendo(false);
+    if (usuarioActual.current !== null) {
+      actualizar(usuarioActual.current, (e) => ({ ...e, texto: `${e.texto} ${datos.text}` }));
+    } else {
+      usuarioActual.current = anotar({ quien: "usuario", hora: new Date(), texto: datos.text, latencias: { transcripcion } });
+    }
+  });
+  useRTVIClientEvent(RTVIEvent.BotOutput, (datos: BotOutputData) => {
+    // Cada frase llega dos veces: al generarse («new») y al terminar de sonar («completed»).
+    if (datos.output_type !== "sentence" || datos.spoken_status === "completed") return;
+    if (asistenteActual.current !== null) {
+      actualizar(asistenteActual.current, (e) => ({ ...e, texto: `${e.texto} ${datos.text}` }));
+    } else {
+      asistenteActual.current = anotar({ quien: "asistente", hora: new Date(), texto: datos.text, latencias: {} });
+      // Si el audio sonó antes de que llegara el texto, se apunta ahora.
+      if (marcas.current.audio !== undefined) apuntarRespuesta(marcas.current.audio, false);
+    }
+  });
+  useRTVIClientEvent(RTVIEvent.BotStartedSpeaking, () => {
+    // Por si la voz no se oye (un TTS falso manda silencio): la llegada del aviso.
+    marcas.current.aviso ??= performance.now();
+  });
+
+  const pulsar = useCallback(() => {
+    if (!cliente || conexion !== "conectado" || pulsadoRef.current) return;
+    medidor.reanudar();
+    pulsadoRef.current = true;
+    setPulsado(true);
+    marcas.current = {};
+    usuarioActual.current = asistenteActual.current = null;
+    cliente.sendClientMessage("pulsar");
+  }, [cliente, conexion, medidor]);
+
+  const soltar = useCallback(() => {
+    if (!cliente || !pulsadoRef.current) return;
+    pulsadoRef.current = false;
+    setPulsado(false);
+    marcas.current = { soltar: performance.now() };
+    if (servidor?.estado === "reposo" || servidor?.estado === "escuchando" || servidor?.estado === "hablando" || servidor?.estado === "pensando") {
+      setTranscribiendo(true);
+    }
+    cliente.sendClientMessage("soltar");
+  }, [cliente, servidor]);
+
+  const dormir = useCallback(() => void fetch("/api/dormir", { method: "POST" }), []);
+  const reintentar = useCallback(() => void fetch("/api/reintentar", { method: "POST" }), []);
+
+  let visual: Visual = conexion === "conectado" ? "conectando" : conexion;
+  if (conexion === "conectado" && servidor && VISUALES.has(servidor.estado)) visual = servidor.estado as Visual;
+
+  return {
+    conexion,
+    visual,
+    motivo: servidor?.motivo,
+    pulsado,
+    transcribiendo,
+    registro,
+    medidor,
+    conectar,
+    pulsar,
+    soltar,
+    dormir,
+    reintentar,
+  };
+}

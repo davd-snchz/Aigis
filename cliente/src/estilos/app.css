@@ -1,50 +1,580 @@
-/* Mínimo y provisional: la PWA con la marca (variante D) llega en otro ticket. */
+/* Variante D, «Noche + eclipse» (#17): panel nocturno con el eclipse como indicador de
+   estado. Todos los valores salen de los tokens de la marca (tokens.css, generado desde
+   brand/tokens.json); los grises intermedios del tema oscuro son mezclas de esos tokens.
+   El rojo eclipse solo es adorno (regla superior, borde del eclipse, tachado): nunca texto. */
+
 :root {
+  --grano: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+/* Oscuro (por defecto): la sección «fría» de la marca. */
+:root,
+:root[data-tema="oscuro"] {
   color-scheme: dark;
-  font-family: system-ui, sans-serif;
-  background: #0a0a0a;
-  color: #fafafa;
+  --fondo: var(--role-bg-cold);
+  --texto: var(--role-text-on-cold);
+  --texto-2: var(--role-text-muted-on-cold);
+  --regla: color-mix(in srgb, var(--color-paper) 9%, var(--color-ink));
+  --regla-2: color-mix(in srgb, var(--color-paper) 16%, var(--color-ink));
+  --sostenido: color-mix(in srgb, var(--color-paper) 3%, var(--color-ink));
+  --apagado: color-mix(in srgb, var(--color-paper) 22%, var(--color-ink));
 }
 
-main {
-  max-width: 40rem;
-  margin: 0 auto;
-  padding: 2rem 1rem;
-  display: grid;
-  gap: 2rem;
+:root[data-tema="claro"] {
+  color-scheme: light;
+  --fondo: var(--role-bg);
+  --texto: var(--role-text);
+  --texto-2: var(--role-text-muted);
+  --regla: var(--role-border);
+  --regla-2: color-mix(in srgb, var(--color-ink) 16%, var(--color-paper));
+  --sostenido: var(--role-bg-subtle);
+  --apagado: color-mix(in srgb, var(--color-ink) 22%, var(--color-paper));
 }
 
-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
+* {
+  box-sizing: border-box;
 }
 
-.estado {
-  font-style: italic;
-  color: #a3a3a3;
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  font: var(--font-size-body) / var(--font-leading-body) var(--font-family-text);
+  color: var(--texto);
+  background: var(--fondo);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  transition: background 0.3s, color 0.3s;
+}
+
+::selection {
+  background: var(--role-selection);
+  color: var(--color-paper);
 }
 
 button {
   font: inherit;
-  padding: 3rem 1rem;
-  border-radius: 6px;
-  border: 1px solid #555;
-  background: #171717;
   color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+}
+
+.mono {
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-meta);
+  letter-spacing: var(--font-tracking-label);
+  text-transform: uppercase;
+}
+
+.serif {
+  font-family: var(--font-family-accent);
+  font-style: italic;
+  font-weight: var(--font-weight-regular);
+  letter-spacing: var(--font-tracking-accent);
+}
+
+/* ---------- disposición ---------- */
+
+.app {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  grid-template-rows: auto 1fr;
+}
+
+:root[data-tema="claro"] .app::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--grano);
+  opacity: var(--texture-grain-opacity);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+.regla-superior {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--border-top-rule);
+  background: var(--role-accent);
+  z-index: 5;
+}
+
+/* ---------- barra superior ---------- */
+
+.barra {
+  position: relative;
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 20px 28px;
+  border-bottom: var(--border-hairline) solid var(--regla);
+  margin-top: var(--border-top-rule);
+}
+
+.barra .marca svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.barra .nombre {
+  font-weight: var(--font-weight-bold);
+}
+
+.barra .hueco {
+  flex: 1;
+}
+
+.boton {
+  border: var(--border-hairline) solid var(--regla-2);
+  border-radius: var(--radius-button);
+  padding: var(--space-1) 12px;
+  white-space: nowrap;
+}
+
+.boton:hover:not(:disabled) {
+  border-color: var(--texto);
+}
+
+.boton:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.boton.tema {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.boton.tema svg {
+  width: 16px;
+  height: 16px;
+}
+
+.interruptor {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.interruptor:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.interruptor .pista {
+  width: 44px;
+  height: 24px;
+  border: var(--border-hairline) solid var(--texto-2);
+  border-radius: var(--radius-round);
+  position: relative;
+}
+
+.interruptor .pista::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--texto);
+  transition: left 0.2s;
+}
+
+.interruptor[aria-pressed="true"] .pista::after {
+  left: 23px;
+}
+
+/* ---------- escenario ---------- */
+
+.escenario {
+  container-type: inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 28px var(--space-6) 90px;
+  border-right: var(--border-hairline) solid var(--regla);
   touch-action: none;
+  -webkit-user-select: none;
   user-select: none;
+  cursor: pointer;
+  min-height: 0;
+  overflow: hidden;
+  transition: background 0.2s;
 }
 
-button.pulsado {
-  background: #262626;
-  border-color: #fafafa;
+.escenario.sostenido {
+  background: var(--sostenido);
 }
 
-.conversacion p {
-  min-height: 1.5em;
+.esquina {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-6);
+  right: var(--space-6);
+  color: var(--texto-2);
 }
 
-.usuario {
-  color: #a3a3a3;
+.heroe {
+  display: flex;
+  align-items: center;
+  gap: 3cqi;
+}
+
+.contenedor-eclipse {
+  width: clamp(110px, 26cqi, 230px);
+  aspect-ratio: 1;
+  flex: none;
+}
+
+.palabra {
+  margin-left: calc(clamp(110px, 26cqi, 230px) * 0.24);
+  font-size: clamp(40px, 10.5cqi, 124px);
+  line-height: var(--font-leading-display);
+  position: relative;
+  display: inline-block;
+}
+
+.onda {
+  width: 100%;
+  height: 110px;
+  margin: 20px 0 var(--space-1);
+  color: var(--texto);
+}
+
+.escenario:has(.eclipse.desconectado) .onda,
+.escenario:has(.eclipse.dormido) .onda {
+  color: var(--apagado);
+}
+
+.frase {
+  font-size: var(--font-size-body-l);
+  line-height: 1.4;
+  min-height: 84px;
+  max-width: 760px;
+}
+
+.frase .usuario {
+  color: var(--texto-2);
+  font-size: var(--font-size-body-s);
+}
+
+.averia p {
+  margin: 0 0 var(--space-2);
+  color: var(--texto-2);
+  font-size: var(--font-size-body);
+}
+
+.primer-plano {
+  display: none;
+  color: var(--texto-2);
+}
+
+/* ---------- eclipse ---------- */
+
+.eclipse {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.eclipse .orbita {
+  fill: none;
+  stroke: var(--regla-2);
+  stroke-dasharray: 2 8;
+}
+
+.eclipse .sol {
+  fill: none;
+  stroke: var(--texto);
+  stroke-width: 2.4;
+  transition: stroke 0.3s;
+}
+
+.eclipse .borde {
+  fill: var(--role-accent);
+  transition: opacity 0.3s;
+}
+
+.eclipse .luna {
+  fill: var(--texto);
+  transition: transform 0.7s cubic-bezier(0.6, 0, 0.2, 1), fill 0.3s;
+}
+
+.eclipse .giro {
+  transform-origin: 200px 200px;
+}
+
+.eclipse .rayos line {
+  stroke: var(--texto);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* Escuchando: la luna se aparta y el sol late con la voz del usuario. */
+.eclipse.escuchando .luna {
+  transform: translateX(150px);
+}
+
+.eclipse.escuchando .borde {
+  opacity: 0;
+}
+
+/* Pensando: el eclipse gira. */
+.eclipse.pensando .giro {
+  animation: giro 2.4s linear infinite;
+}
+
+/* Despertando (y conectando): la luna va y viene y el borde se enciende poco a poco. */
+.eclipse.despertando .luna,
+.eclipse.conectando .luna {
+  animation: despertar 2.4s ease-in-out infinite;
+}
+
+.eclipse.despertando .borde,
+.eclipse.conectando .borde {
+  animation: latir 2.4s ease-in-out infinite;
+}
+
+/* Dormido: eclipse total y apagado, sin borde. */
+.eclipse.dormido .luna {
+  transform: translateX(-33px);
+  fill: var(--apagado);
+}
+
+.eclipse.dormido .sol {
+  stroke: var(--apagado);
+}
+
+.eclipse.dormido .borde {
+  opacity: 0;
+}
+
+/* Avería: el sol roto y la luna desplazada, solo en contorno. */
+.eclipse.averia .sol {
+  stroke-dasharray: 3 11;
+  stroke: var(--texto-2);
+}
+
+.eclipse.averia .luna {
+  transform: translate(46px, 40px);
+  fill: none;
+  stroke: var(--texto-2);
+  stroke-width: 2;
+}
+
+.eclipse.averia .borde {
+  opacity: 0.35;
+}
+
+/* Sin conexión: el eclipse apagado, a trazos. */
+.eclipse.desconectado .luna {
+  fill: none;
+  stroke: var(--apagado);
+  stroke-width: 2;
+  stroke-dasharray: 6 8;
+}
+
+.eclipse.desconectado .sol {
+  stroke: var(--apagado);
+}
+
+.eclipse.desconectado .borde {
+  opacity: 0;
+}
+
+@keyframes giro {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes despertar {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(70px);
+  }
+}
+
+@keyframes latir {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* ---------- columna ---------- */
+
+.columna {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.seccion {
+  padding: 20px 28px;
+  border-bottom: var(--border-hairline) solid var(--regla);
+}
+
+.seccion h3 {
+  margin: 0 0 12px;
+  font-weight: var(--font-weight-regular);
+  color: var(--texto-2);
+}
+
+.bucle {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.bucle div {
+  border-top: 2px solid var(--regla-2);
+  padding-top: 6px;
+  color: var(--apagado);
+  transition: all 0.2s;
+}
+
+.bucle div.activa {
+  border-top-color: var(--texto);
+  color: var(--texto);
+}
+
+.vacio {
+  color: var(--texto-2);
+  font-size: var(--font-size-body-s);
+}
+
+.registro {
+  flex: 1;
+  overflow: auto;
+  padding: 12px 28px 90px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: var(--font-size-body-s);
+}
+
+.registro .meta {
+  color: var(--texto-2);
+}
+
+/* Sin teclado físico (móvil) no se menciona el espacio. */
+@media (hover: none) {
+  .solo-teclado {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---------- móvil: todo en una columna ---------- */
+
+@media (max-width: 800px) {
+  body {
+    overflow: auto;
+  }
+
+  .app {
+    position: relative;
+    display: block;
+    min-height: 100%;
+  }
+
+  .barra {
+    flex-wrap: wrap;
+    padding: var(--space-2) 20px;
+    row-gap: 14px;
+  }
+
+  /* Primera fila: la marca y el tema; segunda: el modo, Callar y dormir. */
+  .barra::after {
+    content: "";
+    flex-basis: 100%;
+    order: 4;
+  }
+
+  .barra .tema {
+    order: 3;
+  }
+
+  .barra .tema span {
+    display: none;
+  }
+
+  .interruptor {
+    order: 5;
+  }
+
+  .barra .callar {
+    order: 6;
+    margin-left: auto;
+  }
+
+  .barra .dormir {
+    order: 7;
+  }
+
+  .escenario {
+    min-height: 66vh;
+    padding: 56px 20px var(--space-6);
+    border-right: 0;
+    border-bottom: var(--border-hairline) solid var(--regla);
+  }
+
+  .esquina {
+    left: 20px;
+    right: 20px;
+  }
+
+  .heroe {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .palabra {
+    margin-left: 0;
+    font-size: clamp(44px, 14cqi, 96px);
+  }
+
+  .primer-plano {
+    display: block;
+    position: absolute;
+    left: 20px;
+    bottom: var(--space-2);
+  }
+
+  .seccion,
+  .registro {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  .registro {
+    padding-bottom: var(--space-6);
+  }
 }

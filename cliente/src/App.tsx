@@ -1,144 +1,236 @@
-import { RTVIEvent, type BotOutputData, type TranscriptData } from "@pipecat-ai/client-js";
-import { usePipecatClient, useRTVIClientEvent } from "@pipecat-ai/client-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import marcaPequena from "@marca/assets/mark-eclipse-small.svg?raw";
+import { useEffect, useState, type PointerEvent } from "react";
 
-/** Señalización WebRTC del backend, en el mismo origen (en desarrollo, vía el proxy de Vite). */
-const OFERTA = "/api/offer";
+import { useAsistente, type Entrada, type Latencias, type Visual } from "./asistente";
+import { Eclipse } from "./Eclipse";
+import { Onda } from "./Onda";
+import { useTema } from "./tema";
 
-/**
- * El micro con el procesado del navegador: el VAD, el turno y el STT corren en el servidor,
- * que recibe la voz ya limpia (ADR 0001).
- */
-const PROCESADO_DEL_MICRO: MediaTrackConstraints = {
-  echoCancellation: true,
-  noiseSuppression: true,
-  autoGainControl: true,
+const PALABRA: Record<Visual, string> = {
+  desconectado: "sin conexión",
+  conectando: "conectando",
+  dormido: "dormido",
+  despertando: "despertando",
+  averia: "avería",
+  reposo: "en reposo",
+  escuchando: "escuchando",
+  pensando: "pensando",
+  hablando: "hablando",
 };
 
-type Conexion = "desconectado" | "conectando" | "conectado";
+const INDICACION: Record<Visual, string> = {
+  desconectado: "toca para conectar",
+  conectando: "conectando con el asistente…",
+  dormido: "sin modelos cargados · pulsa para despertar",
+  despertando: "cargando los modelos · aún no escucha",
+  averia: "los modelos no arrancan",
+  reposo: "mantén pulsado en cualquier parte del panel",
+  escuchando: "suelta para terminar tu Turno",
+  pensando: "mantén pulsado para hablar",
+  hablando: "mantén pulsado para hablar",
+};
 
-/** Lo que manda el backend en un `server-message` con el estado del asistente. */
-type MensajeDeEstado = { tipo: "estado"; estado: string; motivo?: string };
+/**
+ * La marca pequeña (para ≤ 24 px, con el borde más grueso) en el color del texto del
+ * tema: viene en tinta, y en el tema oscuro tiene que ir en papel.
+ */
+const MARCA = marcaPequena.replaceAll("#0A0A0A", "currentColor");
+
+/** Las etapas del Bucle de voz, en orden. */
+const ETAPAS = ["escuchar", "transcribir", "pensar", "hablar"] as const;
+
+/** El nombre del producto sale del manifest, que el backend rellena con `nombre_producto`. */
+function useNombreDelProducto(): string {
+  const [nombre, setNombre] = useState("");
+  useEffect(() => {
+    fetch("/manifest.webmanifest")
+      .then((r) => r.json())
+      .then((m: { name?: string }) => {
+        setNombre(m.name ?? "");
+        document.title = m.name ?? "";
+      })
+      .catch(() => undefined);
+  }, []);
+  return nombre;
+}
 
 export function App() {
-  const cliente = usePipecatClient();
-  const [conexion, setConexion] = useState<Conexion>("desconectado");
-  const [estado, setEstado] = useState<MensajeDeEstado | null>(null);
-  const [pulsado, setPulsado] = useState(false);
-  const [transcribiendo, setTranscribiendo] = useState(false);
-  const [frase, setFrase] = useState("");
-  const [respuesta, setRespuesta] = useState("");
-  const pulsadoRef = useRef(false);
-
-  const conectar = useCallback(async () => {
-    if (!cliente) return;
-    setConexion("conectando");
-    try {
-      await cliente.connect({ webrtcRequestParams: { endpoint: OFERTA } });
-      const micro = cliente.tracks().local.audio;
-      await micro?.applyConstraints(PROCESADO_DEL_MICRO);
-      console.info("Micro:", micro?.getSettings());
-    } catch (error) {
-      console.error("No se pudo conectar", error);
-      setConexion("desconectado");
-    }
-  }, [cliente]);
-
-  useRTVIClientEvent(RTVIEvent.Connected, () => setConexion("conectado"));
-  useRTVIClientEvent(RTVIEvent.Disconnected, () => {
-    setConexion("desconectado");
-    setEstado(null);
-  });
-  useRTVIClientEvent(RTVIEvent.ServerMessage, (datos: MensajeDeEstado) => {
-    if (datos?.tipo !== "estado") return;
-    setEstado(datos);
-    // Soltar sin haber dicho nada: no hay frase que esperar.
-    if (datos.estado === "reposo") setTranscribiendo(false);
-  });
-  useRTVIClientEvent(RTVIEvent.UserTranscript, (datos: TranscriptData) => {
-    if (!datos.final) return;
-    setTranscribiendo(false);
-    setFrase(datos.text);
-    setRespuesta("");
-  });
-  useRTVIClientEvent(RTVIEvent.BotOutput, (datos: BotOutputData) => {
-    // Cada frase llega dos veces: al generarse («new») y al terminar de sonar («completed»).
-    if (datos.output_type !== "sentence" || datos.spoken_status === "completed") return;
-    setRespuesta((anterior) => (anterior ? `${anterior} ${datos.text}` : datos.text));
-  });
-
-  const pulsar = useCallback(() => {
-    if (!cliente || conexion !== "conectado" || pulsadoRef.current) return;
-    pulsadoRef.current = true;
-    setPulsado(true);
-    cliente.sendClientMessage("pulsar");
-  }, [cliente, conexion]);
-
-  const soltar = useCallback(() => {
-    if (!cliente || !pulsadoRef.current) return;
-    pulsadoRef.current = false;
-    setPulsado(false);
-    setTranscribiendo(true);
-    setFrase("");
-    cliente.sendClientMessage("soltar");
-  }, [cliente]);
+  const asistente = useAsistente();
+  const { visual, conexion, pulsado, transcribiendo, registro, medidor } = asistente;
+  const [tema, cambiarTema] = useTema();
+  const nombre = useNombreDelProducto();
 
   // Mantener pulsado el espacio, con la app enfocada.
   useEffect(() => {
     const abajo = (evento: KeyboardEvent) => {
-      if (evento.code !== "Space" || evento.repeat) return;
+      if (evento.code !== "Space") return;
       evento.preventDefault();
-      pulsar();
+      if (!evento.repeat) asistente.pulsar();
     };
     const arriba = (evento: KeyboardEvent) => {
       if (evento.code !== "Space") return;
       evento.preventDefault();
-      soltar();
+      asistente.soltar();
     };
     window.addEventListener("keydown", abajo);
     window.addEventListener("keyup", arriba);
-    window.addEventListener("blur", soltar);
+    window.addEventListener("blur", asistente.soltar);
     return () => {
       window.removeEventListener("keydown", abajo);
       window.removeEventListener("keyup", arriba);
-      window.removeEventListener("blur", soltar);
+      window.removeEventListener("blur", asistente.soltar);
     };
-  }, [pulsar, soltar]);
+  }, [asistente.pulsar, asistente.soltar]);
+
+  // Todo el escenario sirve para pulsar y mantener.
+  const pulsarEscenario = (evento: PointerEvent<HTMLElement>) => {
+    if (evento.button !== 0 || (evento.target as HTMLElement).closest("button")) return;
+    if (conexion === "desconectado") {
+      void asistente.conectar();
+      return;
+    }
+    evento.currentTarget.setPointerCapture(evento.pointerId);
+    asistente.pulsar();
+  };
+
+  const etapa = transcribiendo
+    ? "transcribir"
+    : ({ escuchando: "escuchar", pensando: "pensar", hablando: "hablar" } as Partial<Record<Visual, string>>)[visual];
+  const ultimoUsuario = [...registro].reverse().find((e) => e.quien === "usuario");
+  const ultimoAsistente = [...registro].reverse().find((e) => e.quien === "asistente");
+  const respuestaVigente = ultimoAsistente && (!ultimoUsuario || ultimoAsistente.id > ultimoUsuario.id);
+  const despierto = ["reposo", "escuchando", "pensando", "hablando"].includes(visual);
 
   return (
-    <main>
-      <header>
-        <h1>Aigis</h1>
-        <p className="estado" aria-live="polite">
-          {conexion === "conectado" ? (estado?.estado ?? "…") : conexion}
-          {estado?.motivo && <span className="motivo"> — {estado.motivo}</span>}
-        </p>
+    <div className="app">
+      <div className="regla-superior" />
+      <header className="barra">
+        <span className="marca" aria-hidden="true" dangerouslySetInnerHTML={{ __html: MARCA }} />
+        <span className="nombre">{nombre}</span>
+        <span className="hueco" />
+        <button
+          className="interruptor mono"
+          disabled
+          aria-pressed={false}
+          title="El modo manos libres llega más adelante"
+        >
+          <span>Push-to-talk</span>
+          <span className="pista" />
+          <span>Manos libres</span>
+        </button>
+        <button className="boton mono callar" disabled title="Callar (Esc) llega con la Interrupción">
+          Callar
+        </button>
+        <button className="boton mono dormir" onClick={asistente.dormir} disabled={!despierto && visual !== "despertando"}>
+          Dormir
+        </button>
+        <button className="boton mono tema" onClick={cambiarTema} title="Cambiar tema (T)">
+          {tema === "oscuro" ? <IconoSol /> : <IconoLuna />}
+          <span>{tema === "oscuro" ? "Claro" : "Oscuro"}</span>
+        </button>
       </header>
 
-      {conexion === "desconectado" ? (
-        <button className="conectar" onClick={conectar}>
-          Conectar
-        </button>
-      ) : (
-        <button
-          className={pulsado ? "pulsar pulsado" : "pulsar"}
-          disabled={conexion !== "conectado"}
-          onPointerDown={(evento) => {
-            evento.currentTarget.setPointerCapture(evento.pointerId);
-            pulsar();
-          }}
-          onPointerUp={soltar}
-          onPointerCancel={soltar}
-          onContextMenu={(evento) => evento.preventDefault()}
-        >
-          {pulsado ? "Hablando…" : "Mantén pulsado (o el espacio) para hablar"}
-        </button>
-      )}
+      <main
+        className={pulsado ? "escenario sostenido" : "escenario"}
+        onPointerDown={pulsarEscenario}
+        onPointerUp={asistente.soltar}
+        onPointerCancel={asistente.soltar}
+        onContextMenu={(evento) => evento.preventDefault()}
+      >
+        <div className="esquina mono">
+          {INDICACION[visual]}
+          {["reposo", "pensando", "hablando"].includes(visual) && <span className="solo-teclado"> · espacio</span>}
+        </div>
+        <div className="heroe">
+          <div className="contenedor-eclipse">
+            <Eclipse visual={visual} medidor={medidor} />
+          </div>
+          <span className="palabra serif" aria-live="polite">
+            {PALABRA[visual]}
+          </span>
+        </div>
+        <Onda visual={visual} medidor={medidor} />
+        <div className="frase">
+          {visual === "averia" ? (
+            <div className="averia">
+              <p>{asistente.motivo}</p>
+              <button className="boton mono" onClick={asistente.reintentar}>
+                Reintentar
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="usuario">{transcribiendo ? "transcribiendo…" : (ultimoUsuario?.texto ?? "")}</div>
+              {respuestaVigente && <div>{ultimoAsistente.texto}</div>}
+            </>
+          )}
+        </div>
+        <div className="primer-plano mono">la app solo funciona en primer plano</div>
+      </main>
 
-      <section className="conversacion">
-        <p className="usuario">{transcribiendo ? <em>transcribiendo…</em> : frase}</p>
-        <p className="asistente">{respuesta}</p>
-      </section>
-    </main>
+      <aside className="columna">
+        <section className="seccion">
+          <h3 className="mono">Bucle de voz</h3>
+          <div className="bucle mono">
+            {ETAPAS.map((e) => (
+              <div key={e} className={e === etapa ? "activa" : undefined}>
+                {e}
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="seccion">
+          <h3 className="mono">Delegaciones</h3>
+          <div className="vacio">Nada delegado.</div>
+        </section>
+        <section className="registro" aria-label="Registro de la conversación">
+          {[...registro].reverse().map((entrada) => (
+            <EntradaDelRegistro key={entrada.id} entrada={entrada} nombre={nombre} />
+          ))}
+        </section>
+      </aside>
+    </div>
+  );
+}
+
+const hora = (d: Date) => d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const segundos = (s: number) => `${s.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} s`;
+
+function latencias(l: Latencias): string[] {
+  const partes = [];
+  if (l.transcripcion !== undefined) partes.push(`transcrito en ${segundos(l.transcripcion)}`);
+  if (l.respuesta !== undefined) partes.push(`${l.respuestaPorAviso ? "aviso de voz" : "primer audio"} en ${segundos(l.respuesta)}`);
+  return partes;
+}
+
+function EntradaDelRegistro({ entrada, nombre }: { entrada: Entrada; nombre: string }) {
+  const quien = entrada.quien === "usuario" ? "Tú" : nombre;
+  return (
+    <div className="entrada">
+      <div className="mono meta">{[quien, hora(entrada.hora), ...latencias(entrada.latencias)].join(" · ")}</div>
+      {entrada.texto}
+    </div>
+  );
+}
+
+function IconoSol() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.2" />
+      <path
+        d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6 13 13M3 13l1.4-1.4M11.6 4.4 13 3"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function IconoLuna() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M13 10.2A5.6 5.6 0 0 1 5.8 3a5.6 5.6 0 1 0 7.2 7.2Z" fill="none" stroke="currentColor" strokeWidth="1.2" />
+    </svg>
   );
 }
