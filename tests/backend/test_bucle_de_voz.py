@@ -9,6 +9,7 @@ import asyncio
 
 from aigis.adaptadores import llm, parakeet, qwentts
 from aigis.servidores import VOZ_PERSONA
+from aigis.umbrales import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
 from tests.backend.backend import backend_en_marcha, esperar_hasta
 from tests.backend.test_caidas import matar
 
@@ -48,6 +49,8 @@ async def test_la_respuesta_del_llm_se_oye_con_la_voz_de_la_persona(instalacion)
     assert peticion["messages"][0]["role"] == "system"
     assert peticion["messages"][-1] == {"role": "user", "content": "hola qué tal"}
     assert peticion["stream"] is True
+    # La respuesta cabe en lo que el recorte del contexto le deja libre.
+    assert peticion["max_tokens"] == RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
     habla = instalacion.registro("habla")
     assert [h["input"] for h in habla] == ["Hola.", "Todo bien por aquí."]
     assert all(h["voice"] == VOZ_PERSONA and h["response_format"] == "pcm" for h in habla)

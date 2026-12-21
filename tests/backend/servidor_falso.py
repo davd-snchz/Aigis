@@ -107,7 +107,12 @@ class Manejador(BaseHTTPRequestHandler):
 
     def conversar(self, peticion: dict) -> None:
         # Como llama-server con `stream: true`: eventos SSE con deltas y `[DONE]`.
-        apuntar("chat", messages=peticion["messages"], stream=peticion.get("stream", False))
+        apuntar(
+            "chat",
+            messages=peticion["messages"],
+            stream=peticion.get("stream", False),
+            max_tokens=peticion.get("max_tokens", peticion.get("max_completion_tokens")),
+        )
         tool = CONTROL / "llama-server.tool"
         if tool.exists():
             llamada = json.loads(tool.read_text())

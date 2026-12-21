@@ -16,6 +16,8 @@ from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.processors.frame_processor import FrameDirection
 from pipecat.services.nvidia.llm import NvidiaLLMService
 
+from aigis.umbrales import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
+
 MODELO = "local"
 """llama-server sirve un único modelo e ignora el `model` de la petición."""
 
@@ -42,7 +44,13 @@ class LlmLocal(NvidiaLLMService):
     ):
         super().__init__(
             base_url=f"{url.rstrip('/')}/v1",
-            settings=NvidiaLLMService.Settings(model=MODELO, system_instruction=system_instruction),
+            settings=NvidiaLLMService.Settings(
+                model=MODELO,
+                system_instruction=system_instruction,
+                # La respuesta no pasa de lo que el recorte del contexto le deja libre.
+                # llama-server lee `max_tokens`, no `max_completion_tokens`.
+                max_tokens=RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA,
+            ),
         )
         self._al_agotar_plazo = al_agotar_plazo
         """Pasado el plazo, el servidor se da por caído (lo reinicia el supervisor)."""
