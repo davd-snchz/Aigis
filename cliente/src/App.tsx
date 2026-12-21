@@ -169,7 +169,9 @@ export function App() {
             </div>
           ) : (
             <>
-              <div className="usuario">{transcribiendo ? "transcribiendo…" : (ultimoUsuario?.texto ?? "")}</div>
+              <div className="usuario">
+                {transcribiendo ? "transcribiendo…" : ultimoUsuario && <TextoDeLaEntrada entrada={ultimoUsuario} />}
+              </div>
               {respuestaVigente && <div>{ultimoAsistente.texto}</div>}
             </>
           )}
@@ -218,8 +220,23 @@ function EntradaDelRegistro({ entrada, nombre }: { entrada: Entrada; nombre: str
   return (
     <div className="entrada">
       <div className="mono meta">{[quien, hora(entrada.hora), ...latencias(entrada.latencias)].join(" · ")}</div>
-      {entrada.texto}
+      <TextoDeLaEntrada entrada={entrada} />
     </div>
+  );
+}
+
+/** El texto de una entrada, con «+» delante de lo que se le unió (Unión de Turnos). */
+function TextoDeLaEntrada({ entrada }: { entrada: Entrada }) {
+  return (
+    <>
+      {entrada.texto}
+      {entrada.unido?.map((parte, i) => (
+        <span key={i}>
+          {" "}
+          <span className="union">+</span> {parte}
+        </span>
+      ))}
+    </>
   );
 }
 

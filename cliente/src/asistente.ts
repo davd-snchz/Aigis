@@ -23,6 +23,12 @@ export type Conexion = "desconectado" | "conectando" | "conectado";
 /** Lo que manda el backend en un `server-message` con el estado del asistente. */
 type MensajeDeEstado = { tipo: "estado"; estado: string; motivo?: string };
 
+/**
+ * Los otros `server-message` del backend: el Turno del asistente interrumpido tal
+ * como queda (lo dicho y «—», o vacío si no llegó a decir nada) y la Unión de Turnos.
+ */
+type MensajeDelServidor = MensajeDeEstado | { tipo: "corte"; texto: string } | { tipo: "union"; texto: string };
+
 /** Lo que muestran el eclipse y la palabra del estado. */
 export type Visual =
   | "desconectado"
@@ -56,6 +62,8 @@ export type Entrada = {
   quien: "usuario" | "asistente";
   hora: Date;
   texto: string;
+  /** Lo que se le unió después (Unión de Turnos): se muestra tras un «+». */
+  unido?: string[];
   latencias: Latencias;
 };
 
@@ -66,6 +74,16 @@ const TACHADO_MS = 1500;
 type Marcas = { soltar?: number; aviso?: number; audio?: number };
 
 let siguienteId = 0;
+
+/** Funde el último Turno del usuario con el anterior; `alUnir` recibe el id del que queda. */
+function unirAlTurnoAnterior(registro: Entrada[], alUnir: (id: number) => void): Entrada[] {
+  const usuario = registro.flatMap((e, i) => (e.quien === "usuario" ? [i] : []));
+  if (usuario.length < 2) return registro;
+  const [anterior, ultimo] = [registro[usuario.at(-2)!], registro[usuario.at(-1)!]];
+  const unido = { ...anterior, unido: [...(anterior.unido ?? []), ultimo.texto, ...(ultimo.unido ?? [])], latencias: ultimo.latencias };
+  alUnir(unido.id);
+  return registro.filter((e) => e !== ultimo).map((e) => (e === anterior ? unido : e));
+}
 
 export function useAsistente() {
   const cliente = usePipecatClient();
@@ -163,7 +181,20 @@ export function useAsistente() {
     altavoz.reproducir(pista);
     medidor.escuchar("voz", pista);
   });
-  useRTVIClientEvent(RTVIEvent.ServerMessage, (datos: MensajeDeEstado) => {
+  useRTVIClientEvent(RTVIEvent.ServerMessage, (datos: MensajeDelServidor) => {
+    if (datos?.tipo === "corte") {
+      // La app mostraba las frases según se generaban: se quedan solo las dichas.
+      setRegistro((r) => {
+        const ultima = r[r.length - 1];
+        if (ultima?.quien !== "asistente") return r;
+        return datos.texto ? [...r.slice(0, -1), { ...ultima, texto: datos.texto }] : r.slice(0, -1);
+      });
+      return;
+    }
+    if (datos?.tipo === "union") {
+      setRegistro((r) => unirAlTurnoAnterior(r, (id) => (usuarioActual.current = id)));
+      return;
+    }
     if (datos?.tipo !== "estado") return;
     setServidor(datos);
     if (datos.estado !== "escuchando" && datos.estado !== "pensando" && datos.estado !== "hablando") {
