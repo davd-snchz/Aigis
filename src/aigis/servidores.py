@@ -114,6 +114,15 @@ class Proceso:
         """Vuelve cuando el proceso termina, con su código de salida."""
         return await self._proceso.wait()
 
+    @property
+    def terminado(self) -> bool:
+        return self._proceso.returncode is not None
+
+    def matar(self) -> None:
+        """SIGKILL sin más: para un servidor colgado, que quizá no atienda a SIGTERM."""
+        if self._proceso.returncode is None:
+            self._proceso.kill()
+
     async def parar(self, esperar) -> None:
         """SIGTERM y, si no ha terminado a los 5 s (medidos con `esperar`), SIGKILL."""
         if self._proceso.returncode is None:

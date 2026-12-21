@@ -33,6 +33,7 @@ def crear_app(
         await supervisor.cerrar()
 
     app = FastAPI(title=configuracion.nombre_producto, lifespan=ciclo_de_vida)
+    app.state.supervisor = supervisor
 
     @app.get("/api/estado")
     async def estado() -> dict:

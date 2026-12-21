@@ -150,3 +150,35 @@ async def test_reconectar_un_dispositivo_saca_de_la_averia(instalacion):
         await backend.conectar_dispositivo()
 
         await backend.esperar_estado("despierto")
+
+
+async def test_un_timeout_del_adaptador_cuenta_como_caida(instalacion):
+    async with backend_en_marcha(instalacion) as backend:
+        await backend.conectar_dispositivo()
+        await backend.esperar_estado("despierto")
+        colgado = arranques_de(instalacion, "tts-server")[-1]["pid"]
+        instalacion.controlar("tts-server", "cuelga")
+
+        backend.supervisor.servidor_caido("tts", "el TTS no contestó a tiempo")
+
+        await backend.esperar_estado("despertando")
+        await esperar_hasta(lambda: not vivo(colgado))
+        instalacion.controlar("tts-server", "cuelga", activo=False)
+        await esperar_hasta(backend.reloj.hay_esperas)
+        backend.reloj.avanzar(1)
+        await backend.esperar_estado("despierto")
+        assert len(arranques_de(instalacion, "tts-server")) == 2
+        assert len(instalacion.registro("voz")) == 2
+
+
+async def test_los_timeouts_del_adaptador_tambien_llevan_a_la_averia(instalacion):
+    async with backend_en_marcha(instalacion) as backend:
+        await backend.conectar_dispositivo()
+        await backend.esperar_estado("despierto")
+        await caer_y_reiniciar(backend, instalacion, "llama-server")
+        await caer_y_reiniciar(backend, instalacion, "llama-server")
+
+        backend.supervisor.servidor_caido("llm", "el LLM no contestó a tiempo")
+
+        await backend.esperar_estado("averia")
+        assert "el LLM no contestó a tiempo" in (await backend.estado())["motivo"]

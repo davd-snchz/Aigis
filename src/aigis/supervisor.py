@@ -40,6 +40,7 @@ class Supervisor:
     - `reintentar()`: el endpoint de reintentar tras una avería (reconectar también saca de ella);
     - `suscribir(callback)`: cada cambio de estado, para reenviarlo por RTVI;
     - `acepta_voz`: el Bucle de voz descarta la voz mientras sea falso;
+    - `servidor_caido(puerto, motivo)`: un adaptador ha dado un timeout (cuenta como caída);
     - `cerrar()`: al parar el backend, descarga todo.
     """
 
@@ -60,6 +61,7 @@ class Supervisor:
         self._listos: dict[str, bool] = {}
         self._voz_pendiente = False
         self._listos_cambiaron = asyncio.Event()
+        self._motivos_de_caida: dict[str, str] = {}
         self._caidas: list[float] = []
         """Cuándo se cayó un servidor, dentro de la ventana."""
         self._conectados = 0
@@ -176,7 +178,9 @@ class Supervisor:
             self._marcar_listo(nombre, False)
             if nombre == "tts":
                 self._voz_pendiente = isinstance(self._configuracion.tts, TtsQwentts)
-            motivo = f"el servidor del {nombre} ha terminado con el código {fin.result()}"
+            motivo = self._motivos_de_caida.pop(nombre, None) or (
+                f"el servidor del {nombre} ha terminado con el código {fin.result()}"
+            )
             if not self._contar_caida():
                 asyncio.create_task(self._averiar(motivo))
                 return
@@ -198,6 +202,19 @@ class Supervisor:
             n, minutos = umbrales.CAIDAS_HASTA_AVERIA, umbrales.VENTANA_DE_CAIDAS_S // 60
             self._cambiar(Estado.AVERIA, f"{n} caídas en {minutos} minutos; la última, {motivo}")
             await self._descargar()
+
+    def servidor_caido(self, puerto: str, motivo: str) -> None:
+        """El adaptador de `puerto` ("llm", "stt" o "tts") ha dado un timeout.
+
+        Cuenta como caída: se mata el servidor (puede estar colgado) y se reinicia
+        como si hubiera terminado solo. Si ya está caído o no hay servidor que
+        vigilar (Dormido, avería o `tipo = "falso"`), no hace nada.
+        """
+        proceso = self._procesos.get(puerto)
+        if proceso is None or proceso.terminado or not self._listos.get(puerto):
+            return
+        self._motivos_de_caida[puerto] = motivo
+        proceso.matar()
 
     def _marcar_listo(self, nombre: str, listo: bool) -> None:
         self._listos[nombre] = listo

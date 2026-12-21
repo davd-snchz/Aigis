@@ -8,7 +8,9 @@ El tipo se saca del nombre del binario. Junto a la instalación de prueba:
   voces que le registran y las señales que recibe;
 - `control/<binario>.cargando`: mientras exista, el servidor está cargando el
   modelo (llama-server responde 503; los otros dos aún no escuchan);
-- `control/<binario>.ignora-sigterm`: el servidor no termina con SIGTERM.
+- `control/<binario>.ignora-sigterm`: el servidor no termina con SIGTERM;
+- `control/<binario>.cuelga`: mientras exista, el servidor sigue vivo pero no
+  contesta a ninguna petición (como un servidor colgado).
 """
 
 import json
@@ -51,8 +53,14 @@ def cargando() -> bool:
     return (CONTROL / f"{NOMBRE}.cargando").exists()
 
 
+def colgarse_si_toca() -> None:
+    while (CONTROL / f"{NOMBRE}.cuelga").exists():
+        time.sleep(0.02)
+
+
 class Manejador(BaseHTTPRequestHandler):
     def do_GET(self):
+        colgarse_si_toca()
         if cargando():
             return self.responder(503, {"error": {"message": "Loading model", "code": 503}})
         if self.path == "/health":
@@ -62,6 +70,7 @@ class Manejador(BaseHTTPRequestHandler):
         self.responder(404, {"error": {"message": "File Not Found"}})
 
     def do_POST(self):
+        colgarse_si_toca()
         cuerpo = self.rfile.read(int(self.headers.get("Content-Length", 0)))
         if self.path == "/v1/audio/voices" and NOMBRE in CON_VOCES:
             voz = json.loads(cuerpo)
