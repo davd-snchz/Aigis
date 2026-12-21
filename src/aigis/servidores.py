@@ -140,6 +140,10 @@ class Proceso:
 
 _PR_SET_PDEATHSIG = 1
 
+_prctl = ctypes.CDLL(None, use_errno=True).prctl
+"""Resuelto aquí, en el padre: en el hijo de un `fork` de un proceso con hilos solo
+se puede llamar a lo que no toma locks, y `dlopen` los toma (podría bloquearse)."""
+
 
 def _morir_con_el_backend() -> None:
     """En el hijo, antes de `exec`: si el backend muere (incluso por SIGKILL), el
@@ -148,7 +152,7 @@ def _morir_con_el_backend() -> None:
     Ojo: Linux lo dispara al morir el *hilo* que lanzó el hijo; hay que lanzarlos
     desde el hilo del bucle de eventos, que vive tanto como el backend."""
     padre = os.getppid()
-    ctypes.CDLL(None, use_errno=True).prctl(_PR_SET_PDEATHSIG, signal.SIGKILL)
+    _prctl(_PR_SET_PDEATHSIG, signal.SIGKILL)
     if os.getppid() != padre:  # el backend murió antes del prctl
         os._exit(1)
 
