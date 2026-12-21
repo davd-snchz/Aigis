@@ -228,3 +228,25 @@ async def test_reconectar_cancela_el_temporizador_de_dormir(instalacion):
 
         assert (await backend.estado())["estado"] == "despierto"
         assert all(vivo(pid) for pid in pids(instalacion))
+
+
+async def test_si_se_conecta_durante_la_descarga_espera_y_vuelve_a_despertar(instalacion):
+    instalacion.controlar("tts-server", "ignora-sigterm")
+    async with backend_en_marcha(instalacion) as backend:
+        await backend.conectar_dispositivo()
+        await backend.esperar_estado("despierto")
+        viejos = pids(instalacion)
+        dormir = asyncio.create_task(backend.http.post("/api/dormir"))
+        await esperar_hasta(lambda: len(instalacion.registro("sigterm")) == 3)
+        await esperar_hasta(backend.reloj.hay_esperas)
+
+        await backend.conectar_dispositivo()
+        await asyncio.sleep(0.3)
+        assert len(pids(instalacion)) == 3, "no lanza nada hasta terminar la descarga"
+
+        backend.reloj.avanzar(5)
+        await dormir
+        await backend.esperar_estado("despierto")
+        assert not any(vivo(pid) for pid in viejos)
+        assert arrancados(instalacion) == set(SERVIDORES)
+        assert len(pids(instalacion)) == 6
