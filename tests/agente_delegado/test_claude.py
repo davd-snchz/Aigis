@@ -173,3 +173,15 @@ async def test_si_la_sesion_acaba_sin_resultado_el_encargo_falla():
     hecho = await AgenteClaude(config(), consultar=sdk).ejecutar("revisa los logs")
 
     assert hecho == Resultado(ok=False, texto="Ha fallado: la sesión de Claude terminó sin resultado")
+
+
+async def test_cancelar_la_tarea_de_asyncio_detiene_al_agente():
+    sdk = SdkConGuion(colgado=True)
+    trabajo = asyncio.create_task(AgenteClaude(config(), consultar=sdk).ejecutar("revisa los logs"))
+    await asyncio.wait_for(sdk.trabajando.wait(), 1)
+
+    trabajo.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await trabajo
+    assert sdk.detenido
