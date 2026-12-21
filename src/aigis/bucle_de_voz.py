@@ -56,6 +56,7 @@ from pipecat.turns.user_stop import BaseUserTurnStopStrategy
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
 from aigis import configuracion as cfg
+from aigis.adaptadores import parakeet
 from aigis.adaptadores.falsos import LlmFalso, SttFalso, TtsFalso
 from aigis.adaptadores.llm import LlmLocal
 
@@ -160,6 +161,8 @@ def _crear_stt(stt: cfg.Stt) -> STTService:
     match stt:
         case cfg.Falso():
             return SttFalso()
+        case cfg.SttParakeet():
+            return parakeet.SttParakeet(url=str(stt.url))
     raise NotImplementedError(f"adaptador de STT aún no disponible: {stt.tipo}")
 
 
