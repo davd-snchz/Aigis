@@ -373,3 +373,42 @@ async def test_cancelar_tarea_por_descripcion_cancela_la_delegacion_correcta_ent
         "estado": "cancelada",
     }
     await voz.delegaciones.cerrar()
+
+
+async def test_cancelar_tarea_por_id(voz):
+    await _dos_delegaciones_en_curso(voz)
+
+    await _preguntar(
+        voz,
+        "cancela la tarea dos",
+        LlamadaATool("cancelar_tarea", {"tarea": "2"}),
+        "Hecho, cancelada.",
+    )
+    await voz.esperar(lambda: voz.tts.textos[-1:] == ["Hecho, cancelada."])
+
+    assert _estados_de_las_delegaciones(voz) == {
+        "revisar los logs": "en_curso",
+        "pasar los tests": "cancelada",
+    }
+    await voz.delegaciones.cerrar()
+
+
+async def test_si_la_descripcion_encaja_con_varias_no_cancela_ninguna(voz):
+    await _dos_delegaciones_en_curso(voz)
+
+    await _preguntar(
+        voz,
+        "olvida lo de Claude",
+        LlamadaATool("cancelar_tarea", {"tarea": "lo de Claude"}),
+        "¿Cuál de las dos?",
+    )
+    await voz.esperar(lambda: voz.tts.textos[-1:] == ["¿Cuál de las dos?"])
+
+    assert set(_estados_de_las_delegaciones(voz).values()) == {"en_curso"}
+    resultado = _resultado_de_la_tool(voz, "cancelar_tarea")
+    assert "error" in resultado
+    assert [t["descripcion"] for t in resultado["en_curso"]] == [
+        "revisar los logs",
+        "pasar los tests",
+    ]
+    await voz.delegaciones.cerrar()
