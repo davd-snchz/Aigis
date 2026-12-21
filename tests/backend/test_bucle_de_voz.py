@@ -7,7 +7,7 @@ dispositivo WebRTC que pulsa, habla y suelta.
 
 import asyncio
 
-from aigis.adaptadores import llm, parakeet, qwentts
+from aigis.adaptadores import plazo
 from aigis.servidores import VOZ_PERSONA
 from aigis.umbrales import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
 from tests.backend.backend import backend_en_marcha, esperar_hasta
@@ -107,7 +107,7 @@ async def test_si_se_cae_un_servidor_mientras_habla_el_turno_se_pierde(instalaci
 
 
 async def test_si_el_stt_no_contesta_a_tiempo_cuenta_como_caida(instalacion, monkeypatch):
-    monkeypatch.setattr(parakeet, "PLAZO_S", 0.3)
+    monkeypatch.setattr(plazo, "PLAZO_S", 0.3)
     async with backend_en_marcha(instalacion) as backend:
         dispositivo = await backend.conectar_dispositivo()
         await backend.esperar_estado("despierto")
@@ -122,7 +122,7 @@ async def test_si_el_stt_no_contesta_a_tiempo_cuenta_como_caida(instalacion, mon
 
 
 async def test_si_el_tts_no_contesta_a_tiempo_cuenta_como_caida(instalacion, monkeypatch):
-    monkeypatch.setattr(qwentts, "PLAZO_S", 0.3)
+    monkeypatch.setattr(plazo, "PLAZO_S", 0.3)
     instalacion.crear_fichero("control/parakeet-server.texto", "hola")
     async with backend_en_marcha(instalacion) as backend:
         dispositivo = await backend.conectar_dispositivo()
@@ -138,7 +138,7 @@ async def test_si_el_tts_no_contesta_a_tiempo_cuenta_como_caida(instalacion, mon
 
 
 async def test_si_el_llm_no_contesta_a_tiempo_cuenta_como_caida(instalacion, monkeypatch):
-    monkeypatch.setattr(llm, "PLAZO_S", 0.3)
+    monkeypatch.setattr(plazo, "PLAZO_S", 0.3)
     instalacion.crear_fichero("control/parakeet-server.texto", "hola")
     async with backend_en_marcha(instalacion) as backend:
         dispositivo = await backend.conectar_dispositivo()

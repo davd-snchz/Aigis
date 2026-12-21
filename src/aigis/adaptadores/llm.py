@@ -8,7 +8,6 @@ of thought, tras la plantilla de `--jinja` y los flags `--reasoning off` de llam
 """
 
 import asyncio
-from collections.abc import Callable
 
 from openai import APITimeoutError
 from pipecat.frames.frames import Frame, LLMFullResponseEndFrame
@@ -16,18 +15,12 @@ from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.processors.frame_processor import FrameDirection
 from pipecat.services.nvidia.llm import NvidiaLLMService
 
+from aigis.adaptadores import plazo
+from aigis.adaptadores.plazo import AlAgotarPlazo, plazo_agotado
 from aigis.umbrales import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
 
 MODELO = "local"
 """llama-server sirve un único modelo e ignora el `model` de la petición."""
-
-PLAZO_S = 10
-"""Tope para recibir el primer trozo de la respuesta, y entre trozo y trozo.
-
-Pasado, el servidor se da por caído: llama-server da el primero en menos de un
-segundo con el prompt en caché.
-"""
-
 
 class LlmLocal(NvidiaLLMService):
     """LLM local con API OpenAI y el filtro del razonamiento."""
@@ -40,7 +33,7 @@ class LlmLocal(NvidiaLLMService):
         *,
         url: str,
         system_instruction: str,
-        al_agotar_plazo: Callable[[str], None] | None = None,
+        al_agotar_plazo: AlAgotarPlazo | None = None,
     ):
         super().__init__(
             base_url=f"{url.rstrip('/')}/v1",
@@ -57,7 +50,7 @@ class LlmLocal(NvidiaLLMService):
 
     def create_client(self, *args, **kwargs):
         # Sin reintentos: un servidor colgado es una caída y la gestiona el supervisor.
-        return super().create_client(*args, **kwargs).with_options(timeout=PLAZO_S, max_retries=0)
+        return super().create_client(*args, **kwargs).with_options(timeout=plazo.PLAZO_S, max_retries=0)
 
     async def _process_context(self, context: LLMContext):
         # El cliente de OpenAI da su propio `APITimeoutError`, que Pipecat no trata
@@ -65,8 +58,7 @@ class LlmLocal(NvidiaLLMService):
         try:
             await super()._process_context(context)
         except APITimeoutError:
-            if self._al_agotar_plazo:
-                self._al_agotar_plazo(f"llama-server no ha respondido en {PLAZO_S} s")
+            plazo_agotado(self._al_agotar_plazo, "llama-server", "respondido")
             raise
 
     async def push_frame(self, frame: Frame, direction: FrameDirection = FrameDirection.DOWNSTREAM):

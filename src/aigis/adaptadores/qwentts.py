@@ -13,33 +13,32 @@ Por eso el adaptador es una subclase propia de `TTSService` con el mismo
 protocolo. El idioma (`--lang spanish`) lo fija tts-server al arrancar.
 """
 
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator
 
 import httpx
 from pipecat.frames.frames import ErrorFrame, Frame, TTSAudioRawFrame
 from pipecat.services.settings import TTSSettings
 from pipecat.services.tts_service import TTSService
 
+from aigis.adaptadores import plazo
+from aigis.adaptadores.plazo import AlAgotarPlazo, plazo_agotado
 from aigis.servidores import VOZ_PERSONA
 
 FRECUENCIA = 24000
 """La de Qwen3-TTS: PCM s16le mono a 24 kHz."""
 
-PLAZO_S = 10
-"""Tope para empezar a recibir audio, y entre trozo y trozo."""
-
 
 class TtsQwentts(TTSService):
     """Dice cada frase con la voz de la Persona, según llega el audio de tts-server."""
 
-    def __init__(self, *, url: str, al_agotar_plazo: Callable[[str], None] | None = None):
+    def __init__(self, *, url: str, al_agotar_plazo: AlAgotarPlazo | None = None):
         super().__init__(
             push_start_frame=True,
             push_stop_frames=True,
             sample_rate=FRECUENCIA,
             settings=TTSSettings(model=None, voice=VOZ_PERSONA, language=None),
         )
-        self._cliente = httpx.AsyncClient(base_url=url, timeout=PLAZO_S)
+        self._cliente = httpx.AsyncClient(base_url=url, timeout=plazo.PLAZO_S)
         self._al_agotar_plazo = al_agotar_plazo
         """Pasado el plazo, el servidor se da por caído (lo reinicia el supervisor)."""
 
@@ -67,9 +66,7 @@ class TtsQwentts(TTSService):
                         await self.stop_ttfb_metrics()
                         yield TTSAudioRawFrame(trozo, FRECUENCIA, 1, context_id=context_id)
         except httpx.TimeoutException:
-            if self._al_agotar_plazo:
-                self._al_agotar_plazo(f"tts-server no ha mandado audio en {PLAZO_S} s")
-            yield ErrorFrame(error=f"tts-server no ha mandado audio en {PLAZO_S} s")
+            yield ErrorFrame(error=plazo_agotado(self._al_agotar_plazo, "tts-server", "mandado audio"))
         except httpx.HTTPError as error:
             yield ErrorFrame(error=f"tts-server no ha dicho la frase: {error}")
 

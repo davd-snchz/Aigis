@@ -4,7 +4,7 @@ parakeet-server imita `POST /v1/audio/transcriptions` de OpenAI y solo acepta
 WAV. Cada segmento de voz (de pulsar a soltar) va en una petición.
 """
 
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator
 
 import httpx
 from loguru import logger
@@ -13,11 +13,11 @@ from pipecat.services.settings import STTSettings
 from pipecat.services.stt_service import SegmentedSTTService
 from pipecat.utils.time import time_now_iso8601
 
+from aigis.adaptadores import plazo
+from aigis.adaptadores.plazo import AlAgotarPlazo, plazo_agotado
+
 FRECUENCIA = 16000
 """La que espera Parakeet; el segmento se remuestrea a ella."""
-
-PLAZO_S = 10
-"""Tope de una transcripción. Parakeet tarda ~50 ms en la GPU y ~150 ms en la CPU."""
 
 
 class SttParakeet(SegmentedSTTService):
@@ -34,9 +34,9 @@ class SttParakeet(SegmentedSTTService):
     (`SttFalso`) hace lo mismo, y la costura 1 vigila la regla.
     """
 
-    def __init__(self, *, url: str, al_agotar_plazo: Callable[[str], None] | None = None):
+    def __init__(self, *, url: str, al_agotar_plazo: AlAgotarPlazo | None = None):
         super().__init__(settings=STTSettings(model=None, language=None))
-        self._cliente = httpx.AsyncClient(base_url=url, timeout=PLAZO_S)
+        self._cliente = httpx.AsyncClient(base_url=url, timeout=plazo.PLAZO_S)
         self._al_agotar_plazo = al_agotar_plazo
         """Pasado el plazo, el servidor se da por caído (lo reinicia el supervisor)."""
 
@@ -62,9 +62,7 @@ class SttParakeet(SegmentedSTTService):
             respuesta.raise_for_status()
             texto = respuesta.json()["text"].strip()
         except httpx.TimeoutException:
-            if self._al_agotar_plazo:
-                self._al_agotar_plazo(f"parakeet-server no ha transcrito en {PLAZO_S} s")
-            yield ErrorFrame(error=f"parakeet-server no ha transcrito en {PLAZO_S} s")
+            yield ErrorFrame(error=plazo_agotado(self._al_agotar_plazo, "parakeet-server", "transcrito"))
             yield TranscriptionFinalizedFrame()
             return
         except (httpx.HTTPError, KeyError, ValueError) as error:
