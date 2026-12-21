@@ -1,6 +1,7 @@
 """La Delegación: el usuario encarga una tarea de palabra y se entera del resultado en Reposo."""
 
 import asyncio
+from datetime import datetime
 
 from aigis.adaptadores.falsos import LlamadaATool
 from aigis.delegacion import Resultado
@@ -198,3 +199,35 @@ async def test_sin_dispositivo_activo_el_aviso_espera_y_suena_en_el_primer_repos
 
     [peticion] = _peticiones_de_aviso(segunda)
     assert RESULTADO in peticion["messages"][-1]["content"]
+
+
+def _eventos_de_delegacion(voz) -> list[dict]:
+    return [d for d in voz.mensajes_al_cliente("server-message") if d.get("tipo") == "delegacion"]
+
+
+async def test_la_app_recibe_el_alta_el_cambio_de_estado_con_el_resultado_y_el_anuncio(voz):
+    voz.agente.segundos = 0.3
+    voz.agente.guion.append(Resultado(ok=True, texto=RESULTADO))
+    await _encargar(voz)
+    voz.llm.guion.append(AVISO)
+
+    await voz.esperar(lambda: len(_eventos_de_delegacion(voz)) == 3, timeout=6)
+
+    alta, cambio, anuncio = _eventos_de_delegacion(voz)
+    assert [e["evento"] for e in (alta, cambio, anuncio)] == ["alta", "estado", "anunciada"]
+    assert alta["delegacion"] | {"inicio": None} == {
+        "id": "1",
+        "descripcion": "revisar los logs",
+        "encargo": ENCARGO,
+        "estado": "en_curso",
+        "inicio": None,
+        "fin": None,
+        "resultado": None,
+    }
+    assert datetime.fromisoformat(alta["delegacion"]["inicio"]).tzinfo is not None
+    assert cambio["delegacion"]["estado"] == "terminada"
+    assert cambio["delegacion"]["resultado"] == {"ok": True, "texto": RESULTADO}
+    assert datetime.fromisoformat(cambio["delegacion"]["fin"]) >= datetime.fromisoformat(
+        alta["delegacion"]["inicio"]
+    )
+    assert anuncio["delegacion"] == cambio["delegacion"]

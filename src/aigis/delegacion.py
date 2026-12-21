@@ -4,7 +4,8 @@ El Gestor es un módulo profundo. Hacia fuera solo tiene dos caras:
 
 - las tools del LLM (`instalar`), con las que el asistente encarga trabajo;
 - el `Anunciador`, un processor del Bucle de voz que manda a la app los eventos
-  de las Delegaciones y, en cada Reposo, dice un aviso de la bandeja.
+  de las Delegaciones (`mensaje_de_delegacion`) y, en cada Reposo, dice un
+  aviso de la bandeja.
 
 Por dentro lleva los trabajos: tareas de asyncio que viven en el proceso, fuera
 de la pipeline y de la conexión. Una Interrupción no las cancela, siguen con el
@@ -105,6 +106,37 @@ class Delegacion:
     fin: datetime | None = None
     resultado: Resultado | None = None
 
+    def a_dict(self) -> dict:
+        """Tal como la ve la app."""
+        return {
+            "id": self.id,
+            "descripcion": self.descripcion,
+            "encargo": self.encargo,
+            "estado": self.estado.value,
+            "inicio": self.inicio.isoformat(),
+            "fin": self.fin.isoformat() if self.fin else None,
+            "resultado": (
+                {"ok": self.resultado.ok, "texto": self.resultado.texto}
+                if self.resultado
+                else None
+            ),
+        }
+
+
+ALTA = "alta"
+CAMBIO_DE_ESTADO = "estado"
+ANUNCIADA = "anunciada"
+"""Los eventos de una Delegación hacia la app."""
+
+
+def mensaje_de_delegacion(evento: str, delegacion: Delegacion) -> dict:
+    """El `server-message` RTVI con un evento de una Delegación y cómo queda tras él.
+
+    `alta` al encargarla; `estado` al terminar, fallar o cancelarse, con el
+    Resultado completo; `anunciada` cuando su aviso sale de la bandeja.
+    """
+    return {"tipo": "delegacion", "evento": evento, "delegacion": delegacion.a_dict()}
+
 
 DELEGAR_TAREA = FunctionSchema(
     name="delegar_tarea",
@@ -137,6 +169,7 @@ class GestorDeDelegaciones:
         self._trabajos: set[asyncio.Task] = set()
         self._bandeja: deque[Delegacion] = deque()
         """Los avisos pendientes de anunciar, en orden de llegada."""
+        self._suscriptores: list[Callable[[dict], None]] = []
 
     def instalar(self, llm: LLMService, contexto: LLMContext) -> None:
         """Ofrece al LLM las tools de la Delegación."""
@@ -150,6 +183,16 @@ class GestorDeDelegaciones:
         `acepta_voz` dice si el asistente puede hablar (no está Dormido ni despertando).
         """
         return Anunciador(self, acepta_voz)
+
+    def suscribir(self, al_ocurrir: Callable[[dict], None]) -> Callable[[], None]:
+        """Llama a `al_ocurrir(mensaje)` con cada evento de Delegación. Devuelve cómo darse de baja."""
+        self._suscriptores.append(al_ocurrir)
+        return lambda: self._suscriptores.remove(al_ocurrir)
+
+    def _avisar(self, evento: str, delegacion: Delegacion) -> None:
+        mensaje = mensaje_de_delegacion(evento, delegacion)
+        for al_ocurrir in list(self._suscriptores):
+            al_ocurrir(mensaje)
 
     async def cerrar(self) -> None:
         """Cancela los trabajos en curso (al parar el backend)."""
@@ -174,6 +217,7 @@ class GestorDeDelegaciones:
         self._trabajos.add(trabajo)
         trabajo.add_done_callback(self._trabajos.discard)
         logger.info(f"Delegación {delegacion.id} ({descripcion}): {encargo}")
+        self._avisar(ALTA, delegacion)
         return delegacion
 
     async def _trabajar(self, delegacion: Delegacion) -> None:
@@ -181,6 +225,7 @@ class GestorDeDelegaciones:
             resultado = await self._agente.ejecutar(delegacion.encargo)
         except asyncio.CancelledError:
             delegacion.estado, delegacion.fin = Estado.CANCELADA, self._ahora()
+            self._avisar(CAMBIO_DE_ESTADO, delegacion)
             raise
         except Exception as error:  # el Agente delegado no debe tumbar el backend
             logger.exception(f"Delegación {delegacion.id}: el Agente delegado ha fallado")
@@ -188,11 +233,17 @@ class GestorDeDelegaciones:
         delegacion.resultado = resultado
         delegacion.estado = Estado.TERMINADA if resultado.ok else Estado.FALLIDA
         delegacion.fin = self._ahora()
+        logger.info(f"Delegación {delegacion.id}: {delegacion.estado}")
+        self._avisar(CAMBIO_DE_ESTADO, delegacion)
         self._bandeja.append(delegacion)
 
     def _siguiente_aviso(self) -> Delegacion | None:
         """Saca el aviso más antiguo de la bandeja: desde ya cuenta como entregado."""
-        return self._bandeja.popleft() if self._bandeja else None
+        if not self._bandeja:
+            return None
+        delegacion = self._bandeja.popleft()
+        self._avisar(ANUNCIADA, delegacion)
+        return delegacion
 
 
 def mensaje_de_aviso(delegacion: Delegacion) -> dict:
@@ -240,6 +291,9 @@ class Anunciador(FrameProcessor):
         self._estado = REPOSO
         self._reposo_desde: float | None = None
         self._vigilante: asyncio.Task | None = None
+        self._eventos: asyncio.Queue[dict] = asyncio.Queue()
+        self._reenvio: asyncio.Task | None = None
+        self._darse_de_baja: Callable[[], None] | None = None
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
@@ -248,9 +302,14 @@ class Anunciador(FrameProcessor):
             case StartFrame():
                 self._reposo_desde = self._ahora()
                 self._vigilante = self.create_task(self._vigilar())
+                self._reenvio = self.create_task(self._reenviar_eventos())
+                self._darse_de_baja = self._gestor.suscribir(self._eventos.put_nowait)
             case EndFrame() | CancelFrame():
-                if self._vigilante:
-                    await self.cancel_task(self._vigilante)
+                if self._darse_de_baja:
+                    self._darse_de_baja()
+                for tarea in (self._vigilante, self._reenvio):
+                    if tarea:
+                        await self.cancel_task(tarea)
             case RTVIServerMessageFrame(data={"tipo": "estado", "estado": estado}):
                 self._estado = estado
                 self._reposo_desde = self._ahora() if estado == REPOSO else None
@@ -272,6 +331,11 @@ class Anunciador(FrameProcessor):
                     LLMMessagesAppendFrame(messages=[mensaje_de_aviso(aviso)], run_llm=True),
                     FrameDirection.UPSTREAM,
                 )
+
+    async def _reenviar_eventos(self):
+        while True:
+            mensaje = await self._eventos.get()
+            await self.push_frame(RTVIServerMessageFrame(data=mensaje))
 
     def _en_reposo(self) -> bool:
         return (
