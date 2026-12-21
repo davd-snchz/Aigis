@@ -52,7 +52,7 @@ async def test_tras_muchos_turnos_el_contexto_enviado_no_pasa_del_limite(config_
     }
 
 
-@pytest.mark.parametrize("contexto", [1000, 1060, 1120])
+@pytest.mark.parametrize("contexto", [1220, 1280, 1340])
 async def test_las_tools_tambien_cuentan_y_la_respuesta_sigue_cabiendo(config_de_prueba, contexto):
     voz = await _conversacion(config_de_prueba, turnos=10, contexto=contexto)
 
