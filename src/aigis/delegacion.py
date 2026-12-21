@@ -14,6 +14,7 @@ asistente Dormido y sus avisos esperan a que haya un Dispositivo activo.
 
 import asyncio
 import itertools
+import uuid
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -119,6 +120,8 @@ class Delegacion:
     resultado: Resultado | None = None
     anunciada: bool = False
     """Su aviso ya salió de la bandeja (aunque luego se interrumpiera)."""
+    arranque: str = ""
+    """El arranque del backend que la lleva: si la app ve otro, sabe que esta se perdió."""
 
     def a_dict(self) -> dict:
         """Tal como la ve la app."""
@@ -136,6 +139,7 @@ class Delegacion:
                 else None
             ),
             "anunciada": self.anunciada,
+            "arranque": self.arranque,
         }
 
 
@@ -186,6 +190,8 @@ class GestorDeDelegaciones:
     ):
         self._agente = agente
         self._nombre_del_agente = nombre_del_agente
+        self._arranque = uuid.uuid4().hex
+        """Este arranque del backend: las Delegaciones no sobreviven a un reinicio."""
         self._ahora = ahora or (lambda: datetime.now().astimezone())
         self._ids = itertools.count(1)
         self._delegaciones: dict[str, Delegacion] = {}
@@ -206,6 +212,13 @@ class GestorDeDelegaciones:
         `acepta_voz` dice si el asistente puede hablar (no está Dormido ni despertando).
         """
         return Anunciador(self, acepta_voz)
+
+    def para_la_app(self) -> dict:
+        """Las Delegaciones de este arranque del backend, tal como las ve la app."""
+        return {
+            "arranque": self._arranque,
+            "delegaciones": [d.a_dict() for d in self._delegaciones.values()],
+        }
 
     def suscribir(self, al_ocurrir: Callable[[dict], None]) -> Callable[[], None]:
         """Llama a `al_ocurrir(mensaje)` con cada evento de Delegación. Devuelve cómo darse de baja."""
@@ -237,6 +250,7 @@ class GestorDeDelegaciones:
             encargo=encargo,
             inicio=self._ahora(),
             agente=self._nombre_del_agente,
+            arranque=self._arranque,
         )
         self._delegaciones[delegacion.id] = delegacion
         # Una tarea propia, no de la pipeline: ni la Interrupción ni la desconexión la cancelan.

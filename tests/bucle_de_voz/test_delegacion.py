@@ -4,7 +4,7 @@ import asyncio
 from datetime import datetime
 
 from aigis.adaptadores.falsos import LlamadaATool
-from aigis.delegacion import Resultado
+from aigis.delegacion import GestorDeDelegaciones, Resultado
 from tests.bucle_de_voz.costura import Costura
 
 ENCARGO = "Revisa los logs del servidor de esta mañana y dime si hay errores."
@@ -225,6 +225,7 @@ async def test_la_app_recibe_el_alta_el_cambio_de_estado_con_el_resultado_y_el_a
         "fin": None,
         "resultado": None,
         "anunciada": False,
+        "arranque": alta["delegacion"]["arranque"],
     }
     assert datetime.fromisoformat(alta["delegacion"]["inicio"]).tzinfo is not None
     assert cambio["delegacion"]["estado"] == "terminada"
@@ -234,6 +235,22 @@ async def test_la_app_recibe_el_alta_el_cambio_de_estado_con_el_resultado_y_el_a
     )
     assert cambio["delegacion"]["anunciada"] is False
     assert anuncio["delegacion"] == cambio["delegacion"] | {"anunciada": True}
+
+
+async def test_la_app_puede_pedir_las_delegaciones_del_arranque_actual_del_backend(voz):
+    voz.agente.segundos = 5
+    await _encargar(voz)
+    await voz.esperar(lambda: _eventos_de_delegacion(voz))
+    [alta] = _eventos_de_delegacion(voz)
+
+    vista = voz.delegaciones.para_la_app()
+
+    assert vista["delegaciones"] == [alta["delegacion"]]
+    # Tras reiniciar el backend el arranque es otro: la app sabe que las que tenía se perdieron.
+    assert alta["delegacion"]["arranque"] == vista["arranque"]
+    otro_arranque = GestorDeDelegaciones(voz.agente).para_la_app()
+    assert otro_arranque == {"arranque": otro_arranque["arranque"], "delegaciones": []}
+    assert otro_arranque["arranque"] != vista["arranque"]
 
 
 async def test_en_manos_libres_el_aviso_espera_a_que_el_usuario_deje_de_hablar(voz):
