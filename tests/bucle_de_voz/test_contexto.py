@@ -1,6 +1,9 @@
 """Conversaciones largas: el historial se recorta para caber en el contexto del LLM."""
 
+import pytest
+
 from aigis.contexto import tokens_estimados
+from aigis.umbrales import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
 from tests.bucle_de_voz.costura import Costura
 
 CONTEXTO_DE_PRUEBA = 1000
@@ -27,8 +30,8 @@ async def _turno(voz, n: int):
     )
 
 
-async def _conversacion(config_de_prueba, turnos: int):
-    config_de_prueba.datos["llm"]["contexto"] = CONTEXTO_DE_PRUEBA
+async def _conversacion(config_de_prueba, turnos: int, contexto: int = CONTEXTO_DE_PRUEBA):
+    config_de_prueba.datos["llm"]["contexto"] = contexto
     async with Costura(config_de_prueba.cargar()) as voz:
         voz.tts.segundos_por_palabra = 0.001
         voz.llm.retraso_entre_trozos = 0
@@ -47,6 +50,16 @@ async def test_tras_muchos_turnos_el_contexto_enviado_no_pasa_del_limite(config_
     assert voz.peticiones_llm[-1]["messages"][-1] == {
         "role": "user", "content": _frase(30, "usuario")
     }
+
+
+@pytest.mark.parametrize("contexto", [1000, 1060, 1120])
+async def test_las_tools_tambien_cuentan_y_la_respuesta_sigue_cabiendo(config_de_prueba, contexto):
+    voz = await _conversacion(config_de_prueba, turnos=10, contexto=contexto)
+
+    for peticion in voz.peticiones_llm:
+        assert peticion["tools"]
+        ocupado = tokens_estimados(peticion["messages"]) + tokens_estimados(peticion["tools"])
+        assert ocupado + RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA <= contexto
 
 
 async def test_el_system_prompt_sigue_siendo_el_primer_mensaje_tras_recortar(config_de_prueba):
