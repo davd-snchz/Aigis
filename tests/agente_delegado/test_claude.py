@@ -1,0 +1,80 @@
+"""El Agente delegado `claude` por el borde del puerto: `ejecutar(encargo) -> Resultado`.
+
+El `query` del Claude Agent SDK se sustituye por un guion que entrega los mismos
+mensajes y errores que el SDK real (sus tipos `ResultMessage` y `ResultError`):
+no se llama a la API de Anthropic.
+"""
+
+import asyncio
+
+import pytest
+from claude_agent_sdk import ClaudeAgentOptions, ResultError, ResultMessage
+
+from aigis import configuracion as cfg
+from aigis.adaptadores.claude import AgenteClaude
+from aigis.delegacion import Resultado
+
+
+def config(**cambios) -> cfg.AgenteClaude:
+    datos = {
+        "tipo": "claude",
+        "max_turns": 7,
+        "max_budget_usd": 0.5,
+        "herramientas_permitidas": ["Read", "Grep"],
+    } | cambios
+    return cfg.AgenteClaude.model_validate(datos, context={"entorno": {"ANTHROPIC_API_KEY": "x"}})
+
+
+def resultado(subtype: str = "success", *, is_error: bool = False, **campos) -> ResultMessage:
+    """Un `ResultMessage` como los que emite el CLI al acabar."""
+    return ResultMessage(
+        subtype=subtype,
+        duration_ms=1000,
+        duration_api_ms=800,
+        is_error=is_error,
+        num_turns=campos.pop("num_turns", 1),
+        session_id="sesion",
+        **campos,
+    )
+
+
+class SdkConGuion:
+    """Sustituye a `claude_agent_sdk.query`: entrega `mensajes` y luego lanza `error`, si lo hay.
+
+    Si `colgado`, tras los mensajes se queda trabajando hasta que lo cancelen.
+    """
+
+    def __init__(self, *mensajes, error: Exception | None = None, colgado: bool = False):
+        self.mensajes = mensajes
+        self.error = error
+        self.colgado = colgado
+        self.llamadas: list[tuple[str, ClaudeAgentOptions]] = []
+        self.trabajando = asyncio.Event()
+        self.detenido = False
+
+    async def __call__(self, *, prompt: str, options: ClaudeAgentOptions):
+        self.llamadas.append((prompt, options))
+        try:
+            for mensaje in self.mensajes:
+                yield mensaje
+            if self.error:
+                raise self.error
+            if self.colgado:
+                self.trabajando.set()
+                await asyncio.Event().wait()
+        finally:
+            self.detenido = True
+
+    @property
+    def opciones(self) -> ClaudeAgentOptions:
+        [(_, opciones)] = self.llamadas
+        return opciones
+
+
+async def test_un_encargo_terminado_devuelve_el_texto_final_del_agente():
+    sdk = SdkConGuion(resultado(result="Los logs están limpios."))
+    agente = AgenteClaude(config(), consultar=sdk)
+
+    assert await agente.ejecutar("revisa los logs") == Resultado(ok=True, texto="Los logs están limpios.")
+    [(prompt, _)] = sdk.llamadas
+    assert prompt == "revisa los logs"
