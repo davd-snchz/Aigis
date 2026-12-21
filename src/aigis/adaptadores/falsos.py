@@ -9,6 +9,7 @@ por defecto, para poder desarrollar la interfaz sin modelos.
 import asyncio
 import re
 from collections.abc import AsyncGenerator
+from dataclasses import dataclass
 
 from openai.types.chat.chat_completion_chunk import ChatCompletionChunk, Choice, ChoiceDelta
 from pipecat.frames.frames import (
@@ -17,35 +18,39 @@ from pipecat.frames.frames import (
     TranscriptionFrame,
     TTSAudioRawFrame,
 )
-from pipecat.services.nvidia.llm import NvidiaLLMService
 from pipecat.services.settings import STTSettings, TTSSettings
 from pipecat.services.stt_service import SegmentedSTTService
 from pipecat.services.tts_service import TTSService
 from pipecat.utils.time import time_now_iso8601
 
+from aigis.adaptadores.llm import LlmLocal
+
 TRANSCRIPCION_POR_DEFECTO = "Esto es una transcripción de prueba."
 RESPUESTA_POR_DEFECTO = "Esto es una respuesta de prueba."
 
 
-class LlmFalso(NvidiaLLMService):
+@dataclass(frozen=True)
+class ConRazonamiento:
+    """Una respuesta del `guion` precedida de razonamiento en `reasoning_content`."""
+
+    razonamiento: str
+    texto: str
+
+
+class LlmFalso(LlmLocal):
     """El servicio de LLM de producción con un cliente HTTP falso.
 
     Corre el bucle de streaming real (y el filtro del razonamiento de
-    `NvidiaLLMService`); solo se sustituye `create_client`. Cada entrada del
-    `guion` es una respuesta completa, que se manda palabra a palabra.
+    `LlmLocal`); solo se sustituye `create_client`. Cada entrada del `guion` es
+    una respuesta completa (texto o `ConRazonamiento`), que se manda palabra a palabra.
     """
 
-    supports_developer_role = False
-
     def __init__(self, *, system_instruction: str, retraso_entre_trozos: float = 0.01):
-        self.guion: list[str] = []
+        self.guion: list[str | ConRazonamiento] = []
         self.peticiones: list[dict] = []
         """Cada petición tal como se habría mandado al servidor (`messages`, `tools`…)."""
         self.retraso_entre_trozos = retraso_entre_trozos
-        super().__init__(
-            base_url="http://falso/v1",
-            settings=NvidiaLLMService.Settings(model="falso", system_instruction=system_instruction),
-        )
+        super().__init__(url="http://falso", system_instruction=system_instruction)
 
     def create_client(self, *args, **kwargs):
         return _ClienteFalso(self)
@@ -53,14 +58,23 @@ class LlmFalso(NvidiaLLMService):
     def _siguiente_respuesta(self, peticion: dict) -> "_Stream":
         self.peticiones.append(peticion)
         respuesta = self.guion.pop(0) if self.guion else RESPUESTA_POR_DEFECTO
-        trozos = [_trozo(palabra) for palabra in re.findall(r"\S+\s*", respuesta)]
+        trozos = []
+        if isinstance(respuesta, ConRazonamiento):
+            trozos += [_trozo(reasoning_content=p) for p in _palabras(respuesta.razonamiento)]
+            respuesta = respuesta.texto
+        trozos += [_trozo(content=palabra) for palabra in _palabras(respuesta)]
         return _Stream(trozos, self.retraso_entre_trozos)
 
 
-def _trozo(contenido: str) -> ChatCompletionChunk:
+def _palabras(texto: str) -> list[str]:
+    return re.findall(r"\S+\s*", texto)
+
+
+def _trozo(**delta: str) -> ChatCompletionChunk:
+    # `reasoning_content` no es un campo de OpenAI: llama-server lo añade al delta.
     return ChatCompletionChunk(
         id="falso",
-        choices=[Choice(index=0, delta=ChoiceDelta(content=contenido), finish_reason=None)],
+        choices=[Choice(index=0, delta=ChoiceDelta(**delta), finish_reason=None)],
         created=0,
         model="falso",
         object="chat.completion.chunk",
