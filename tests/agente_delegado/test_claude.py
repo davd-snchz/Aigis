@@ -78,3 +78,21 @@ async def test_un_encargo_terminado_devuelve_el_texto_final_del_agente():
     assert await agente.ejecutar("revisa los logs") == Resultado(ok=True, texto="Los logs están limpios.")
     [(prompt, _)] = sdk.llamadas
     assert prompt == "revisa los logs"
+
+
+def test_tipo_claude_crea_el_agente_sobre_el_agent_sdk():
+    from aigis.delegacion import crear_agente_delegado
+
+    assert isinstance(crear_agente_delegado(config()), AgenteClaude)
+
+
+async def test_el_agente_trabaja_con_los_limites_y_las_herramientas_de_la_configuracion():
+    sdk = SdkConGuion(resultado(result="hecho"))
+    agente = AgenteClaude(config(max_turns=7, max_budget_usd=0.5, herramientas_permitidas=["Read", "Grep"]), consultar=sdk)
+
+    await agente.ejecutar("revisa los logs")
+
+    assert sdk.opciones.max_turns == 7
+    assert sdk.opciones.max_budget_usd == 0.5
+    assert sdk.opciones.tools == ["Read", "Grep"]
+    assert sdk.opciones.allowed_tools == ["Read", "Grep"]

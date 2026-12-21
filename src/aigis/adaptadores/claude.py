@@ -17,7 +17,17 @@ class AgenteClaude:
 
     async def ejecutar(self, encargo: str) -> Resultado:
         final: ResultMessage | None = None
-        async for mensaje in self._consultar(prompt=encargo, options=ClaudeAgentOptions()):
+        async for mensaje in self._consultar(prompt=encargo, options=self._opciones()):
             if isinstance(mensaje, ResultMessage):
                 final = mensaje
         return Resultado(ok=True, texto=final.result)
+
+    def _opciones(self) -> ClaudeAgentOptions:
+        herramientas = self._config.herramientas_permitidas
+        return ClaudeAgentOptions(
+            max_turns=self._config.max_turns,
+            max_budget_usd=self._config.max_budget_usd,
+            # `tools` son las que existen; `allowed_tools`, las que se usan sin pedir permiso.
+            tools=list(herramientas),
+            allowed_tools=list(herramientas),
+        )
