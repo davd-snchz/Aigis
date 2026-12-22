@@ -43,11 +43,11 @@ Si tu usuario no es el 1000:1000, el grupo `render` no es el 987 o el grupo `sys
 El Agente delegado lee el journal del host con `journalctl` (montado de solo lectura): «pídele a Claude
 que revise los logs» funciona desde el contenedor. Cualquier otro comando de shell se le deniega.
 También ve `~/codes` en solo lectura, para leer y revisar tus proyectos, y puede listar carpetas con
-`ls`. Trabaja desde tu home, así que vale con «pídele a Claude que revise el supervisor de Aigis en mi
+`ls`. Trabaja desde tu home, así que vale con «pídele a Claude que revise el supervisor de Eclipse en mi
 carpeta de código». Lo que lea, código o logs, se envía a Anthropic.
 
 Arranca Dormido. Al abrir la app se lanzan los tres servidores en la GPU. Tras 10 minutos sin
-dispositivo, o con `uv run aigis dormir` desde el host, se descargan.
+dispositivo, o con `uv run eclipse dormir` desde el host, se descargan.
 
 ## Publicarlo en la tailnet
 
@@ -65,7 +65,7 @@ La app queda en `https://<máquina>.<tailnet>.ts.net:8443`. En el propio PC vale
 
 | Quiero… | Comando |
 |---|---|
-| Ver los logs (van a journald) | `journalctl -t aigis -f` o `docker compose logs -f` |
+| Ver los logs (van a journald) | `journalctl -t eclipse -f` o `docker compose logs -f` |
 | Aplicar un cambio de `config.toml` o de `persona/` | `docker compose restart` |
 | Aplicar un cambio de `.env` (p. ej. un token nuevo) | `docker compose up -d` (recrea el contenedor; `restart` no relee `.env`) |
 | Aplicar un cambio de código o del cliente | `docker compose up -d --build` |
@@ -82,7 +82,7 @@ La app queda en `https://<máquina>.<tailnet>.ts.net:8443`. En el propio PC vale
 
 ## Tecla global en el host
 
-`aigis tecla-global` habla con el portal XDG GlobalShortcuts por el D-Bus de la sesión gráfica, así que
+`eclipse tecla-global` habla con el portal XDG GlobalShortcuts por el D-Bus de la sesión gráfica, así que
 corre en el host con el `.venv` del repo. Llama al backend en `127.0.0.1:8000`, que es el
 contenedor. Se instala una sola vez:
 
@@ -92,17 +92,34 @@ despliegue/instalar-tecla-global.sh
 
 El script prepara el `.venv`, copia el `.desktop` a `~/.local/share/applications` y la unidad a
 `~/.config/systemd/user` con las rutas del repo, y la habilita y arranca. Se puede volver a ejecutar,
-por ejemplo tras mover el repo.
+por ejemplo tras mover el repo. Si quedan la unidad y el `.desktop` de Aigis
+(`aigis-tecla-global.service`, `aigis.desktop`), los para y los borra.
 
 La unidad va con la sesión gráfica (`PartOf=graphical-session.target`) y se reinicia si falla.
-Sus logs: `journalctl --user -u aigis-tecla-global -f`.
+Sus logs: `journalctl --user -u eclipse-tecla-global -f`.
 
 En Hyprland, el portal no elige la tecla: se asigna con un bind en `~/.config/hypr/hyprland.lua`. Con
-el demonio en marcha, `hyprctl globalshortcuts` lista el atajo `aigis:push-to-talk`.
+el demonio en marcha, `hyprctl globalshortcuts` lista el atajo `eclipse:push-to-talk`.
 
 ```lua
-hl.bind("SUPER + F12", hl.dsp.global("aigis:push-to-talk"))
+hl.bind("SUPER + F12", hl.dsp.global("eclipse:push-to-talk"))
 ```
 
 Para otros escritorios, mira [«Tecla global de push-to-talk»](../README.md#tecla-global-de-push-to-talk)
 en el README.
+
+## Si venías de Aigis
+
+El producto se llamaba Aigis mientras se construía. Para pasar una instalación antigua a Eclipse:
+
+```bash
+docker rm -f aigis                       # el contenedor viejo (el nuevo se llama eclipse)
+docker compose up -d --build
+docker image rm aigis:local              # opcional: la imagen vieja
+despliegue/instalar-tecla-global.sh      # rehace el .venv y retira la unidad de Aigis
+```
+
+Después, en `~/.config/hypr/hyprland.lua`, cambia el bind de `aigis:push-to-talk` a
+`eclipse:push-to-talk` (Hyprland lo recarga al guardar; si no, `hyprctl reload`). Los logs pasan a `journalctl -t eclipse -f` y
+`journalctl --user -u eclipse-tecla-global -f`. Si tenías `AIGIS_UID` u otras `AIGIS_*` en `.env`,
+renómbralas a `ECLIPSE_*`.
