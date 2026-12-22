@@ -2,8 +2,8 @@ import { RTVIEvent, type BotOutputData, type Participant, type TranscriptData } 
 import { usePipecatClient, useRTVIClientEvent } from "@pipecat-ai/client-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { Altavoz } from "./altavoz";
-import { Medidor } from "./medidor";
+import { Altavoz } from "./speaker";
+import { Medidor } from "./meter";
 
 /** Señalización WebRTC del backend, en el mismo origen (en desarrollo, vía el proxy de Vite). */
 const OFERTA = "/api/offer";

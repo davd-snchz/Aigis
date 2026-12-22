@@ -1,13 +1,13 @@
 import marcaPequena from "@marca/assets/mark-eclipse-small.svg?raw";
 import { useEffect, useState, type PointerEvent } from "react";
 
-import { useAsistente, type Entrada, type Latencias, type Visual } from "./asistente";
-import { segundosEnCurso, situacion, useDelegaciones, type Delegacion } from "./delegaciones";
-import { Indicador } from "./Indicador";
-import { Onda } from "./Onda";
-import { IconoDeDelegacion } from "./Satelite";
-import { useMantenerPantalla } from "./pantalla";
-import { useTema } from "./tema";
+import { useAsistente, type Entrada, type Latencias, type Visual } from "./assistant";
+import { segundosEnCurso, situacion, useDelegaciones, type Delegacion } from "./delegations";
+import { Indicador } from "./Indicator";
+import { Onda } from "./Wave";
+import { IconoDeDelegacion } from "./Satellite";
+import { useMantenerPantalla } from "./screen";
+import { useTema } from "./theme";
 
 const PALABRA: Record<Visual, string> = {
   desconectado: "sin conexión",

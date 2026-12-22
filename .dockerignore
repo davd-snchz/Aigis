@@ -6,7 +6,7 @@
 .pytest_cache
 .claude
 .github
-cliente/dist
+client/dist
 modelos
 tests
 *.env

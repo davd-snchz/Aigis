@@ -2,7 +2,7 @@ import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { defineConfig, searchForWorkspaceRoot } from "vite";
 
-import { pwaDeLaMarca, tokensDeLaMarca } from "./marca";
+import { pwaDeLaMarca, tokensDeLaMarca } from "./brand";
 
 /** La marca: `brand/` de my-space-base, enlazada como submódulo fijado, sin copiarla. */
 const MARCA = fileURLToPath(new URL("../vendor/my-space-base/brand", import.meta.url));
@@ -12,7 +12,7 @@ const MARCA = fileURLToPath(new URL("../vendor/my-space-base/brand", import.meta
 export default defineConfig({
   plugins: [
     react(),
-    tokensDeLaMarca(MARCA, fileURLToPath(new URL("src/estilos/tokens.css", import.meta.url))),
+    tokensDeLaMarca(MARCA, fileURLToPath(new URL("src/styles/tokens.css", import.meta.url))),
     pwaDeLaMarca(MARCA),
   ],
   resolve: {

@@ -5,13 +5,13 @@
 # compose.yaml). Están compilados en Arch contra su glibc y sus RUNPATH son absolutos, así
 # que la imagen es Arch, para que sus bibliotecas se resuelvan igual que en el host.
 
-# --- Cliente: `npm ci && npm run build` en cliente/ (necesita la marca del submódulo) ---
-FROM node:22-bookworm-slim AS cliente
-WORKDIR /src/cliente
-COPY cliente/package.json cliente/package-lock.json ./
+# --- Cliente: `npm ci && npm run build` en client/ (necesita la marca del submódulo) ---
+FROM node:22-bookworm-slim AS client
+WORKDIR /src/client
+COPY client/package.json client/package-lock.json ./
 RUN npm ci
 COPY vendor/my-space-base/brand /src/vendor/my-space-base/brand
-COPY cliente/ ./
+COPY client/ ./
 RUN npm run build
 
 # --- Backend ---
@@ -45,7 +45,7 @@ RUN uv sync --frozen --no-config --no-dev --python "$(cat .python-version)"
 
 COPY config.toml ./
 COPY persona/ persona/
-COPY --from=cliente /src/cliente/dist cliente/dist
+COPY --from=client /src/client/dist client/dist
 
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1

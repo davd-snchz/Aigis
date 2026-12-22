@@ -28,8 +28,8 @@ from eclipse.delegation import DelegationManager, create_delegated_agent
 from eclipse.supervisor import Supervisor, Wait
 
 
-CLIENT = Path(__file__).resolve().parents[2] / "cliente" / "dist"
-"""The client's build (`npm run build` in `cliente/`)."""
+CLIENT = Path(__file__).resolve().parents[2] / "client" / "dist"
+"""The client's build (`npm run build` in `client/`)."""
 
 
 def create_app(
@@ -131,6 +131,6 @@ def create_app(
     if client.is_dir():
         app.mount("/", StaticFiles(directory=client, html=True), name="client")
     else:
-        logger.warning(f"No está el build del cliente en {client}: `npm run build` en cliente/")
+        logger.warning(f"No está el build del cliente en {client}: `npm run build` en client/")
 
     return app

@@ -3,7 +3,7 @@
 The app sends `client-message` with a type (`t`) and some data (`d`); the backend
 sends `server-message` with `{"type": ..., ...}`. Here are every type and the
 shape of each server message. The app recognises them in
-`cliente/src/asistente.ts` and `cliente/src/delegaciones.ts`: changing one here
+`client/src/assistant.ts` and `client/src/delegations.ts`: changing one here
 means changing it there.
 """
 

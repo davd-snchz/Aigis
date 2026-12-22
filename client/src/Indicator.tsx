@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
 
-import type { Medidor } from "./medidor";
-import type { Visual } from "./asistente";
-import type { Delegacion } from "./delegaciones";
-import { Satelite } from "./Satelite";
+import type { Medidor } from "./meter";
+import type { Visual } from "./assistant";
+import type { Delegacion } from "./delegations";
+import { Satelite } from "./Satellite";
 
 const CENTRO = 200;
 const SOL = 110;

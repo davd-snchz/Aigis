@@ -40,9 +40,9 @@ Los estilos, las fuentes y los iconos salen de la marca, que no se copia: es el 
 `git submodule update --init`.
 
 ```bash
-cd cliente
+cd client
 npm ci
-npm run build   # el backend sirve cliente/dist en http://127.0.0.1:8000
+npm run build   # el backend sirve client/dist en http://127.0.0.1:8000
 npm run dev     # o Vite en http://localhost:5173, con /api hacia el backend
 ```
 

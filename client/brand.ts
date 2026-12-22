@@ -1,6 +1,6 @@
 // La marca en el build: los tokens de `brand/tokens.json` pasan a variables CSS con
 // Style Dictionary (como hace la web de my-space-base). El JSON es la única fuente de
-// verdad: `src/estilos/tokens.css` se genera en cada arranque de Vite y no se versiona.
+// verdad: `src/styles/tokens.css` se genera en cada arranque de Vite y no se versiona.
 import { Resvg } from "@resvg/resvg-js";
 import fs from "node:fs";
 import path from "node:path";
