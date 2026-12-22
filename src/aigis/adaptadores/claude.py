@@ -1,7 +1,7 @@
-"""El Agente delegado `claude`: el Claude Agent SDK con API key.
+"""El Agente delegado `claude`: el Claude Agent SDK, con la suscripción o con API key.
 
-Cada encargo es una sesión nueva y aislada del SDK (`query`). `ANTHROPIC_API_KEY`
-llega al CLI del SDK desde el entorno del backend.
+Cada encargo es una sesión nueva y aislada del SDK (`query`). La credencial llega
+al CLI del SDK desde el entorno del backend, que el CLI hereda.
 """
 
 from claude_agent_sdk import ClaudeAgentOptions, ResultError, ResultMessage, query
@@ -62,9 +62,23 @@ class AgenteClaude:
                 motivo = f"Ha fallado: {explicacion}"
         return Resultado(ok=False, texto=motivo)
 
+    def _sin_la_otra_credencial(self) -> dict[str, str]:
+        """Vacía en el CLI la variable de la credencial no elegida.
+
+        El CLI hereda el entorno del backend y `env` solo puede pisarlo, no quitar
+        variables. Con las dos puestas, `ANTHROPIC_API_KEY` gana al token; vacía,
+        el CLI la trata como ausente.
+        """
+        return {
+            variable: ""
+            for credencial, variable in cfg.VARIABLE_DE_LA_CREDENCIAL.items()
+            if credencial != self._config.credencial
+        }
+
     def _opciones(self) -> ClaudeAgentOptions:
         herramientas = self._config.herramientas_permitidas
         return ClaudeAgentOptions(
+            env=self._sin_la_otra_credencial(),
             max_turns=self._config.max_turns,
             max_budget_usd=self._config.max_budget_usd,
             # `tools` son las que existen; `allowed_tools`, las que se usan sin pedir permiso.

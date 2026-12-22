@@ -9,6 +9,7 @@ Delegación que recibe la app.
 """
 
 import asyncio
+import os
 
 import pytest
 from claude_agent_sdk import ClaudeAgentOptions, ResultError, ResultMessage
@@ -158,6 +159,46 @@ async def test_claude_trabaja_con_los_limites_y_las_herramientas_de_la_configura
     assert sdk.opciones.max_budget_usd == 0.5
     assert sdk.opciones.tools == ["Read", "Grep"]
     assert sdk.opciones.allowed_tools == ["Read", "Grep"]
+
+
+def entorno_del_cli(opciones: ClaudeAgentOptions) -> dict[str, str]:
+    """El entorno con el que el SDK lanza su CLI: el del backend con `options.env` encima.
+
+    Así lo monta `SubprocessCLITransport.connect` (claude-agent-sdk 0.2.200). El CLI trata
+    una variable vacía como ausente (comprobado con `claude auth status`).
+    """
+    return {k: v for k, v in {**os.environ, **opciones.env}.items() if v}
+
+
+@pytest.mark.parametrize(
+    ("credencial", "recibe", "no_recibe"),
+    [
+        ("suscripcion", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"),
+        ("api_key", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"),
+    ],
+)
+async def test_claude_recibe_solo_la_credencial_elegida_aunque_el_entorno_tenga_las_dos(
+    config_de_prueba, monkeypatch, sdk, credencial, recibe, no_recibe
+):
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-de-prueba")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-api03-de-prueba")
+    config_de_prueba.datos["agente_delegado"] = {
+        "tipo": "claude",
+        "credencial": credencial,
+        "max_turns": 7,
+        "max_budget_usd": 0.5,
+        "herramientas_permitidas": ["Read"],
+    }
+    sdk.guion(resultado(result="hecho"))
+
+    async with Costura(config_de_prueba.cargar()) as voz:
+        await _encargar(voz)
+        await _resultado_en_la_app(voz)
+        await voz.delegaciones.cerrar()
+
+    entorno = entorno_del_cli(sdk.opciones)
+    assert entorno[recibe] == os.environ[recibe]
+    assert no_recibe not in entorno
 
 
 async def test_claude_nunca_pide_permiso_ni_confirmacion_a_mitad_de_tarea(voz, sdk):
