@@ -1,7 +1,7 @@
-"""El Agente delegado `claude`: el Claude Agent SDK, con la suscripción o con API key.
+"""The `claude` Delegated agent: the Claude Agent SDK, with the subscription or an API key.
 
-Cada encargo es una sesión nueva y aislada del SDK (`query`). La credencial llega
-al CLI del SDK desde el entorno del backend, que el CLI hereda.
+Each brief is a new, isolated SDK session (`query`). The credential reaches the
+SDK's CLI from the backend's environment, which the CLI inherits.
 """
 
 from pathlib import Path
@@ -19,105 +19,105 @@ from eclipse import config as cfg
 from eclipse.delegacion import Resultado
 
 
-INSTRUCCIONES = (
+INSTRUCTIONS = (
     "Trabajas solo: nadie va a contestar preguntas ni a aprobar nada a mitad de la tarea. "
     "Si te falta información o una herramienta para terminar, no preguntes: termina y "
     "di en tu respuesta final qué has hecho y qué te ha faltado. Responde en español."
 )
-"""Se añaden al system prompt de Claude Code: el agente nunca se queda esperando al usuario."""
+"""Appended to Claude Code's system prompt: the agent never waits for the user."""
 
 
-class AgenteClaude:
-    """El puerto `AgenteDelegado` sobre `claude_agent_sdk.query`.
+class ClaudeAgent:
+    """The `DelegatedAgent` port over `claude_agent_sdk.query`.
 
-    Llegar al límite de turnos o de presupuesto, agotar el límite de uso de la
-    suscripción, o cualquier error del SDK que acabe en un `result` fallido, es un
-    Resultado fallido con el motivo.
-    Cancelar la tarea de asyncio cierra el CLI del SDK.
+    Reaching the turn or budget limit, exhausting the subscription's usage
+    limit, or any SDK error that ends in a failed `result`, is a failed Result
+    with the reason.
+    Cancelling the asyncio task closes the SDK's CLI.
     """
 
-    nombre = "Claude"
+    name = "Claude"
 
     def __init__(self, config: cfg.ClaudeAgent):
         self._config = config
 
-    async def ejecutar(self, encargo: str) -> Resultado:
+    async def run(self, brief: str) -> Resultado:
         final: ResultMessage | None = None
-        limite_agotado = False
+        limit_reached = False
         try:
-            async for mensaje in query(prompt=encargo, options=self._opciones()):
-                if isinstance(mensaje, ResultMessage):
-                    final = mensaje
-                limite_agotado |= _es_limite_agotado(mensaje)
+            async for message in query(prompt=brief, options=self._options()):
+                if isinstance(message, ResultMessage):
+                    final = message
+                limit_reached |= _is_limit_reached(message)
         except ResultError as error:
-            if limite_agotado and self._config.credential == "subscription":
+            if limit_reached and self._config.credential == "subscription":
                 return Resultado(ok=False, texto="Se ha agotado el límite de tu suscripción de Claude.")
-            return self._fallo(error)
+            return self._failure(error)
         if final is None:
             return Resultado(ok=False, texto="Ha fallado: la sesión de Claude terminó sin resultado")
         return Resultado(ok=True, texto=final.result or "")
 
-    def _fallo(self, error: ResultError) -> Resultado:
+    def _failure(self, error: ResultError) -> Resultado:
         match error.subtype:
             case "error_max_turns":
-                motivo = (
+                reason = (
                     f"Se ha quedado sin turnos: ha llegado al límite de "
                     f"{self._config.max_turns} sin terminar."
                 )
             case "error_max_budget_usd":
-                dolares = f"{self._config.max_budget_usd:g}".replace(".", ",")
-                motivo = (
+                dollars = f"{self._config.max_budget_usd:g}".replace(".", ",")
+                reason = (
                     f"Se ha quedado sin presupuesto: ha llegado al límite de "
-                    f"{dolares} dólares sin terminar."
+                    f"{dollars} dólares sin terminar."
                 )
             case _:
-                # Lo que más explica, en el orden del propio SDK: `errors`, `result`, `subtype`.
-                explicacion = "; ".join(error.errors) or (error.result or "").strip() or error.subtype
-                motivo = f"Ha fallado: {explicacion}"
-        return Resultado(ok=False, texto=motivo)
+                # What explains the most, in the SDK's own order: `errors`, `result`, `subtype`.
+                explanation = "; ".join(error.errors) or (error.result or "").strip() or error.subtype
+                reason = f"Ha fallado: {explanation}"
+        return Resultado(ok=False, texto=reason)
 
-    def _sin_la_otra_credencial(self) -> dict[str, str]:
-        """Vacía en el CLI la variable de la credencial no elegida.
+    def _without_the_other_credential(self) -> dict[str, str]:
+        """Empties, in the CLI, the variable of the credential not chosen.
 
-        El CLI hereda el entorno del backend y `env` solo puede pisarlo, no quitar
-        variables. Con las dos puestas, `ANTHROPIC_API_KEY` gana al token; vacía,
-        el CLI la trata como ausente.
+        The CLI inherits the backend's environment and `env` can only override it,
+        not remove variables. With both set, `ANTHROPIC_API_KEY` beats the token;
+        empty, the CLI treats it as absent.
         """
         return {
             variable: ""
-            for credencial, variable in cfg.CREDENTIAL_VARIABLE.items()
-            if credencial != self._config.credential
+            for credential, variable in cfg.CREDENTIAL_VARIABLE.items()
+            if credential != self._config.credential
         }
 
-    def _opciones(self) -> ClaudeAgentOptions:
-        reglas = self._config.allowed_tools
+    def _options(self) -> ClaudeAgentOptions:
+        rules = self._config.allowed_tools
         return ClaudeAgentOptions(
-            env=self._sin_la_otra_credencial(),
-            # Desde el home del usuario: «mi carpeta de código» se encuentra sin dar la ruta.
+            env=self._without_the_other_credential(),
+            # From the user's home: «my code folder» is found without giving the path.
             cwd=Path.home(),
             max_turns=self._config.max_turns,
             max_budget_usd=self._config.max_budget_usd,
-            # `tools` son las que existen, por su nombre; `allowed_tools`, las reglas de lo que
-            # se usa sin pedir permiso (p. ej. `Bash(journalctl:*)`: Bash solo para journalctl).
-            tools=_nombres_de_herramienta(reglas),
-            allowed_tools=list(reglas),
-            # Sin nadie delante: lo no aprobado se deniega sin preguntar.
+            # `tools` are the ones that exist, by name; `allowed_tools`, the rules of what is
+            # used without asking for permission (e.g. `Bash(journalctl:*)`: Bash only for journalctl).
+            tools=_tool_names(rules),
+            allowed_tools=list(rules),
+            # Nobody in front: whatever is not approved is denied without asking.
             permission_mode="dontAsk",
-            # Aislado de los settings, hooks, CLAUDE.md y MCP del usuario, que podrían volver a preguntar.
+            # Isolated from the user's settings, hooks, CLAUDE.md and MCP, which could ask again.
             setting_sources=[],
             strict_mcp_config=True,
-            system_prompt={"type": "preset", "preset": "claude_code", "append": INSTRUCCIONES},
+            system_prompt={"type": "preset", "preset": "claude_code", "append": INSTRUCTIONS},
         )
 
 
-def _es_limite_agotado(mensaje: object) -> bool:
-    """Si el CLI dice que el límite de uso rechaza la sesión.
+def _is_limit_reached(message: object) -> bool:
+    """Whether the CLI says the usage limit rejects the session.
 
-    Lo dice con un `rate_limit_event` en `rejected` o con un turno del asistente
-    con `error="rate_limit"`. Un `rejected` puede seguir con el uso extra, así que
-    solo cuenta si la sesión acaba fallando.
+    It says so with a `rate_limit_event` in `rejected` or with an assistant turn
+    with `error="rate_limit"`. A `rejected` can continue on extra usage, so it
+    only counts if the session ends up failing.
     """
-    match mensaje:
+    match message:
         case RateLimitEvent(rate_limit_info=info):
             return info.status == "rejected"
         case AssistantMessage(error=error):
@@ -125,6 +125,6 @@ def _es_limite_agotado(mensaje: object) -> bool:
     return False
 
 
-def _nombres_de_herramienta(reglas: list[str]) -> list[str]:
-    """`["Read", "Bash(journalctl:*)"]` → `["Read", "Bash"]`, sin repetir y en orden."""
-    return list(dict.fromkeys(regla.split("(", 1)[0] for regla in reglas))
+def _tool_names(rules: list[str]) -> list[str]:
+    """`["Read", "Bash(journalctl:*)"]` → `["Read", "Bash"]`, without repeats and in order."""
+    return list(dict.fromkeys(rule.split("(", 1)[0] for rule in rules))

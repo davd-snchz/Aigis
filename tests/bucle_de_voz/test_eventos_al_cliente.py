@@ -2,7 +2,7 @@
 
 
 async def test_el_cliente_recibe_la_transcripcion_del_turno_del_usuario(voz):
-    voz.stt.guion.append("hola qué tal")
+    voz.stt.script.append("hola qué tal")
 
     await voz.pulsar()
     await voz.soltar()
@@ -14,8 +14,8 @@ async def test_el_cliente_recibe_la_transcripcion_del_turno_del_usuario(voz):
 
 
 async def test_el_cliente_recibe_el_estado_escuchando_pensando_hablando_y_reposo(voz):
-    voz.stt.guion.append("hola qué tal")
-    voz.llm.guion.append("Hola.")
+    voz.stt.script.append("hola qué tal")
+    voz.llm.script.append("Hola.")
 
     await voz.pulsar()
     await voz.esperar(lambda: voz.estados == ["escuchando"])
@@ -26,7 +26,7 @@ async def test_el_cliente_recibe_el_estado_escuchando_pensando_hablando_y_reposo
 
 
 async def test_pulsar_y_soltar_sin_voz_vuelve_a_reposo_sin_pasar_por_pensando(voz):
-    voz.stt.guion.append("")
+    voz.stt.script.append("")
 
     await voz.pulsar()
     await voz.soltar()

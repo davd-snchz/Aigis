@@ -1,16 +1,16 @@
-"""TTS `tipo = "qwentts"`: tts-server de qwentts.cpp, con PCM en streaming.
+"""TTS `type = "qwentts"`: qwentts.cpp's tts-server, with streamed PCM.
 
-tts-server imita `POST /v1/audio/speech` de OpenAI: con `response_format: "pcm"`
-manda s16le a 24 kHz, mono, a trozos según lo genera. Pipecat trae
-`OpenAITTSService`, que habla ese mismo protocolo, pero no sirve aquí:
+tts-server mimics OpenAI's `POST /v1/audio/speech`: with `response_format: "pcm"`
+it sends s16le at 24 kHz, mono, in chunks as it generates it. Pipecat ships
+`OpenAITTSService`, which speaks that same protocol, but it doesn't do here:
 
-- rechaza (con un `ErrorFrame`, sin llegar a pedir nada) cualquier `voice` fuera
-  de la lista fija de OpenAI (`alloy`, `marin`…), y la de la Persona se registra
-  en tts-server con otro nombre (`model_servers.PERSONA_VOICE`);
-- está obsoleto desde Pipecat 1.18 y desaparece en la 2.0.
+- it rejects (with an `ErrorFrame`, without making any request) any `voice`
+  outside OpenAI's fixed list (`alloy`, `marin`…), and the Persona's is
+  registered in tts-server under another name (`model_servers.PERSONA_VOICE`);
+- it is deprecated since Pipecat 1.18 and goes away in 2.0.
 
-Por eso el adaptador es una subclase propia de `TTSService` con el mismo
-protocolo. El idioma (`--lang spanish`) lo fija tts-server al arrancar.
+So the adapter is our own `TTSService` subclass with the same protocol. The
+language (`--lang spanish`) is set by tts-server at startup.
 """
 
 from collections.abc import AsyncGenerator
@@ -21,56 +21,56 @@ from pipecat.services.settings import TTSSettings
 from pipecat.services.tts_service import TTSService
 
 from eclipse.adapters import deadline
-from eclipse.adapters.deadline import AlAgotarPlazo, plazo_agotado
+from eclipse.adapters.deadline import OnDeadline, deadline_missed
 from eclipse.model_servers import PERSONA_VOICE
 
-FRECUENCIA = 24000
-"""La de Qwen3-TTS: PCM s16le mono a 24 kHz."""
+SAMPLE_RATE = 24000
+"""Qwen3-TTS's: PCM s16le mono at 24 kHz."""
 
 
 class TtsQwentts(TTSService):
-    """Dice cada frase con la voz de la Persona, según llega el audio de tts-server."""
+    """Says each sentence with the Persona's voice, as the audio arrives from tts-server."""
 
-    def __init__(self, *, url: str, al_agotar_plazo: AlAgotarPlazo | None = None):
+    def __init__(self, *, url: str, on_deadline: OnDeadline | None = None):
         super().__init__(
             push_start_frame=True,
             push_stop_frames=True,
-            sample_rate=FRECUENCIA,
+            sample_rate=SAMPLE_RATE,
             settings=TTSSettings(model=None, voice=PERSONA_VOICE, language=None),
         )
-        self._cliente = httpx.AsyncClient(base_url=url, timeout=deadline.PLAZO_S)
-        self._al_agotar_plazo = al_agotar_plazo
-        """Pasado el plazo, el servidor se da por caído (lo reinicia el supervisor)."""
+        self._client = httpx.AsyncClient(base_url=url, timeout=deadline.DEADLINE_S)
+        self._on_deadline = on_deadline
+        """Past the deadline, the server counts as crashed (the supervisor restarts it)."""
 
     def can_generate_metrics(self) -> bool:
         return True
 
     async def cleanup(self):
         await super().cleanup()
-        await self._cliente.aclose()
+        await self._client.aclose()
 
     async def run_tts(self, text: str, context_id: str) -> AsyncGenerator[Frame | None, None]:
-        peticion = {"input": text, "voice": self._settings.voice, "response_format": "pcm"}
+        request = {"input": text, "voice": self._settings.voice, "response_format": "pcm"}
         try:
-            async with self._cliente.stream("POST", "/v1/audio/speech", json=peticion) as respuesta:
-                if respuesta.status_code != 200:
-                    error = (await respuesta.aread()).decode(errors="replace")
-                    yield ErrorFrame(error=f"tts-server ha respondido {respuesta.status_code}: {error}")
+            async with self._client.stream("POST", "/v1/audio/speech", json=request) as response:
+                if response.status_code != 200:
+                    error = (await response.aread()).decode(errors="replace")
+                    yield ErrorFrame(error=f"tts-server ha respondido {response.status_code}: {error}")
                     return
                 await self.start_tts_usage_metrics(text)
-                resto = b""
-                async for trozo in respuesta.aiter_bytes():
-                    # Un trozo HTTP puede partir una muestra de 16 bits.
-                    trozo, resto = _muestras_enteras(resto + trozo)
-                    if trozo:
+                rest = b""
+                async for chunk in response.aiter_bytes():
+                    # An HTTP chunk can split a 16-bit sample.
+                    chunk, rest = _whole_samples(rest + chunk)
+                    if chunk:
                         await self.stop_ttfb_metrics()
-                        yield TTSAudioRawFrame(trozo, FRECUENCIA, 1, context_id=context_id)
+                        yield TTSAudioRawFrame(chunk, SAMPLE_RATE, 1, context_id=context_id)
         except httpx.TimeoutException:
-            yield ErrorFrame(error=plazo_agotado(self._al_agotar_plazo, "tts-server", "mandado audio"))
+            yield ErrorFrame(error=deadline_missed(self._on_deadline, "tts-server", "mandado audio"))
         except httpx.HTTPError as error:
             yield ErrorFrame(error=f"tts-server no ha dicho la frase: {error}")
 
 
-def _muestras_enteras(audio: bytes) -> tuple[bytes, bytes]:
-    corte = len(audio) - len(audio) % 2
-    return audio[:corte], audio[corte:]
+def _whole_samples(audio: bytes) -> tuple[bytes, bytes]:
+    cut = len(audio) - len(audio) % 2
+    return audio[:cut], audio[cut:]

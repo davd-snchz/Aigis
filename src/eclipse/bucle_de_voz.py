@@ -74,13 +74,13 @@ from pipecat.turns.user_turn_strategies import (
 from eclipse import config as cfg
 from eclipse.adapters import parakeet, qwentts
 from eclipse.adapters.fakes import (
-    DetectorDeTurnoFalso,
-    LlmFalso,
-    SttFalso,
-    TtsFalso,
-    VadFalso,
+    FakeTurnAnalyzer,
+    FakeLlm,
+    FakeStt,
+    FakeTts,
+    FakeVad,
 )
-from eclipse.adapters.llm import LlmLocal
+from eclipse.adapters.llm import LocalLlm
 from eclipse.contexto import RecorteDelContexto, UnionDeTurnos
 from eclipse.delegacion import GestorDeDelegaciones
 from eclipse.manos_libres import DetectorDeVoz, FinTrasSmartTurn, InicioDelTurno, ModoDeEscucha
@@ -287,9 +287,9 @@ def desglose_de_latencia(desglose: LatencyBreakdown) -> str:
 def _crear_stt(stt: cfg.Stt, al_agotar_plazo: Callable[[str], None] | None) -> STTService:
     match stt:
         case cfg.Fake():
-            return SttFalso()
+            return FakeStt()
         case cfg.SttParakeet():
-            return parakeet.SttParakeet(url=str(stt.url), al_agotar_plazo=al_agotar_plazo)
+            return parakeet.SttParakeet(url=str(stt.url), on_deadline=al_agotar_plazo)
     assert_never(stt)
 
 
@@ -298,10 +298,10 @@ def _crear_llm(
 ) -> LLMService:
     match llm:
         case cfg.Fake():
-            return LlmFalso(system_instruction=system_prompt)
+            return FakeLlm(system_instruction=system_prompt)
         case cfg.LlmOpenai():
-            return LlmLocal(
-                url=str(llm.url), system_instruction=system_prompt, al_agotar_plazo=al_agotar_plazo
+            return LocalLlm(
+                url=str(llm.url), system_instruction=system_prompt, on_deadline=al_agotar_plazo
             )
     assert_never(llm)
 
@@ -309,16 +309,16 @@ def _crear_llm(
 def _crear_tts(tts: cfg.Tts, al_agotar_plazo: Callable[[str], None] | None) -> TTSService:
     match tts:
         case cfg.Fake():
-            return TtsFalso()
+            return FakeTts()
         case cfg.TtsQwentts():
-            return qwentts.TtsQwentts(url=str(tts.url), al_agotar_plazo=al_agotar_plazo)
+            return qwentts.TtsQwentts(url=str(tts.url), on_deadline=al_agotar_plazo)
     assert_never(tts)
 
 
 def _crear_vad(vad: cfg.Vad) -> VADAnalyzer:
     match vad:
         case cfg.Fake():
-            return VadFalso()
+            return FakeVad()
         case cfg.VadSilero():
             return SileroVADAnalyzer(params=VADParams(confidence=VAD_THRESHOLD))
     assert_never(vad)
@@ -327,7 +327,7 @@ def _crear_vad(vad: cfg.Vad) -> VADAnalyzer:
 def _crear_detector_de_turno(turno: cfg.Turn) -> BaseTurnAnalyzer:
     match turno:
         case cfg.Fake():
-            return DetectorDeTurnoFalso()
+            return FakeTurnAnalyzer()
         case cfg.TurnSmartTurn():
             # Smart Turn v3.2 en ONNX Runtime, en la CPU: sin torch.
             return LocalSmartTurnAnalyzerV3()

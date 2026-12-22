@@ -107,7 +107,7 @@ async def test_si_se_cae_un_servidor_mientras_habla_el_turno_se_pierde(instalaci
 
 
 async def test_si_el_stt_no_contesta_a_tiempo_cuenta_como_caida(instalacion, monkeypatch):
-    monkeypatch.setattr(deadline, "PLAZO_S", 0.3)
+    monkeypatch.setattr(deadline, "DEADLINE_S", 0.3)
     async with backend_en_marcha(instalacion) as backend:
         dispositivo = await backend.conectar_dispositivo()
         await backend.esperar_estado("despierto")
@@ -122,7 +122,7 @@ async def test_si_el_stt_no_contesta_a_tiempo_cuenta_como_caida(instalacion, mon
 
 
 async def test_si_el_tts_no_contesta_a_tiempo_cuenta_como_caida(instalacion, monkeypatch):
-    monkeypatch.setattr(deadline, "PLAZO_S", 0.3)
+    monkeypatch.setattr(deadline, "DEADLINE_S", 0.3)
     instalacion.crear_fichero("control/parakeet-server.texto", "hola")
     async with backend_en_marcha(instalacion) as backend:
         dispositivo = await backend.conectar_dispositivo()
@@ -138,7 +138,7 @@ async def test_si_el_tts_no_contesta_a_tiempo_cuenta_como_caida(instalacion, mon
 
 
 async def test_si_el_llm_no_contesta_a_tiempo_cuenta_como_caida(instalacion, monkeypatch):
-    monkeypatch.setattr(deadline, "PLAZO_S", 0.3)
+    monkeypatch.setattr(deadline, "DEADLINE_S", 0.3)
     instalacion.crear_fichero("control/parakeet-server.texto", "hola")
     async with backend_en_marcha(instalacion) as backend:
         dispositivo = await backend.conectar_dispositivo()

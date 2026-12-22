@@ -1,28 +1,28 @@
-"""El plazo de los servidores de modelos: pasado, el servidor se da por caído.
+"""The model servers' deadline: past it, the server counts as crashed.
 
-Lo comparten los adaptadores del LLM, del STT y del TTS. Agotarlo cuenta como
-una caída: el adaptador avisa con `al_agotar_plazo(motivo)` y el supervisor
-mata y reinicia el servidor.
+The LLM, STT and TTS adapters share it. Missing it counts as a crash: the
+adapter reports it with `on_deadline(reason)` and the supervisor kills and
+restarts the server.
 """
 
 from collections.abc import Callable
 
-PLAZO_S = 10
-"""Tope para recibir el primer trozo de una respuesta y entre trozo y trozo (en el
-STT, para la transcripción entera).
+DEADLINE_S = 10
+"""Limit to receive the first chunk of a response and between chunks (in the
+STT, for the whole transcription).
 
-Muy por encima de lo normal: llama-server da el primer token en menos de un
-segundo con el prompt en caché, Parakeet transcribe en ~50 ms en la GPU (~150 ms
-en la CPU) y qwentts.cpp empieza a mandar audio en unos cientos de ms.
+Well above normal: llama-server gives the first token in under a second with
+the prompt cached, Parakeet transcribes in ~50 ms on the GPU (~150 ms on the
+CPU) and qwentts.cpp starts sending audio within a few hundred ms.
 """
 
-AlAgotarPlazo = Callable[[str], None]
-"""`al_agotar_plazo(motivo)`: el servidor no ha contestado a tiempo."""
+OnDeadline = Callable[[str], None]
+"""`on_deadline(reason)`: the server has not answered in time."""
 
 
-def plazo_agotado(al_agotar_plazo: AlAgotarPlazo | None, servidor: str, que: str) -> str:
-    """`servidor` no ha hecho `que` en el plazo: avisa (cuenta como caída) y devuelve el motivo."""
-    motivo = f"{servidor} no ha {que} en {PLAZO_S:g} s"
-    if al_agotar_plazo:
-        al_agotar_plazo(motivo)
-    return motivo
+def deadline_missed(on_deadline: OnDeadline | None, server: str, what: str) -> str:
+    """`server` has not done `what` within the deadline: reports it (a crash) and returns the reason."""
+    reason = f"{server} no ha {what} en {DEADLINE_S:g} s"
+    if on_deadline:
+        on_deadline(reason)
+    return reason

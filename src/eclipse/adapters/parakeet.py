@@ -1,7 +1,7 @@
-"""STT `tipo = "parakeet"`: parakeet-server, por segmentos.
+"""STT `type = "parakeet"`: parakeet-server, segment by segment.
 
-parakeet-server imita `POST /v1/audio/transcriptions` de OpenAI y solo acepta
-WAV. Cada segmento de voz (de pulsar a soltar) va en una petición.
+parakeet-server mimics OpenAI's `POST /v1/audio/transcriptions` and only accepts
+WAV. Each voice segment (from press to release) goes in one request.
 """
 
 from collections.abc import AsyncGenerator
@@ -14,55 +14,55 @@ from pipecat.services.stt_service import SegmentedSTTService
 from pipecat.utils.time import time_now_iso8601
 
 from eclipse.adapters import deadline
-from eclipse.adapters.deadline import AlAgotarPlazo, plazo_agotado
+from eclipse.adapters.deadline import OnDeadline, deadline_missed
 
-FRECUENCIA = 16000
-"""La que espera Parakeet; el segmento se remuestrea a ella."""
+SAMPLE_RATE = 16000
+"""The one Parakeet expects; the segment is resampled to it."""
 
 
 class SttParakeet(SegmentedSTTService):
-    """Transcribe cada segmento de voz con parakeet-server.
+    """Transcribes each voice segment with parakeet-server.
 
-    Un segmento sin palabras (o que no se pudo transcribir) acaba con
-    `TranscriptionFinalizedFrame`: el Turno se cierra enseguida y sin respuesta,
-    en vez de esperar al vigilante de fin de Turno.
+    A segment without words (or that could not be transcribed) ends with
+    `TranscriptionFinalizedFrame`: the Turn closes right away and without a
+    response, instead of waiting for the end-of-Turn watchdog.
 
-    Excepción a «las reglas del dominio van en processors propios»: cerrar el
-    Turno de un segmento vacío es una regla del Turno, pero solo el STT sabe que
-    un segmento ha acabado sin palabras; `SegmentedSTTService` no emite nada en
-    ese caso, así que un processor aparte no tendría qué observar. El falso
-    (`SttFalso`) hace lo mismo, y la costura 1 vigila la regla.
+    Exception to «domain rules go in their own processors»: closing the Turn of
+    an empty segment is a Turn rule, but only the STT knows a segment has ended
+    without words; `SegmentedSTTService` emits nothing in that case, so a
+    separate processor would have nothing to observe. The fake (`FakeStt`) does
+    the same, and seam 1 guards the rule.
     """
 
-    def __init__(self, *, url: str, al_agotar_plazo: AlAgotarPlazo | None = None):
+    def __init__(self, *, url: str, on_deadline: OnDeadline | None = None):
         super().__init__(settings=STTSettings(model=None, language=None))
-        self._cliente = httpx.AsyncClient(base_url=url, timeout=deadline.PLAZO_S)
-        self._al_agotar_plazo = al_agotar_plazo
-        """Pasado el plazo, el servidor se da por caído (lo reinicia el supervisor)."""
+        self._client = httpx.AsyncClient(base_url=url, timeout=deadline.DEADLINE_S)
+        self._on_deadline = on_deadline
+        """Past the deadline, the server counts as crashed (the supervisor restarts it)."""
 
     @property
     def segment_sample_rate(self) -> int:
-        return FRECUENCIA
+        return SAMPLE_RATE
 
     def can_generate_metrics(self) -> bool:
         return True
 
     async def cleanup(self):
         await super().cleanup()
-        await self._cliente.aclose()
+        await self._client.aclose()
 
     async def run_stt(self, audio: bytes) -> AsyncGenerator[Frame | None, None]:
         await self.start_processing_metrics()
         try:
-            respuesta = await self._cliente.post(
+            response = await self._client.post(
                 "/v1/audio/transcriptions",
-                files={"file": ("segmento.wav", audio, "audio/wav")},
+                files={"file": ("segment.wav", audio, "audio/wav")},
                 data={"model": "parakeet", "response_format": "json"},
             )
-            respuesta.raise_for_status()
-            texto = respuesta.json()["text"].strip()
+            response.raise_for_status()
+            text = response.json()["text"].strip()
         except httpx.TimeoutException:
-            yield ErrorFrame(error=plazo_agotado(self._al_agotar_plazo, "parakeet-server", "transcrito"))
+            yield ErrorFrame(error=deadline_missed(self._on_deadline, "parakeet-server", "transcrito"))
             yield TranscriptionFinalizedFrame()
             return
         except (httpx.HTTPError, KeyError, ValueError) as error:
@@ -71,8 +71,8 @@ class SttParakeet(SegmentedSTTService):
             return
         finally:
             await self.stop_processing_metrics()
-        logger.debug(f"Transcripción: [{texto}]")
-        if texto:
-            yield TranscriptionFrame(texto, self._user_id, time_now_iso8601())
+        logger.debug(f"Transcripción: [{text}]")
+        if text:
+            yield TranscriptionFrame(text, self._user_id, time_now_iso8601())
         else:
             yield TranscriptionFinalizedFrame()

@@ -1,10 +1,11 @@
-"""LLM `tipo = "openai"`: cualquier servidor con la API de chat de OpenAI (llama-server).
+"""LLM `type = "openai"`: any server with OpenAI's chat API (llama-server).
 
-El filtro del razonamiento es el de `NvidiaLLMService`: separa `reasoning_content`
-(o `reasoning`) del delta y un `<think>…</think>` inicial, y los emite como
-`LLMThought*Frame`. Esos frames no llegan al TTS ni, con `append_to_context`
-falso (el valor por defecto), al historial. Es la tercera capa contra el chain
-of thought, tras la plantilla de `--jinja` y los flags `--reasoning off` de llama.
+The reasoning filter is `NvidiaLLMService`'s: it splits `reasoning_content`
+(or `reasoning`) from the delta and a leading `<think>…</think>`, and emits them
+as `LLMThought*Frame`. Those frames reach neither the TTS nor, with
+`append_to_context` false (the default), the history. It is the third layer
+against the chain of thought, after the `--jinja` template and llama's
+`--reasoning off` flags.
 """
 
 import asyncio
@@ -16,16 +17,16 @@ from pipecat.processors.frame_processor import FrameDirection
 from pipecat.services.nvidia.llm import NvidiaLLMService
 
 from eclipse.adapters import deadline
-from eclipse.adapters.deadline import AlAgotarPlazo, plazo_agotado
+from eclipse.adapters.deadline import OnDeadline, deadline_missed
 from eclipse.thresholds import CONTEXT_RESERVED_FOR_RESPONSE
 
-MODELO = "local"
-"""llama-server sirve un único modelo e ignora el `model` de la petición."""
+MODEL = "local"
+"""llama-server serves a single model and ignores the request's `model`."""
 
-class LlmLocal(NvidiaLLMService):
-    """LLM local con API OpenAI y el filtro del razonamiento."""
+class LocalLlm(NvidiaLLMService):
+    """Local LLM with the OpenAI API and the reasoning filter."""
 
-    # llama-server con `--jinja` aplica la plantilla del modelo, que solo conoce `system`.
+    # llama-server with `--jinja` applies the model's template, which only knows `system`.
     supports_developer_role = False
 
     def __init__(
@@ -33,45 +34,45 @@ class LlmLocal(NvidiaLLMService):
         *,
         url: str,
         system_instruction: str,
-        al_agotar_plazo: AlAgotarPlazo | None = None,
+        on_deadline: OnDeadline | None = None,
     ):
         super().__init__(
             base_url=f"{url.rstrip('/')}/v1",
             settings=NvidiaLLMService.Settings(
-                model=MODELO,
+                model=MODEL,
                 system_instruction=system_instruction,
-                # La respuesta no pasa de lo que el recorte del contexto le deja libre.
-                # llama-server lee `max_tokens`, no `max_completion_tokens`.
+                # The response doesn't go beyond what Context trimming leaves free.
+                # llama-server reads `max_tokens`, not `max_completion_tokens`.
                 max_tokens=CONTEXT_RESERVED_FOR_RESPONSE,
             ),
         )
-        self._al_agotar_plazo = al_agotar_plazo
-        """Pasado el plazo, el servidor se da por caído (lo reinicia el supervisor)."""
+        self._on_deadline = on_deadline
+        """Past the deadline, the server counts as crashed (the supervisor restarts it)."""
 
     def create_client(self, *args, **kwargs):
-        # Sin reintentos: un servidor colgado es una caída y la gestiona el supervisor.
-        return super().create_client(*args, **kwargs).with_options(timeout=deadline.PLAZO_S, max_retries=0)
+        # No retries: a hung server is a crash and the supervisor handles it.
+        return super().create_client(*args, **kwargs).with_options(timeout=deadline.DEADLINE_S, max_retries=0)
 
     async def _process_context(self, context: LLMContext):
-        # El cliente de OpenAI da su propio `APITimeoutError`, que Pipecat no trata
-        # como timeout (`on_completion_timeout`) sino como un error cualquiera.
+        # The OpenAI client raises its own `APITimeoutError`, which Pipecat doesn't
+        # treat as a timeout (`on_completion_timeout`) but as any other error.
         try:
             await super()._process_context(context)
         except APITimeoutError:
-            plazo_agotado(self._al_agotar_plazo, "llama-server", "respondido")
+            deadline_missed(self._on_deadline, "llama-server", "respondido")
             raise
 
     async def push_frame(self, frame: Frame, direction: FrameDirection = FrameDirection.DOWNSTREAM):
-        # Al interrumpir, Pipecat cancela la generación y su `finally` emite el fin
-        # de la respuesta *antes* de pasar la Interrupción al TTS. El TTS lo toma
-        # como «ya no llega más texto» y dice lo que tenía a medias: la respuesta
-        # descartada sonaría. El fin de una respuesta cancelada no se emite.
+        # On an interruption, Pipecat cancels the generation and its `finally` emits the
+        # end of the response *before* passing the Interruption to the TTS. The TTS takes
+        # it as «no more text is coming» and says what it had half done: the discarded
+        # response would be heard. The end of a cancelled response is not emitted.
         #
-        # Excepción a «las reglas del dominio van en processors propios»: es una
-        # regla de la Interrupción, pero solo aquí, en la tarea que genera, se sabe
-        # que la generación se está cancelando. Un processor aparte recibiría el fin
-        # por su cola sin poder distinguirlo del de una respuesta completa.
-        tarea = asyncio.current_task()
-        if isinstance(frame, LLMFullResponseEndFrame) and tarea and tarea.cancelling():
+        # Exception to «domain rules go in their own processors»: it is a rule of the
+        # Interruption, but only here, in the task that generates, is it known that the
+        # generation is being cancelled. A separate processor would get the end through
+        # its queue without being able to tell it from that of a complete response.
+        task = asyncio.current_task()
+        if isinstance(frame, LLMFullResponseEndFrame) and task and task.cancelling():
             return
         await super().push_frame(frame, direction)

@@ -18,8 +18,8 @@ def _avisos(voz, tipo: str) -> list[dict]:
 async def _hablando_en_manos_libres(voz, respuesta: str = RESPUESTA):
     """El asistente lleva un momento hablando, en manos libres."""
     await voz.mensaje_cliente("modo", {"modo": "manos_libres"})
-    voz.tts.segundos_por_palabra = 0.2
-    voz.llm.guion.append(respuesta)
+    voz.tts.seconds_per_word = 0.2
+    voz.llm.script.append(respuesta)
     await voz.decir("cuéntame algo")
     await voz.esperar(lambda: "hablando" in voz.estados)
     await voz.durante(0.2)
@@ -43,7 +43,7 @@ async def test_una_palabra_del_stt_confirma_la_interrupcion_y_el_turno_acaba_en_
     voz,
 ):
     await _hablando_en_manos_libres(voz, "Primera frase. Segunda frase, que ya no llega a decirse.")
-    voz.llm.guion.append("Vale, me callo.")
+    voz.llm.script.append("Vale, me callo.")
 
     await voz.decir("para")
     await voz.esperar(lambda: len(voz.historial) == 4, timeout=3)
@@ -89,7 +89,7 @@ async def test_si_el_asistente_acaba_mientras_se_decide_su_turno_queda_entero_y_
     voz,
 ):
     await _hablando_en_manos_libres(voz, "Vale, ya está hecho.")
-    voz.llm.guion.append("Claro, dime.")
+    voz.llm.script.append("Claro, dime.")
 
     await voz.decir("y otra cosa", segundos=0.8)
     await voz.esperar(lambda: len(voz.historial) == 4)

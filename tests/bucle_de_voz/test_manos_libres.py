@@ -7,7 +7,7 @@ async def _manos_libres(voz):
 
 async def test_en_manos_libres_hablar_y_terminar_la_frase_es_un_turno(voz):
     await _manos_libres(voz)
-    voz.llm.guion.append("Hola. Todo bien por aquí.")
+    voz.llm.script.append("Hola. Todo bien por aquí.")
 
     await voz.decir("hola qué tal")
     await voz.esperar(lambda: len(voz.historial) == 2)
@@ -20,8 +20,8 @@ async def test_en_manos_libres_hablar_y_terminar_la_frase_es_un_turno(voz):
 
 async def test_una_pausa_a_mitad_de_frase_no_cierra_el_turno(voz):
     await _manos_libres(voz)
-    voz.detector_de_turno.veredictos += [False, True]
-    voz.llm.guion.append("Mañana hace sol.")
+    voz.detector_de_turno.verdicts += [False, True]
+    voz.llm.script.append("Mañana hace sol.")
 
     await voz.decir("qué tiempo hará")
     await voz.durante(1.0)
@@ -38,7 +38,7 @@ async def test_una_pausa_a_mitad_de_frase_no_cierra_el_turno(voz):
 
 async def test_el_texto_del_usuario_llega_al_terminar_cada_segmento(voz):
     await _manos_libres(voz)
-    voz.detector_de_turno.veredictos += [False, True]
+    voz.detector_de_turno.verdicts += [False, True]
 
     await voz.decir("qué tiempo hará")
     await voz.esperar(lambda: voz.mensajes_al_cliente("user-transcription"))
@@ -49,8 +49,8 @@ async def test_el_texto_del_usuario_llega_al_terminar_cada_segmento(voz):
 
 async def test_hablar_encima_del_asistente_lo_interrumpe_con_la_marca_de_corte(voz):
     await _manos_libres(voz)
-    voz.tts.segundos_por_palabra = 0.2
-    voz.llm.guion.append("Primera frase. Segunda frase, que ya no llega a decirse.")
+    voz.tts.seconds_per_word = 0.2
+    voz.llm.script.append("Primera frase. Segunda frase, que ya no llega a decirse.")
     await voz.decir("cuéntame algo")
     await voz.esperar(lambda: "hablando" in voz.estados)
     await voz.durante(0.6)
@@ -87,7 +87,7 @@ async def test_volver_a_push_to_talk_sin_reconectar_para_el_detector(voz):
     await _hablar_al_aire(voz)
     assert voz.historial == []
 
-    voz.stt.guion.append("ahora sí")
+    voz.stt.script.append("ahora sí")
     await voz.pulsar()
     await voz.soltar()
     await voz.esperar(lambda: len(voz.historial) == 2)

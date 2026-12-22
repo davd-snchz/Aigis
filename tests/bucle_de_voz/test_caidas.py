@@ -6,9 +6,9 @@ directamente al Bucle de voz.
 
 
 async def test_el_turno_en_curso_no_se_reanuda_y_el_historial_guarda_solo_lo_dicho(voz):
-    voz.tts.segundos_por_palabra = 0.2
-    voz.stt.guion.append("cuéntame algo")
-    voz.llm.guion.append("Primera frase. Segunda frase, que ya no llega a decirse entera.")
+    voz.tts.seconds_per_word = 0.2
+    voz.stt.script.append("cuéntame algo")
+    voz.llm.script.append("Primera frase. Segunda frase, que ya no llega a decirse entera.")
     await voz.pulsar()
     await voz.soltar()
     await voz.esperar(lambda: "hablando" in voz.estados)

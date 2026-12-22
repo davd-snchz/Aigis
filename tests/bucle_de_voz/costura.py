@@ -30,12 +30,12 @@ from pipecat.transports.base_transport import BaseTransport, TransportParams
 from pipecat.workers.runner import WorkerRunner
 
 from eclipse.adapters.fakes import (
-    AgenteDelegadoFalso,
-    DetectorDeTurnoFalso,
-    LlmFalso,
-    SttFalso,
-    TtsFalso,
-    VadFalso,
+    FakeDelegatedAgent,
+    FakeTurnAnalyzer,
+    FakeLlm,
+    FakeStt,
+    FakeTts,
+    FakeVad,
 )
 from eclipse.bucle_de_voz import montar_bucle_de_voz
 from eclipse.config import Config
@@ -128,7 +128,7 @@ class Costura:
         self,
         configuracion: Config,
         *,
-        agente: AgenteDelegadoFalso | None = None,
+        agente: FakeDelegatedAgent | None = None,
         delegaciones: GestorDeDelegaciones | None = None,
     ):
         self.transporte = TransporteFalso()
@@ -142,23 +142,23 @@ class Costura:
     # Adaptadores falsos: su `guion` se fija desde el test.
 
     @property
-    def llm(self) -> LlmFalso:
+    def llm(self) -> FakeLlm:
         return self.bucle.adaptadores.llm
 
     @property
-    def stt(self) -> SttFalso:
+    def stt(self) -> FakeStt:
         return self.bucle.adaptadores.stt
 
     @property
-    def tts(self) -> TtsFalso:
+    def tts(self) -> FakeTts:
         return self.bucle.adaptadores.tts
 
     @property
-    def vad(self) -> VadFalso:
+    def vad(self) -> FakeVad:
         return self.bucle.adaptadores.vad
 
     @property
-    def detector_de_turno(self) -> DetectorDeTurnoFalso:
+    def detector_de_turno(self) -> FakeTurnAnalyzer:
         return self.bucle.adaptadores.detector_de_turno
 
     # Lo que se observa.
@@ -171,7 +171,7 @@ class Costura:
     @property
     def peticiones_llm(self) -> list[dict]:
         """Cada petición que habría llegado al servidor del LLM (`messages`, `tools`…)."""
-        return self.llm.peticiones
+        return self.llm.requests
 
     @property
     def mensajes_rtvi(self) -> list[dict]:
@@ -219,7 +219,7 @@ class Costura:
 
     async def decir(self, texto: str, segundos: float = 0.4):
         """Habla `segundos` al micro y calla; el STT falso lo transcribe como `texto`."""
-        self.stt.guion.append(texto)
+        self.stt.script.append(texto)
         await self.empezar_a_hablar()
         await asyncio.sleep(segundos)
         await self.dejar_de_hablar()

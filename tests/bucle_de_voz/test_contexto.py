@@ -17,8 +17,8 @@ def _frase(turno: int, quien: str) -> str:
 
 async def _turno(voz, n: int):
     """Un Turno del usuario y la respuesta del asistente, hasta que quedan en el historial."""
-    voz.stt.guion.append(_frase(n, "usuario"))
-    voz.llm.guion.append(_frase(n, "asistente"))
+    voz.stt.script.append(_frase(n, "usuario"))
+    voz.llm.script.append(_frase(n, "asistente"))
     peticiones = len(voz.peticiones_llm)
     await voz.pulsar()
     await voz.soltar()
@@ -33,8 +33,8 @@ async def _turno(voz, n: int):
 async def _conversacion(config_de_prueba, turnos: int, contexto: int = CONTEXTO_DE_PRUEBA):
     config_de_prueba.datos["llm"]["context"] = contexto
     async with Costura(config_de_prueba.cargar()) as voz:
-        voz.tts.segundos_por_palabra = 0.001
-        voz.llm.retraso_entre_trozos = 0
+        voz.tts.seconds_per_word = 0.001
+        voz.llm.chunk_delay = 0
         for n in range(1, turnos + 1):
             await _turno(voz, n)
     return voz

@@ -1,1 +1,1 @@
-"""Adaptadores de los puertos de modelo: servicios de Pipecat elegidos por su `tipo`."""
+"""Adapters of the model ports: Pipecat services picked by their `type`."""

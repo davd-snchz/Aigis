@@ -16,7 +16,7 @@ async def test_el_llm_recibe_el_prompt_de_la_persona_con_el_nombre_del_producto(
     config_de_prueba.datos["product_name"] = "Eclipse"
 
     async with Costura(config_de_prueba.cargar()) as voz:
-        voz.stt.guion.append("¿quién eres?")
+        voz.stt.script.append("¿quién eres?")
         await voz.pulsar()
         await voz.soltar()
         await voz.esperar(lambda: voz.peticiones_llm)
@@ -34,7 +34,7 @@ async def test_con_la_configuracion_versionada_se_presenta_como_eclipse(config_d
     config_de_prueba.datos["product_name"] = versionado["product_name"]
 
     async with Costura(config_de_prueba.cargar()) as voz:
-        voz.stt.guion.append("¿quién eres?")
+        voz.stt.script.append("¿quién eres?")
         await voz.pulsar()
         await voz.soltar()
         await voz.esperar(lambda: voz.peticiones_llm)

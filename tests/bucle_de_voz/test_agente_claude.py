@@ -23,7 +23,7 @@ from claude_agent_sdk import (
 )
 
 from eclipse.adapters import claude
-from eclipse.adapters.fakes import LlamadaATool
+from eclipse.adapters.fakes import ToolCall
 from tests.bucle_de_voz.costura import Costura
 
 ENCARGO = "Revisa los logs del servidor de esta mañana y dime si hay errores."
@@ -43,7 +43,7 @@ class SdkConGuion:
         self.trabajando = asyncio.Event()
         self.detenido = False
 
-    def guion(self, *mensajes, error: Exception | None = None, colgado: bool = False):
+    def script(self, *mensajes, error: Exception | None = None, colgado: bool = False):
         self.mensajes, self.error, self.colgado = mensajes, error, colgado
 
     async def __call__(self, *, prompt: str, options: ClaudeAgentOptions):
@@ -121,9 +121,9 @@ def fin_con_error(
 
 async def _encargar(voz):
     """El usuario pide una tarea; el LLM la delega en Claude y la acusa."""
-    voz.stt.guion.append("pídele a Claude que revise los logs")
-    voz.llm.guion += [
-        LlamadaATool("delegar_tarea", {"descripcion": "revisar los logs", "encargo": ENCARGO}),
+    voz.stt.script.append("pídele a Claude que revise los logs")
+    voz.llm.script += [
+        ToolCall("delegar_tarea", {"descripcion": "revisar los logs", "encargo": ENCARGO}),
         "Vale, se lo pido a Claude.",
     ]
     await voz.pulsar()
@@ -142,13 +142,13 @@ async def _resultado_en_la_app(voz) -> dict:
 
 
 async def test_un_encargo_terminado_se_anuncia_con_el_texto_final_de_claude(voz, sdk):
-    sdk.guion(resultado(result="Los logs están limpios."))
+    sdk.script(resultado(result="Los logs están limpios."))
 
     await _encargar(voz)
-    voz.llm.guion.append("Claude dice que los logs están limpios.")
+    voz.llm.script.append("Claude dice que los logs están limpios.")
 
     assert await _resultado_en_la_app(voz) == {"ok": True, "texto": "Los logs están limpios."}
-    await voz.esperar(lambda: voz.tts.textos[-1:] == ["Claude dice que los logs están limpios."])
+    await voz.esperar(lambda: voz.tts.texts[-1:] == ["Claude dice que los logs están limpios."])
     aviso = voz.peticiones_llm[-1]["messages"][-1]["content"]
     assert "Los logs están limpios." in aviso
     [(prompt, _)] = sdk.llamadas
@@ -158,7 +158,7 @@ async def test_un_encargo_terminado_se_anuncia_con_el_texto_final_de_claude(voz,
 
 
 async def test_claude_trabaja_con_los_limites_y_las_herramientas_de_la_configuracion(voz, sdk):
-    sdk.guion(resultado(result="hecho"))
+    sdk.script(resultado(result="hecho"))
 
     await _encargar(voz)
     await _resultado_en_la_app(voz)
@@ -199,7 +199,7 @@ async def test_claude_recibe_solo_la_credencial_elegida_aunque_el_entorno_tenga_
         "max_budget_usd": 0.5,
         "allowed_tools": ["Read"],
     }
-    sdk.guion(resultado(result="hecho"))
+    sdk.script(resultado(result="hecho"))
 
     async with Costura(config_de_prueba.cargar()) as voz:
         await _encargar(voz)
@@ -212,7 +212,7 @@ async def test_claude_recibe_solo_la_credencial_elegida_aunque_el_entorno_tenga_
 
 
 async def test_claude_nunca_pide_permiso_ni_confirmacion_a_mitad_de_tarea(voz, sdk):
-    sdk.guion(resultado(result="hecho"))
+    sdk.script(resultado(result="hecho"))
 
     await _encargar(voz)
     await _resultado_en_la_app(voz)
@@ -231,7 +231,7 @@ async def test_claude_nunca_pide_permiso_ni_confirmacion_a_mitad_de_tarea(voz, s
 async def test_claude_trabaja_desde_el_home_del_usuario(voz, sdk, monkeypatch, tmp_path):
     # «Mi carpeta de código» se busca desde el home, no desde donde corre el backend.
     monkeypatch.setenv("HOME", str(tmp_path))
-    sdk.guion(resultado(result="hecho"))
+    sdk.script(resultado(result="hecho"))
 
     await _encargar(voz)
     await _resultado_en_la_app(voz)
@@ -241,7 +241,7 @@ async def test_claude_trabaja_desde_el_home_del_usuario(voz, sdk, monkeypatch, t
 
 async def test_al_llegar_al_limite_de_turnos_la_delegacion_falla_y_lo_dice(voz, sdk):
     mensaje, error = fin_con_error("error_max_turns", errors=["Reached maximum number of turns (7)"])
-    sdk.guion(mensaje, error=error)
+    sdk.script(mensaje, error=error)
 
     await _encargar(voz)
 
@@ -253,7 +253,7 @@ async def test_al_llegar_al_limite_de_turnos_la_delegacion_falla_y_lo_dice(voz, 
 
 async def test_al_llegar_al_limite_de_presupuesto_la_delegacion_falla_y_lo_dice(voz, sdk):
     mensaje, error = fin_con_error("error_max_budget_usd", errors=["Reached maximum budget ($0.5)"])
-    sdk.guion(mensaje, error=error)
+    sdk.script(mensaje, error=error)
 
     await _encargar(voz)
 
@@ -281,7 +281,7 @@ AVISO_DE_LIMITE = AssistantMessage(
 @pytest.mark.parametrize("senal", [LIMITE_RECHAZADO, AVISO_DE_LIMITE], ids=["evento", "mensaje"])
 async def test_al_agotar_el_limite_de_la_suscripcion_la_delegacion_falla_y_lo_dice(voz, sdk, senal):
     mensaje, error = fin_con_error("success", errors=[], result=LIMITE_AGOTADO)
-    sdk.guion(senal, mensaje, error=error)
+    sdk.script(senal, mensaje, error=error)
 
     await _encargar(voz)
 
@@ -303,7 +303,7 @@ async def test_cualquier_otro_fallo_de_claude_es_una_delegacion_fallida_con_lo_q
     voz, sdk, subtype, errors, result, motivo
 ):
     mensaje, error = fin_con_error(subtype, errors=errors, result=result)
-    sdk.guion(mensaje, error=error)
+    sdk.script(mensaje, error=error)
 
     await _encargar(voz)
 
@@ -311,7 +311,7 @@ async def test_cualquier_otro_fallo_de_claude_es_una_delegacion_fallida_con_lo_q
 
 
 async def test_si_la_sesion_de_claude_acaba_sin_resultado_la_delegacion_falla(voz, sdk):
-    sdk.guion()
+    sdk.script()
 
     await _encargar(voz)
 
@@ -322,13 +322,13 @@ async def test_si_la_sesion_de_claude_acaba_sin_resultado_la_delegacion_falla(vo
 
 
 async def test_cancelar_la_tarea_detiene_a_claude(voz, sdk):
-    sdk.guion(colgado=True)
+    sdk.script(colgado=True)
     await _encargar(voz)
     await asyncio.wait_for(sdk.trabajando.wait(), 5)
-    await voz.esperar(lambda: voz.tts.textos[-1:] == ["Vale, se lo pido a Claude."])
+    await voz.esperar(lambda: voz.tts.texts[-1:] == ["Vale, se lo pido a Claude."])
 
-    voz.stt.guion.append("cancela lo de los logs")
-    voz.llm.guion += [LlamadaATool("cancelar_tarea", {"tarea": "los logs"}), "Cancelada."]
+    voz.stt.script.append("cancela lo de los logs")
+    voz.llm.script += [ToolCall("cancelar_tarea", {"tarea": "los logs"}), "Cancelada."]
     await voz.pulsar()
     await voz.soltar()
 

@@ -1,13 +1,13 @@
 """La Interrupción: el usuario puede cortar al asistente siempre."""
 
-from eclipse.adapters.fakes import LlamadaATool
+from eclipse.adapters.fakes import ToolCall
 
 
 async def _hablando(voz, respuesta: str, segundos: float):
     """Un Turno cuya respuesta lleva `segundos` sonando."""
-    voz.tts.segundos_por_palabra = 0.2
-    voz.stt.guion.append("cuéntame algo")
-    voz.llm.guion.append(respuesta)
+    voz.tts.seconds_per_word = 0.2
+    voz.stt.script.append("cuéntame algo")
+    voz.llm.script.append(respuesta)
     await voz.pulsar()
     await voz.soltar()
     await voz.esperar(lambda: "hablando" in voz.estados)
@@ -16,7 +16,7 @@ async def _hablando(voz, respuesta: str, segundos: float):
 
 async def test_pulsar_mientras_habla_deja_su_turno_con_solo_lo_dicho_y_la_marca_de_corte(voz):
     await _hablando(voz, "Primera frase. Segunda frase, que ya no llega a decirse.", 0.6)
-    voz.stt.guion.append("para")
+    voz.stt.script.append("para")
 
     await voz.pulsar()
     await voz.soltar()
@@ -31,9 +31,9 @@ async def test_pulsar_mientras_habla_deja_su_turno_con_solo_lo_dicho_y_la_marca_
 
 async def _pensando(voz):
     """Un Turno cuya respuesta el LLM ha empezado a generar, sin que haya sonado nada."""
-    voz.llm.retraso_entre_trozos = 0.3
-    voz.stt.guion.append("cuéntame algo")
-    voz.llm.guion.append("Una respuesta que nunca llega a decirse.")
+    voz.llm.chunk_delay = 0.3
+    voz.stt.script.append("cuéntame algo")
+    voz.llm.script.append("Una respuesta que nunca llega a decirse.")
     await voz.pulsar()
     await voz.soltar()
     await voz.esperar(lambda: voz.peticiones_llm)
@@ -44,9 +44,9 @@ async def test_pulsar_mientras_piensa_une_lo_nuevo_al_turno_anterior_sin_rastro_
     voz,
 ):
     await _pensando(voz)
-    voz.llm.retraso_entre_trozos = 0.01
-    voz.stt.guion.append("sobre Madrid")
-    voz.llm.guion.append("Madrid es la capital.")
+    voz.llm.chunk_delay = 0.01
+    voz.stt.script.append("sobre Madrid")
+    voz.llm.script.append("Madrid es la capital.")
 
     await voz.pulsar()
     await voz.soltar()
@@ -59,12 +59,12 @@ async def test_pulsar_mientras_piensa_une_lo_nuevo_al_turno_anterior_sin_rastro_
     assert voz.peticiones_llm[-1]["messages"][1:] == [
         {"role": "user", "content": "cuéntame algo sobre Madrid"}
     ]
-    assert voz.tts.textos == ["Madrid es la capital."]
+    assert voz.tts.texts == ["Madrid es la capital."]
 
 
 async def test_pulsar_y_soltar_sin_voz_mientras_habla_solo_lo_calla(voz):
     await _hablando(voz, "Primera frase. Segunda frase, que ya no llega a decirse.", 0.6)
-    voz.stt.guion.append("")
+    voz.stt.script.append("")
 
     await voz.pulsar()
     await voz.soltar()
@@ -100,7 +100,7 @@ async def test_callar_mientras_piensa_descarta_la_respuesta_sin_rastro(voz):
     await voz.durante(1.0)
 
     assert voz.historial == [{"role": "user", "content": "cuéntame algo"}]
-    assert voz.tts.textos == []
+    assert voz.tts.texts == []
     assert len(voz.peticiones_llm) == 1
 
 
@@ -127,21 +127,21 @@ async def _con_tool(voz) -> list[dict]:
 
 async def test_sin_interrumpir_la_tool_call_se_ejecuta(voz):
     llamadas = await _con_tool(voz)
-    voz.stt.guion.append("qué hora es")
-    voz.llm.guion += [LlamadaATool("consultar_hora", {"zona": "Madrid"}), "Son las doce."]
+    voz.stt.script.append("qué hora es")
+    voz.llm.script += [ToolCall("consultar_hora", {"zona": "Madrid"}), "Son las doce."]
 
     await voz.pulsar()
     await voz.soltar()
-    await voz.esperar(lambda: voz.tts.textos == ["Son las doce."])
+    await voz.esperar(lambda: voz.tts.texts == ["Son las doce."])
 
     assert llamadas == [{"zona": "Madrid"}]
 
 
 async def test_interrumpir_descarta_la_tool_call_que_aun_no_se_ha_ejecutado(voz):
     llamadas = await _con_tool(voz)
-    voz.llm.retraso_entre_trozos = 0.3
-    voz.stt.guion.append("qué hora es")
-    voz.llm.guion.append(LlamadaATool("consultar_hora", {"zona": "Madrid"}))
+    voz.llm.chunk_delay = 0.3
+    voz.stt.script.append("qué hora es")
+    voz.llm.script.append(ToolCall("consultar_hora", {"zona": "Madrid"}))
     await voz.pulsar()
     await voz.soltar()
     await voz.esperar(lambda: voz.peticiones_llm)
@@ -175,7 +175,7 @@ async def test_la_respuesta_cortada_mientras_piensa_no_llega_al_cliente(voz):
     await voz.esperar(lambda: voz.estados[-1] == "reposo")
     await voz.durante(0.5)
 
-    assert voz.tts.textos == []
+    assert voz.tts.texts == []
     assert voz.mensajes_al_cliente("bot-output") == []
 
 
@@ -191,7 +191,7 @@ async def test_el_cliente_sabe_que_no_llego_a_decirse_nada_si_se_corta_la_primer
 
 async def test_el_cliente_sabe_que_el_turno_del_usuario_se_ha_unido_al_anterior(voz):
     await _pensando(voz)
-    voz.stt.guion.append("sobre Madrid")
+    voz.stt.script.append("sobre Madrid")
 
     await voz.pulsar()
     await voz.soltar()
@@ -201,8 +201,8 @@ async def test_el_cliente_sabe_que_el_turno_del_usuario_se_ha_unido_al_anterior(
 
 
 async def test_un_turno_tras_una_respuesta_no_se_une(voz):
-    voz.stt.guion += ["hola", "adiós"]
-    voz.llm.guion += ["Hola.", "Adiós."]
+    voz.stt.script += ["hola", "adiós"]
+    voz.llm.script += ["Hola.", "Adiós."]
     for turnos in (2, 4):
         await voz.pulsar()
         await voz.soltar()

@@ -77,23 +77,23 @@ class AgenteDelegado(Protocol):
     progreso a mitad de camino. Se cancela cancelando la tarea de asyncio.
     """
 
-    nombre: str
+    name: str
     """Cómo lo ve la app en cada Delegación («Claude»)."""
 
-    async def ejecutar(self, encargo: str) -> Resultado: ...
+    async def run(self, brief: str) -> Resultado: ...
 
 
 def crear_agente_delegado(agente: cfg.DelegatedAgent) -> AgenteDelegado:
     """El adaptador del Agente delegado según su `tipo`."""
     match agente:
         case cfg.Fake():
-            from eclipse.adapters.fakes import AgenteDelegadoFalso
+            from eclipse.adapters.fakes import FakeDelegatedAgent
 
-            return AgenteDelegadoFalso()
+            return FakeDelegatedAgent()
         case cfg.ClaudeAgent():
-            from eclipse.adapters.claude import AgenteClaude
+            from eclipse.adapters.claude import ClaudeAgent
 
-            return AgenteClaude(agente)
+            return ClaudeAgent(agente)
     assert_never(agente)
 
 
@@ -207,7 +207,7 @@ class GestorDeDelegaciones:
         ahora: Callable[[], datetime] | None = None,
     ):
         self._agente = agente
-        self._nombre_del_agente = agente.nombre
+        self._nombre_del_agente = agente.name
         self._arranque = uuid.uuid4().hex
         """Este arranque del backend: las Delegaciones no sobreviven a un reinicio."""
         self._ahora = ahora or (lambda: datetime.now().astimezone())
@@ -360,7 +360,7 @@ class GestorDeDelegaciones:
 
     async def _trabajar(self, delegacion: Delegacion) -> None:
         try:
-            resultado = await self._agente.ejecutar(delegacion.encargo)
+            resultado = await self._agente.run(delegacion.encargo)
         except asyncio.CancelledError:
             delegacion.estado, delegacion.fin = Estado.CANCELADA, self._ahora()
             self._avisar(STATE_CHANGED, delegacion)
