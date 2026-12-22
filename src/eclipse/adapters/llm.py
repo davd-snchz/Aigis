@@ -15,8 +15,8 @@ from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.processors.frame_processor import FrameDirection
 from pipecat.services.nvidia.llm import NvidiaLLMService
 
-from eclipse.adaptadores import plazo
-from eclipse.adaptadores.plazo import AlAgotarPlazo, plazo_agotado
+from eclipse.adapters import deadline
+from eclipse.adapters.deadline import AlAgotarPlazo, plazo_agotado
 from eclipse.thresholds import CONTEXT_RESERVED_FOR_RESPONSE
 
 MODELO = "local"
@@ -50,7 +50,7 @@ class LlmLocal(NvidiaLLMService):
 
     def create_client(self, *args, **kwargs):
         # Sin reintentos: un servidor colgado es una caída y la gestiona el supervisor.
-        return super().create_client(*args, **kwargs).with_options(timeout=plazo.PLAZO_S, max_retries=0)
+        return super().create_client(*args, **kwargs).with_options(timeout=deadline.PLAZO_S, max_retries=0)
 
     async def _process_context(self, context: LLMContext):
         # El cliente de OpenAI da su propio `APITimeoutError`, que Pipecat no trata

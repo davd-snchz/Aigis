@@ -87,11 +87,11 @@ def crear_agente_delegado(agente: cfg.DelegatedAgent) -> AgenteDelegado:
     """El adaptador del Agente delegado según su `tipo`."""
     match agente:
         case cfg.Fake():
-            from eclipse.adaptadores.falsos import AgenteDelegadoFalso
+            from eclipse.adapters.fakes import AgenteDelegadoFalso
 
             return AgenteDelegadoFalso()
         case cfg.ClaudeAgent():
-            from eclipse.adaptadores.claude import AgenteClaude
+            from eclipse.adapters.claude import AgenteClaude
 
             return AgenteClaude(agente)
     assert_never(agente)

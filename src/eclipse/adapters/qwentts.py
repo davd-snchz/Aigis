@@ -20,8 +20,8 @@ from pipecat.frames.frames import ErrorFrame, Frame, TTSAudioRawFrame
 from pipecat.services.settings import TTSSettings
 from pipecat.services.tts_service import TTSService
 
-from eclipse.adaptadores import plazo
-from eclipse.adaptadores.plazo import AlAgotarPlazo, plazo_agotado
+from eclipse.adapters import deadline
+from eclipse.adapters.deadline import AlAgotarPlazo, plazo_agotado
 from eclipse.model_servers import PERSONA_VOICE
 
 FRECUENCIA = 24000
@@ -38,7 +38,7 @@ class TtsQwentts(TTSService):
             sample_rate=FRECUENCIA,
             settings=TTSSettings(model=None, voice=PERSONA_VOICE, language=None),
         )
-        self._cliente = httpx.AsyncClient(base_url=url, timeout=plazo.PLAZO_S)
+        self._cliente = httpx.AsyncClient(base_url=url, timeout=deadline.PLAZO_S)
         self._al_agotar_plazo = al_agotar_plazo
         """Pasado el plazo, el servidor se da por caído (lo reinicia el supervisor)."""
 

@@ -35,7 +35,7 @@ from pipecat.services.stt_service import SegmentedSTTService
 from pipecat.services.tts_service import TTSService
 from pipecat.utils.time import time_now_iso8601
 
-from eclipse.adaptadores.llm import LlmLocal
+from eclipse.adapters.llm import LlmLocal
 from eclipse.delegacion import Resultado
 
 TRANSCRIPCION_POR_DEFECTO = "Esto es una transcripción de prueba."

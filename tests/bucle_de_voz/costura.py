@@ -29,7 +29,7 @@ from pipecat.transports.base_output import BaseOutputTransport
 from pipecat.transports.base_transport import BaseTransport, TransportParams
 from pipecat.workers.runner import WorkerRunner
 
-from eclipse.adaptadores.falsos import (
+from eclipse.adapters.fakes import (
     AgenteDelegadoFalso,
     DetectorDeTurnoFalso,
     LlmFalso,

@@ -1,6 +1,6 @@
 """La Interrupción: el usuario puede cortar al asistente siempre."""
 
-from eclipse.adaptadores.falsos import LlamadaATool
+from eclipse.adapters.fakes import LlamadaATool
 
 
 async def _hablando(voz, respuesta: str, segundos: float):

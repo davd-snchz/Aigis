@@ -13,8 +13,8 @@ from pipecat.services.settings import STTSettings
 from pipecat.services.stt_service import SegmentedSTTService
 from pipecat.utils.time import time_now_iso8601
 
-from eclipse.adaptadores import plazo
-from eclipse.adaptadores.plazo import AlAgotarPlazo, plazo_agotado
+from eclipse.adapters import deadline
+from eclipse.adapters.deadline import AlAgotarPlazo, plazo_agotado
 
 FRECUENCIA = 16000
 """La que espera Parakeet; el segmento se remuestrea a ella."""
@@ -36,7 +36,7 @@ class SttParakeet(SegmentedSTTService):
 
     def __init__(self, *, url: str, al_agotar_plazo: AlAgotarPlazo | None = None):
         super().__init__(settings=STTSettings(model=None, language=None))
-        self._cliente = httpx.AsyncClient(base_url=url, timeout=plazo.PLAZO_S)
+        self._cliente = httpx.AsyncClient(base_url=url, timeout=deadline.PLAZO_S)
         self._al_agotar_plazo = al_agotar_plazo
         """Pasado el plazo, el servidor se da por caído (lo reinicia el supervisor)."""
 

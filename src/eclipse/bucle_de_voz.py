@@ -72,15 +72,15 @@ from pipecat.turns.user_turn_strategies import (
 )
 
 from eclipse import config as cfg
-from eclipse.adaptadores import parakeet, qwentts
-from eclipse.adaptadores.falsos import (
+from eclipse.adapters import parakeet, qwentts
+from eclipse.adapters.fakes import (
     DetectorDeTurnoFalso,
     LlmFalso,
     SttFalso,
     TtsFalso,
     VadFalso,
 )
-from eclipse.adaptadores.llm import LlmLocal
+from eclipse.adapters.llm import LlmLocal
 from eclipse.contexto import RecorteDelContexto, UnionDeTurnos
 from eclipse.delegacion import GestorDeDelegaciones
 from eclipse.manos_libres import DetectorDeVoz, FinTrasSmartTurn, InicioDelTurno, ModoDeEscucha

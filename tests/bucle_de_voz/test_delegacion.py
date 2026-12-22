@@ -4,7 +4,7 @@ import asyncio
 import json
 from datetime import datetime, timezone
 
-from eclipse.adaptadores.falsos import LlamadaATool
+from eclipse.adapters.fakes import LlamadaATool
 from eclipse.config import DEFAULT_CONTEXT_TOKENS
 from eclipse.contexto import tokens_estimados
 from eclipse.delegacion import GestorDeDelegaciones, Resultado, crear_agente_delegado

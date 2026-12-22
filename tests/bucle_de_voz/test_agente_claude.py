@@ -22,8 +22,8 @@ from claude_agent_sdk import (
     TextBlock,
 )
 
-from eclipse.adaptadores import claude
-from eclipse.adaptadores.falsos import LlamadaATool
+from eclipse.adapters import claude
+from eclipse.adapters.fakes import LlamadaATool
 from tests.bucle_de_voz.costura import Costura
 
 ENCARGO = "Revisa los logs del servidor de esta mañana y dime si hay errores."
