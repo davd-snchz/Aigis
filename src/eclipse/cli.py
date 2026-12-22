@@ -101,24 +101,24 @@ def _cargar_web(ruta: Path) -> config.Web | None:
 
 def _ptt(args: argparse.Namespace) -> int:
     """Para los binds del escritorio (sway, X11…): si el backend no está, solo queda el error."""
-    from eclipse import tecla_global
+    from eclipse import global_key
 
     if (web := _cargar_web(args.config)) is None:
         return 1
-    accion = tecla_global.pulsar if args.accion == "press" else tecla_global.soltar
-    return 0 if accion(tecla_global.url_del_backend(web)) else 1
+    accion = global_key.pulsar if args.accion == "press" else global_key.soltar
+    return 0 if accion(global_key.url_del_backend(web)) else 1
 
 
 def _tecla_global(args: argparse.Namespace) -> int:
     import asyncio
 
-    from eclipse import portal_atajos, tecla_global
+    from eclipse import global_key, shortcuts_portal
 
     if (web := _cargar_web(args.config)) is None:
         return 1
     try:
-        asyncio.run(portal_atajos.demonio(tecla_global.url_del_backend(web)))
-    except portal_atajos.PortalNoDisponible as error:
+        asyncio.run(shortcuts_portal.demonio(global_key.url_del_backend(web)))
+    except shortcuts_portal.PortalNoDisponible as error:
         print(f"No se pudo registrar la tecla con el portal GlobalShortcuts: {error}", file=sys.stderr)
         print("En sway, otros wlroots y X11, usa un bind nativo que llame a `ptt`.", file=sys.stderr)
         return 1

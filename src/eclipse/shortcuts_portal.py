@@ -2,7 +2,7 @@
 
 Es el disparador por defecto en Hyprland, KDE y GNOME: la tecla funciona aunque
 la app no tenga el foco. `Activated` es pulsar y `Deactivated` es soltar, y los
-dos se reenvían al backend por los endpoints de `eclipse.tecla_global`. En sway,
+dos se reenvían al backend por los endpoints de `eclipse.global_key`. En sway,
 otros wlroots y X11 no hay portal de atajos: los binds nativos llaman a `ptt`.
 
 D-Bus en Python puro (dbus-fast), sin GLib. Interfaz: los XML del portal en
@@ -19,7 +19,7 @@ from dbus_fast.aio import MessageBus
 from dbus_fast.errors import DBusError
 from loguru import logger
 
-from eclipse import tecla_global
+from eclipse import global_key
 
 DESTINO = "org.freedesktop.portal.Desktop"
 RUTA = "/org/freedesktop/portal/desktop"
@@ -80,7 +80,7 @@ async def demonio(url: str, parar: asyncio.Event | None = None) -> None:
         async def reenviar():
             while True:
                 accion = await pulsaciones.get()
-                llamar = tecla_global.pulsar if accion == "pulsar" else tecla_global.soltar
+                llamar = global_key.pulsar if accion == "pulsar" else global_key.soltar
                 await asyncio.to_thread(llamar, url)
 
         reenvio = asyncio.create_task(reenviar())
