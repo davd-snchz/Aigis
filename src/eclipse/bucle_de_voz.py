@@ -71,7 +71,7 @@ from pipecat.turns.user_turn_strategies import (
     UserTurnStrategiesParams,
 )
 
-from eclipse import configuracion as cfg
+from eclipse import config as cfg
 from eclipse.adaptadores import parakeet, qwentts
 from eclipse.adaptadores.falsos import (
     DetectorDeTurnoFalso,

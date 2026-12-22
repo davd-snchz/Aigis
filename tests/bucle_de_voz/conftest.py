@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 import tomli_w
 
-from eclipse.configuracion import Configuracion, cargar
+from eclipse.config import Configuracion, cargar
 from tests.bucle_de_voz.costura import Costura
 
 

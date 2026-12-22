@@ -19,7 +19,7 @@ from pipecat.transports.smallwebrtc.transport import SmallWebRTCTransport
 from pipecat.workers.runner import WorkerRunner
 
 from eclipse import bucle_de_voz, protocolo
-from eclipse.configuracion import Configuracion
+from eclipse.config import Configuracion
 from eclipse.delegacion import GestorDeDelegaciones
 from eclipse.supervisor import CambioDeEstado, Estado, Supervisor
 

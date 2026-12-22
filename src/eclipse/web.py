@@ -23,7 +23,7 @@ from pipecat.transports.smallwebrtc.request_handler import (
 )
 
 from eclipse import conexion
-from eclipse.configuracion import Configuracion
+from eclipse.config import Configuracion
 from eclipse.delegacion import GestorDeDelegaciones, crear_agente_delegado
 from eclipse.supervisor import Esperar, Supervisor
 

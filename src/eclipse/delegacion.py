@@ -41,7 +41,7 @@ from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.processors.frameworks.rtvi.frames import RTVIServerMessageFrame
 from pipecat.services.llm_service import FunctionCallParams, LLMService
 
-from eclipse import configuracion as cfg
+from eclipse import config as cfg
 from eclipse.protocolo import (
     ALTA,
     Actividad,

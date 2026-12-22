@@ -38,7 +38,7 @@ from eclipse.adaptadores.falsos import (
     VadFalso,
 )
 from eclipse.bucle_de_voz import montar_bucle_de_voz
-from eclipse.configuracion import Configuracion
+from eclipse.config import Configuracion
 from eclipse.delegacion import GestorDeDelegaciones, crear_agente_delegado
 
 TROZO_DE_MICRO_S = 0.02

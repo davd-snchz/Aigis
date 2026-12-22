@@ -5,7 +5,7 @@ import json
 from datetime import datetime, timezone
 
 from eclipse.adaptadores.falsos import LlamadaATool
-from eclipse.configuracion import TOKENS_DE_CONTEXTO_POR_DEFECTO
+from eclipse.config import TOKENS_DE_CONTEXTO_POR_DEFECTO
 from eclipse.contexto import tokens_estimados
 from eclipse.delegacion import GestorDeDelegaciones, Resultado, crear_agente_delegado
 from eclipse.thresholds import CONTEXT_RESERVED_FOR_RESPONSE

@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from eclipse import configuracion
+from eclipse import config
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -17,7 +17,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--config",
         type=Path,
-        default=configuracion.RUTA_POR_DEFECTO,
+        default=config.RUTA_POR_DEFECTO,
         help="ruta del fichero de configuración (por defecto: %(default)s)",
     )
     ordenes = parser.add_subparsers(required=True, metavar="orden")
@@ -52,10 +52,10 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _cargar(ruta: Path) -> configuracion.Configuracion | None:
+def _cargar(ruta: Path) -> config.Configuracion | None:
     try:
-        return configuracion.cargar(ruta)
-    except configuracion.ConfiguracionInvalida as error:
+        return config.cargar(ruta)
+    except config.ConfiguracionInvalida as error:
         print(f"Configuración no válida: {ruta}", file=sys.stderr)
         for linea in error.errores:
             print(f"  - {linea}", file=sys.stderr)
@@ -89,10 +89,10 @@ def _dormir(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cargar_web(ruta: Path) -> configuracion.Web | None:
+def _cargar_web(ruta: Path) -> config.Web | None:
     try:
-        return configuracion.cargar_web(ruta)
-    except configuracion.ConfiguracionInvalida as error:
+        return config.cargar_web(ruta)
+    except config.ConfiguracionInvalida as error:
         print(f"Configuración no válida: {ruta}", file=sys.stderr)
         for linea in error.errores:
             print(f"  - {linea}", file=sys.stderr)

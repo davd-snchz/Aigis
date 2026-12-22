@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import httpx
 
 from eclipse import thresholds
-from eclipse.configuracion import (
+from eclipse.config import (
     Configuracion,
     LlmOpenai,
     Persona,

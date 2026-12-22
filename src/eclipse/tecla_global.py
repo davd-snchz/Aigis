@@ -11,7 +11,7 @@ Si el backend no está, la tecla no hace nada: el fallo solo queda en el log.
 import httpx
 from loguru import logger
 
-from eclipse.configuracion import Web
+from eclipse.config import Web
 
 PLAZO_S = 2
 """Una tecla que tarda más que esto en responder ya no sirve para hablar."""

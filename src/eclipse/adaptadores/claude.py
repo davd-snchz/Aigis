@@ -15,7 +15,7 @@ from claude_agent_sdk import (
     query,
 )
 
-from eclipse import configuracion as cfg
+from eclipse import config as cfg
 from eclipse.delegacion import Resultado
 
 

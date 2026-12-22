@@ -19,7 +19,7 @@ import uvicorn
 from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
 from aiortc.mediastreams import AudioStreamTrack, MediaStreamError
 
-from eclipse.configuracion import cargar
+from eclipse.config import cargar
 from eclipse.supervisor import Supervisor
 from eclipse.web import crear_app
 
