@@ -75,15 +75,15 @@ La app queda en `https://<máquina>.<tailnet>.ts.net:8443`. En el propio PC vale
 
 `aigis tecla-global` habla con el portal XDG GlobalShortcuts por el D-Bus de la sesión gráfica, así que
 corre en el host con el `.venv` del repo. Llama al backend en `127.0.0.1:8000`, que es el
-contenedor. Desde la raíz del repo:
+contenedor. Se instala una sola vez:
 
 ```bash
-uv sync
-sed "s|/ruta/a/Aigis|$PWD|g" despliegue/aigis.desktop > ~/.local/share/applications/aigis.desktop
-sed "s|/ruta/a/Aigis|$PWD|g" despliegue/aigis-tecla-global.service > ~/.config/systemd/user/aigis-tecla-global.service
-systemctl --user daemon-reload
-systemctl --user enable --now aigis-tecla-global.service
+despliegue/instalar-tecla-global.sh
 ```
+
+El script prepara el `.venv`, copia el `.desktop` a `~/.local/share/applications` y la unidad a
+`~/.config/systemd/user` con las rutas del repo, y la habilita y arranca. Se puede volver a ejecutar,
+por ejemplo tras mover el repo.
 
 La unidad va con la sesión gráfica (`PartOf=graphical-session.target`) y se reinicia si falla.
 Sus logs: `journalctl --user -u aigis-tecla-global -f`.
