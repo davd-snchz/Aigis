@@ -54,6 +54,8 @@ services:
       # Con el machine-id del host, journalctl lo lee como el journal local.
       - /var/log/journal:/var/log/journal:ro
       - /etc/machine-id:/etc/machine-id:ro
+      # Los proyectos del host, solo lectura, para que el Agente delegado lea y revise código.
+      - ${HOME}/codes:${HOME}/codes:ro
     # Logs a journald: `journalctl -t aigis -f` (o `docker compose logs -f`).
     logging:
       driver: journald
