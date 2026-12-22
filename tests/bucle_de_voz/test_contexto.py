@@ -3,7 +3,7 @@
 import pytest
 
 from eclipse.contexto import tokens_estimados
-from eclipse.thresholds import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
+from eclipse.thresholds import CONTEXT_RESERVED_FOR_RESPONSE
 from tests.bucle_de_voz.costura import Costura
 
 CONTEXTO_DE_PRUEBA = 1000
@@ -59,7 +59,7 @@ async def test_las_tools_tambien_cuentan_y_la_respuesta_sigue_cabiendo(config_de
     for peticion in voz.peticiones_llm:
         assert peticion["tools"]
         ocupado = tokens_estimados(peticion["messages"]) + tokens_estimados(peticion["tools"])
-        assert ocupado + RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA <= contexto
+        assert ocupado + CONTEXT_RESERVED_FOR_RESPONSE <= contexto
 
 
 async def test_el_system_prompt_sigue_siendo_el_primer_mensaje_tras_recortar(config_de_prueba):

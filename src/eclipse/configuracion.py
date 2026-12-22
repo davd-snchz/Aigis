@@ -25,7 +25,7 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
-from eclipse.thresholds import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
+from eclipse.thresholds import CONTEXT_RESERVED_FOR_RESPONSE
 
 RUTA_POR_DEFECTO = Path("config.toml")
 
@@ -128,7 +128,7 @@ TOKENS_DE_CONTEXTO_POR_DEFECTO = 8192
 
 class _ConContexto(_Seccion):
     contexto: int = Field(
-        default=TOKENS_DE_CONTEXTO_POR_DEFECTO, gt=RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
+        default=TOKENS_DE_CONTEXTO_POR_DEFECTO, gt=CONTEXT_RESERVED_FOR_RESPONSE
     )
     """Tokens de contexto del LLM: el prompt y la respuesta tienen que caber en ellos."""
 

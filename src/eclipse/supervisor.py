@@ -125,7 +125,7 @@ class Supervisor:
             self._temporizador = asyncio.create_task(self._dormir_por_inactividad())
 
     async def _dormir_por_inactividad(self) -> None:
-        await self._esperar(thresholds.INACTIVIDAD_HASTA_DORMIR_S)
+        await self._esperar(thresholds.INACTIVITY_BEFORE_SLEEP_S)
         self._temporizador = None
         await self.dormir()
 
@@ -173,14 +173,14 @@ class Supervisor:
             try:
                 await asyncio.wait(
                     {fin, listo},
-                    timeout=thresholds.PLAZO_PARA_ESTAR_LISTO_S,
+                    timeout=thresholds.READY_TIMEOUT_S,
                     return_when=asyncio.FIRST_COMPLETED,
                 )
                 if not fin.done() and not listo.done():
                     # Colgado al cargar: nadie más lo mataría, porque aún no acepta voz.
                     self._motivos_de_caida[nombre] = (
                         f"el servidor del {nombre} no ha estado listo en "
-                        f"{thresholds.PLAZO_PARA_ESTAR_LISTO_S:g} s"
+                        f"{thresholds.READY_TIMEOUT_S:g} s"
                     )
                     proceso.matar()
                 elif not fin.done():
@@ -200,21 +200,21 @@ class Supervisor:
                 self._averia = asyncio.create_task(self._averiar(motivo))
                 return
             self._cambiar(Estado.DESPERTANDO)
-            await self._esperar(thresholds.ESPERA_ANTES_DE_REINICIAR_S * 2 ** (len(self._caidas) - 1))
+            await self._esperar(thresholds.RESTART_BACKOFF_S * 2 ** (len(self._caidas) - 1))
 
     def _contar_caida(self) -> bool:
         """Apunta una caída. Falso si con ella se llega a la avería."""
         ahora = self._ahora()
-        self._caidas = [t for t in self._caidas if ahora - t < thresholds.VENTANA_DE_CAIDAS_S]
+        self._caidas = [t for t in self._caidas if ahora - t < thresholds.CRASH_WINDOW_S]
         self._caidas.append(ahora)
-        return len(self._caidas) < thresholds.CAIDAS_HASTA_AVERIA
+        return len(self._caidas) < thresholds.CRASHES_BEFORE_FAULT
 
     async def _averiar(self, motivo: str) -> None:
         """Demasiadas caídas: descarga los servidores y se queda en avería."""
         async with self._transicion:
             if self.estado not in (Estado.DESPERTANDO, Estado.DESPIERTO):
                 return
-            n, minutos = thresholds.CAIDAS_HASTA_AVERIA, thresholds.VENTANA_DE_CAIDAS_S // 60
+            n, minutos = thresholds.CRASHES_BEFORE_FAULT, thresholds.CRASH_WINDOW_S // 60
             self._cambiar(Estado.AVERIA, f"{n} caídas en {minutos} minutos; la última, {motivo}")
             await self._descargar()
 

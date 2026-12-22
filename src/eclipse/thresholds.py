@@ -1,88 +1,88 @@
-"""Umbrales de las reglas del dominio.
+"""Thresholds of the domain rules.
 
-Son decisiones de la spec, no ajustes del usuario: viven aquí como constantes
-con nombre y no en `config.toml`. Cambiar uno es un cambio de código, con su
-commit y sus tests. También están aquí los márgenes de tiempo que cambian lo
-que el usuario percibe (la Latencia de respuesta, el orden del historial).
+They are decisions of the spec, not user settings: they live here as named
+constants and not in `config.toml`. Changing one is a code change, with its own
+commit and tests. The time margins that change what the user perceives (the
+Response latency, the order of the history) live here too.
 """
 
-# Bucle de voz
+# Voice loop
 
-UMBRAL_VAD = 0.7
-"""Confianza mínima de Silero para considerar que hay voz (la de Pipecat por defecto)."""
+VAD_THRESHOLD = 0.7
+"""Minimum Silero confidence to consider there is voice (Pipecat's default)."""
 
-GANANCIA_INTERRUPCION_FALSA = 0.2
-"""Ganancia de reproducción del cliente mientras se decide si una Interrupción es falsa."""
+FALSE_INTERRUPTION_GAIN = 0.2
+"""The client's playback gain while deciding whether an Interruption is false."""
 
-PALABRAS_PARA_CONFIRMAR_INTERRUPCION = 1
-"""Palabras transcritas que confirman una Interrupción en manos libres."""
+WORDS_TO_CONFIRM_INTERRUPTION = 1
+"""Transcribed words that confirm an Interruption in hands-free."""
 
-VOZ_CONTINUA_PARA_CONFIRMAR_INTERRUPCION_S = 1.5
-"""Segundos de voz continua que confirman una Interrupción aunque el STT no dé palabras."""
+CONTINUOUS_VOICE_TO_CONFIRM_INTERRUPTION_S = 1.5
+"""Seconds of continuous voice that confirm an Interruption even if the STT gives no words."""
 
-RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA = 512
-"""Tokens del contexto del LLM que el recorte del historial deja libres para la respuesta.
+CONTEXT_RESERVED_FOR_RESPONSE = 512
+"""LLM context tokens that Context trimming leaves free for the response.
 
-Las respuestas habladas son cortas: 512 tokens son varios párrafos.
+Spoken responses are short: 512 tokens are several paragraphs.
 """
 
-RETRASO_FIN_DE_VOZ_S = 0.15
-"""Cuánto se retrasa el fin del segmento de voz tras soltar.
+VOICE_END_DELAY_S = 0.15
+"""How long the end of the voice segment is delayed after release.
 
-El «soltar» llega por el data channel antes que el último audio por RTP (y, en
-Pipecat, el audio cruza una cola que los frames de sistema se saltan): sin este
-margen, el final de lo dicho se quedaría fuera del segmento que transcribe el STT.
-Se suma a la Latencia de respuesta en push-to-talk.
+The release arrives over the data channel before the last audio over RTP (and, in
+Pipecat, the audio goes through a queue that system frames skip): without this
+margin, the end of what was said would fall outside the segment the STT transcribes.
+It adds to the Response latency in push-to-talk.
 """
 
-ESPERA_AL_TURNO_INTERRUMPIDO_S = 0.5
-"""Lo más que se espera a que el Turno interrumpido del asistente quede en el historial.
+INTERRUPTED_TURN_WAIT_S = 0.5
+"""The longest wait for the assistant's interrupted Turn to be written to the history.
 
-Al confirmar una Interrupción por palabras en manos libres, el Turno del usuario
-no se escribe hasta que el del asistente (con su marca «—») ya está escrito.
+When an Interruption is confirmed by words in hands-free, the user's Turn is not
+written until the assistant's (with its «—» mark) has been written.
 """
 
-CARACTERES_POR_TOKEN = 3
-"""Estimación pesimista para contar tokens sin el tokenizador del modelo.
+CHARS_PER_TOKEN = 3
+"""Pessimistic estimate to count tokens without the model's tokenizer.
 
-La habitual es 4 caracteres por token; con 3 el recorte se queda corto antes que pasarse.
+The usual one is 4 characters per token; with 3, trimming falls short rather than overshooting.
 """
 
-# Delegación
+# Delegation
 
-REPOSO_ANTES_DE_UN_AVISO_S = 1.0
-"""Segundos de Reposo antes de anunciar un aviso de Delegación.
+IDLE_BEFORE_NOTICE_S = 1.0
+"""Seconds of Idle before announcing a Delegation notice.
 
-Deja sitio a la respuesta que está a punto de empezar y al usuario que va a contestar.
+Leaves room for the response that is about to start and for the user who is about to answer.
 """
 
-CARACTERES_DEL_RESULTADO_PARA_EL_LLM = 2000
-"""Caracteres del Resultado de una Delegación que lee el LLM (en el aviso y en `estado_tareas`).
+RESULT_CHARS_FOR_LLM = 2000
+"""Characters of a Delegation's Result that the LLM reads (in the notice and in the task status tool).
 
-Unos 700 tokens: de sobra para resumirlo de palabra, y el contexto sigue cabiendo
-con varios Resultados largos. El texto completo llega a la app.
+About 700 tokens: plenty to summarise it out loud, and the context still fits
+several long Results. The full text reaches the app.
 """
 
-# Supervisor de servidores de modelos
+# Model server supervisor
 
-INACTIVIDAD_HASTA_DORMIR_S = 10 * 60
-"""Segundos sin Dispositivo activo hasta pasar a Dormido."""
+INACTIVITY_BEFORE_SLEEP_S = 10 * 60
+"""Seconds without an Active device before going Asleep."""
 
-CAIDAS_HASTA_AVERIA = 3
-"""Caídas de servidores de modelos dentro de la ventana que llevan a la avería."""
+CRASHES_BEFORE_FAULT = 3
+"""Model server crashes within the window that lead to the Fault."""
 
-VENTANA_DE_CAIDAS_S = 2 * 60
-"""Ventana, en segundos, en la que se cuentan las caídas."""
+CRASH_WINDOW_S = 2 * 60
+"""Window, in seconds, in which crashes are counted."""
 
-ESPERA_ANTES_DE_REINICIAR_S = 1
-"""Backoff antes de relanzar un servidor caído; se dobla con cada caída dentro de la ventana."""
+RESTART_BACKOFF_S = 1
+"""Backoff before relaunching a crashed server; it doubles with each crash within the window."""
 
-PLAZO_PARA_ESTAR_LISTO_S = 180
-"""Segundos que tiene un servidor recién lanzado para pasar sus health checks.
+READY_TIMEOUT_S = 180
+"""Seconds a freshly launched server has to pass its health checks.
 
-Cargar el modelo más grande en la GPU tarda decenas de segundos; uno que no
-termina en tres minutos está colgado: se mata y cuenta como caída.
+Loading the largest model on the GPU takes tens of seconds; one that has not
+finished in three minutes is hung: it is killed and counts as a crash.
 """
 
-ESPERA_ENTRE_SIGTERM_Y_SIGKILL_S = 5
-"""Segundos que tiene un servidor para terminar tras SIGTERM antes de recibir SIGKILL."""
+SIGTERM_TO_SIGKILL_S = 5
+"""Seconds a server has to exit after SIGTERM before it gets SIGKILL."""

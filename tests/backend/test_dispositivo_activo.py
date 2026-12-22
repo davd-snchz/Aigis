@@ -8,7 +8,7 @@ Delegaciones son del proceso, no de la conexión.
 import asyncio
 import json
 
-from eclipse.thresholds import INACTIVIDAD_HASTA_DORMIR_S
+from eclipse.thresholds import INACTIVITY_BEFORE_SLEEP_S
 from tests.backend.backend import backend_en_marcha, esperar_hasta
 
 
@@ -132,7 +132,7 @@ async def test_cambiar_de_dispositivo_no_pone_en_marcha_el_temporizador_de_dormi
         await esperar_hasta(lambda: pc.conexion_cerrada())
         await asyncio.sleep(0.2)
 
-        backend.reloj.avanzar(INACTIVIDAD_HASTA_DORMIR_S)
+        backend.reloj.avanzar(INACTIVITY_BEFORE_SLEEP_S)
         await asyncio.sleep(0.2)
 
         assert (await backend.estado())["estado"] == "despierto"

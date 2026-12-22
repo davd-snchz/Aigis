@@ -17,7 +17,7 @@ from pipecat.services.nvidia.llm import NvidiaLLMService
 
 from eclipse.adaptadores import plazo
 from eclipse.adaptadores.plazo import AlAgotarPlazo, plazo_agotado
-from eclipse.thresholds import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
+from eclipse.thresholds import CONTEXT_RESERVED_FOR_RESPONSE
 
 MODELO = "local"
 """llama-server sirve un único modelo e ignora el `model` de la petición."""
@@ -42,7 +42,7 @@ class LlmLocal(NvidiaLLMService):
                 system_instruction=system_instruction,
                 # La respuesta no pasa de lo que el recorte del contexto le deja libre.
                 # llama-server lee `max_tokens`, no `max_completion_tokens`.
-                max_tokens=RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA,
+                max_tokens=CONTEXT_RESERVED_FOR_RESPONSE,
             ),
         )
         self._al_agotar_plazo = al_agotar_plazo

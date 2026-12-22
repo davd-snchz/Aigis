@@ -41,10 +41,10 @@ from eclipse.protocolo import (
     mensaje_de_recuperar_volumen,
 )
 from eclipse.thresholds import (
-    ESPERA_AL_TURNO_INTERRUMPIDO_S,
-    GANANCIA_INTERRUPCION_FALSA,
-    PALABRAS_PARA_CONFIRMAR_INTERRUPCION,
-    VOZ_CONTINUA_PARA_CONFIRMAR_INTERRUPCION_S,
+    INTERRUPTED_TURN_WAIT_S,
+    FALSE_INTERRUPTION_GAIN,
+    WORDS_TO_CONFIRM_INTERRUPTION,
+    CONTINUOUS_VOICE_TO_CONFIRM_INTERRUPTION_S,
 )
 
 class ModoDeEscucha:
@@ -169,7 +169,7 @@ class InicioDelTurno(BaseUserTurnStartStrategy):
             case VADUserStoppedSpeakingFrame():
                 await self._parar_tope_de_voz()
             case TranscriptionFrame() if self._decidiendo:
-                if count_spoken_words(frame.text) >= PALABRAS_PARA_CONFIRMAR_INTERRUPCION:
+                if count_spoken_words(frame.text) >= WORDS_TO_CONFIRM_INTERRUPTION:
                     await self._confirmar_tras_el_segmento()
                 else:
                     await self._descartar_si_ya_no_habla()
@@ -215,7 +215,7 @@ class InicioDelTurno(BaseUserTurnStartStrategy):
         await self._recuperar_volumen()
 
     async def _confirmar_al_tope_de_voz(self):
-        await asyncio.sleep(VOZ_CONTINUA_PARA_CONFIRMAR_INTERRUPCION_S)
+        await asyncio.sleep(CONTINUOUS_VOICE_TO_CONFIRM_INTERRUPTION_S)
         self._tope_de_voz = None
         await self._abrir_turno()
 
@@ -237,7 +237,7 @@ class InicioDelTurno(BaseUserTurnStartStrategy):
         if not interrumpe:
             return
         try:
-            await asyncio.wait_for(self._asistente_cerrado.wait(), ESPERA_AL_TURNO_INTERRUMPIDO_S)
+            await asyncio.wait_for(self._asistente_cerrado.wait(), INTERRUPTED_TURN_WAIT_S)
         except TimeoutError:
             logger.warning("El Turno interrumpido del asistente no se cerró a tiempo")
 
@@ -247,7 +247,7 @@ class InicioDelTurno(BaseUserTurnStartStrategy):
 
     async def _bajar_volumen(self):
         self._volumen_bajo = True
-        await self.push_frame(RTVIServerMessageFrame(data=mensaje_de_posible_interrupcion(GANANCIA_INTERRUPCION_FALSA)))
+        await self.push_frame(RTVIServerMessageFrame(data=mensaje_de_posible_interrupcion(FALSE_INTERRUPTION_GAIN)))
 
     async def _recuperar_volumen(self):
         if self._volumen_bajo:

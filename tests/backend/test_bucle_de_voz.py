@@ -9,7 +9,7 @@ import asyncio
 
 from eclipse.adaptadores import plazo
 from eclipse.servidores import VOZ_PERSONA
-from eclipse.thresholds import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
+from eclipse.thresholds import CONTEXT_RESERVED_FOR_RESPONSE
 from tests.backend.backend import backend_en_marcha, esperar_hasta
 from tests.backend.test_caidas import matar
 
@@ -50,7 +50,7 @@ async def test_la_respuesta_del_llm_se_oye_con_la_voz_de_la_persona(instalacion)
     assert peticion["messages"][-1] == {"role": "user", "content": "hola qué tal"}
     assert peticion["stream"] is True
     # La respuesta cabe en lo que el recorte del contexto le deja libre.
-    assert peticion["max_tokens"] == RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
+    assert peticion["max_tokens"] == CONTEXT_RESERVED_FOR_RESPONSE
     habla = instalacion.registro("habla")
     assert [h["input"] for h in habla] == ["Hola.", "Todo bien por aquí."]
     assert all(h["voice"] == VOZ_PERSONA and h["response_format"] == "pcm" for h in habla)

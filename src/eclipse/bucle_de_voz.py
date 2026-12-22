@@ -92,7 +92,7 @@ from eclipse.protocolo import (
     mensaje_de_corte,
     mensaje_de_estado,
 )
-from eclipse.thresholds import RETRASO_FIN_DE_VOZ_S, UMBRAL_VAD
+from eclipse.thresholds import VOICE_END_DELAY_S, VAD_THRESHOLD
 
 FRECUENCIA_ENTRADA = 16000
 """Silero y Parakeet trabajan a 16 kHz."""
@@ -320,7 +320,7 @@ def _crear_vad(vad: cfg.Vad) -> VADAnalyzer:
         case cfg.Falso():
             return VadFalso()
         case cfg.VadSilero():
-            return SileroVADAnalyzer(params=VADParams(confidence=UMBRAL_VAD))
+            return SileroVADAnalyzer(params=VADParams(confidence=VAD_THRESHOLD))
     assert_never(vad)
 
 
@@ -366,7 +366,7 @@ class ControlPushToTalk(FrameProcessor):
     """Convierte pulsar y soltar en el inicio y el fin del Turno del usuario.
 
     Pulsar abre el Turno (y con él la Interrupción) y empieza el segmento de voz
-    del STT; soltar cierra el segmento, tras `RETRASO_FIN_DE_VOZ_S`, y propone el
+    del STT; soltar cierra el segmento, tras `VOICE_END_DELAY_S`, y propone el
     fin del Turno. No hay detector de turnos. En manos libres, pulsar no hace nada.
     """
 
@@ -403,7 +403,7 @@ class ControlPushToTalk(FrameProcessor):
         self._soltando = self.create_task(self._cerrar_segmento_con_retraso())
 
     async def _cerrar_segmento_con_retraso(self):
-        await asyncio.sleep(RETRASO_FIN_DE_VOZ_S)
+        await asyncio.sleep(VOICE_END_DELAY_S)
         await self._cerrar_segmento()
 
     async def _cerrar_segmento(self):

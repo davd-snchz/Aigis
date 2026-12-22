@@ -50,12 +50,12 @@ from eclipse.protocolo import (
     estado_del_mensaje,
     mensaje_de_delegacion,
 )
-from eclipse.thresholds import CARACTERES_DEL_RESULTADO_PARA_EL_LLM, REPOSO_ANTES_DE_UN_AVISO_S
+from eclipse.thresholds import RESULT_CHARS_FOR_LLM, IDLE_BEFORE_NOTICE_S
 
 VIGILANCIA_DEL_REPOSO_S = 0.1
 """Cada cuánto mira el Anunciador si lleva bastante Reposo para decir un aviso.
 
-Es la precisión con la que se cumple `REPOSO_ANTES_DE_UN_AVISO_S`.
+Es la precisión con la que se cumple `IDLE_BEFORE_NOTICE_S`.
 """
 
 
@@ -410,9 +410,9 @@ def _para_leer_el_llm(texto: str) -> str:
     Un Resultado largo no cabría en el contexto, y el recorte del historial
     nunca descarta el Turno más reciente, que es justo el que lo lleva.
     """
-    if len(texto) <= CARACTERES_DEL_RESULTADO_PARA_EL_LLM:
+    if len(texto) <= RESULT_CHARS_FOR_LLM:
         return texto
-    return texto[:CARACTERES_DEL_RESULTADO_PARA_EL_LLM].rstrip() + RECORTADO
+    return texto[:RESULT_CHARS_FOR_LLM].rstrip() + RECORTADO
 
 
 def mensaje_de_aviso(delegacion: Delegacion) -> dict:
@@ -444,7 +444,7 @@ class Anunciador(FrameProcessor):
     también el del supervisor, que no pasa por `EstadoDelAsistente` y que hace
     empezar de nuevo el Reposo al volver a estar despierto. En Reposo ni el usuario habla o tiene el
     control pulsado, ni el asistente piensa o habla. Tiene que durar
-    `REPOSO_ANTES_DE_UN_AVISO_S`, para no pisar una respuesta que está a punto
+    `IDLE_BEFORE_NOTICE_S`, para no pisar una respuesta que está a punto
     de empezar (el acuse va justo detrás de la tool) ni al usuario que va a
     contestar. Tras un aviso hace falta otro Reposo para el siguiente.
 
@@ -507,6 +507,6 @@ class Anunciador(FrameProcessor):
     def _en_reposo(self) -> bool:
         return (
             self._reposo_desde is not None
-            and self._ahora() - self._reposo_desde >= REPOSO_ANTES_DE_UN_AVISO_S
+            and self._ahora() - self._reposo_desde >= IDLE_BEFORE_NOTICE_S
             and self._acepta_voz()
         )

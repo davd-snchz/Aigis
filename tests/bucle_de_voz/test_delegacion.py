@@ -8,7 +8,7 @@ from eclipse.adaptadores.falsos import LlamadaATool
 from eclipse.configuracion import TOKENS_DE_CONTEXTO_POR_DEFECTO
 from eclipse.contexto import tokens_estimados
 from eclipse.delegacion import GestorDeDelegaciones, Resultado, crear_agente_delegado
-from eclipse.thresholds import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
+from eclipse.thresholds import CONTEXT_RESERVED_FOR_RESPONSE
 from tests.bucle_de_voz.costura import Costura
 
 ENCARGO = "Revisa los logs del servidor de esta mañana y dime si hay errores."
@@ -491,7 +491,7 @@ async def test_un_resultado_muy_largo_no_hace_que_el_aviso_ni_estado_tareas_pase
     contexto = TOKENS_DE_CONTEXTO_POR_DEFECTO
     for peticion in voz.peticiones_llm:
         ocupado = tokens_estimados(peticion["messages"]) + tokens_estimados(peticion["tools"])
-        assert ocupado + RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA <= contexto
+        assert ocupado + CONTEXT_RESERVED_FOR_RESPONSE <= contexto
     # El LLM lee el principio del Resultado; el texto completo llega a la app.
     [peticion] = _peticiones_de_aviso(voz)
     assert larguisimo[:200] in peticion["messages"][-1]["content"]

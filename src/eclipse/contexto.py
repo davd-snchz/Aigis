@@ -17,7 +17,7 @@ from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.processors.frameworks.rtvi.frames import RTVIServerMessageFrame
 
 from eclipse.protocolo import mensaje_de_union
-from eclipse.thresholds import CARACTERES_POR_TOKEN, RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
+from eclipse.thresholds import CHARS_PER_TOKEN, CONTEXT_RESERVED_FOR_RESPONSE
 
 
 def tokens_estimados(mensajes: list[LLMContextMessage]) -> int:
@@ -26,7 +26,7 @@ def tokens_estimados(mensajes: list[LLMContextMessage]) -> int:
     Cuenta el texto, los roles, las tool calls y la estructura de cada mensaje.
     """
     return sum(
-        math.ceil(len(json.dumps(m, ensure_ascii=False, default=str)) / CARACTERES_POR_TOKEN)
+        math.ceil(len(json.dumps(m, ensure_ascii=False, default=str)) / CHARS_PER_TOKEN)
         for m in mensajes
     )
 
@@ -44,7 +44,7 @@ class RecorteDelContexto(FrameProcessor):
         super().__init__()
         system = {"role": "system", "content": system_prompt}
         self._presupuesto = (
-            contexto - RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA - tokens_estimados([system])
+            contexto - CONTEXT_RESERVED_FOR_RESPONSE - tokens_estimados([system])
         )
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
