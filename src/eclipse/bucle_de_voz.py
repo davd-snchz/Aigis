@@ -82,7 +82,7 @@ from eclipse.adapters.fakes import (
 )
 from eclipse.adapters.llm import LocalLlm
 from eclipse.contexto import RecorteDelContexto, UnionDeTurnos
-from eclipse.delegation import GestorDeDelegaciones
+from eclipse.delegation import DelegationManager
 from eclipse.manos_libres import DetectorDeVoz, FinTrasSmartTurn, InicioDelTurno, ModoDeEscucha
 from eclipse.protocol import (
     HUSH,
@@ -151,7 +151,7 @@ def montar_bucle_de_voz(
     configuracion: cfg.Config,
     transporte: BaseTransport,
     *,
-    delegaciones: GestorDeDelegaciones,
+    delegaciones: DelegationManager,
     contexto: LLMContext | None = None,
     acepta_voz: Callable[[], bool] = lambda: True,
     al_pulsar_sin_voz: Callable[[], Awaitable[None]] | None = None,
@@ -176,7 +176,7 @@ def montar_bucle_de_voz(
     stt = _crear_stt(configuracion.stt, caida(cfg.ServerPort.STT))
     llm = _crear_llm(configuracion.llm, configuracion.system_prompt, caida(cfg.ServerPort.LLM))
     tts = _crear_tts(configuracion.tts, caida(cfg.ServerPort.TTS))
-    delegaciones.instalar(llm, contexto)
+    delegaciones.install(llm, contexto)
     vad = _crear_vad(configuracion.vad)
     detector_de_turno = _crear_detector_de_turno(configuracion.turn)
     inicio = InicioDelTurno(modo)
@@ -230,7 +230,7 @@ def montar_bucle_de_voz(
             ),
             llm,
             estado,
-            delegaciones.anunciador(acepta_voz),
+            delegaciones.announcer(acepta_voz),
             tts,
             transporte.output(),
             asistente,

@@ -20,7 +20,7 @@ from pipecat.workers.runner import WorkerRunner
 
 from eclipse import bucle_de_voz, protocol
 from eclipse.config import Config
-from eclipse.delegation import GestorDeDelegaciones
+from eclipse.delegation import DelegationManager
 from eclipse.supervisor import State, StateChange, Supervisor
 
 
@@ -45,7 +45,7 @@ class Conversacion:
         self,
         supervisor: Supervisor,
         configuracion: Config,
-        delegaciones: GestorDeDelegaciones,
+        delegaciones: DelegationManager,
     ):
         self._supervisor = supervisor
         self._configuracion = configuracion
@@ -134,7 +134,7 @@ class Conversacion:
             nonlocal darse_de_baja, reenvio
             cambios.put_nowait(supervisor.change)
             # Las Delegaciones son del proceso: el dispositivo que llega las ve todas.
-            for mensaje in self._delegaciones.mensajes_hasta_ahora():
+            for mensaje in self._delegaciones.messages_so_far():
                 await bucle.enviar_al_cliente(mensaje)
             darse_de_baja = supervisor.subscribe(cambios.put_nowait)
             reenvio = worker.create_task(reenviar_cambios())

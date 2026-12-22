@@ -1,15 +1,15 @@
-"""La Delegación: el puerto del Agente delegado y el Gestor de Delegaciones.
+"""The Delegation: the Delegated agent port and the Delegation manager.
 
-El Gestor es un módulo profundo. Hacia fuera solo tiene dos caras:
+The manager is a deep module. Outwards it has only two faces:
 
-- las tools del LLM (`instalar`), con las que el asistente encarga trabajo;
-- el `Anunciador`, un processor del Bucle de voz que manda a la app los eventos
-  de las Delegaciones (`protocol.delegation_message`) y, en cada Reposo, dice un
-  aviso de la bandeja.
+- the LLM tools (`install`), with which the assistant delegates work;
+- the `Announcer`, a Voice loop processor that sends the app the Delegations'
+  events (`protocol.delegation_message`) and, at each Idle, says a notice from
+  the inbox.
 
-Por dentro lleva los trabajos: tareas de asyncio que viven en el proceso, fuera
-de la pipeline y de la conexión. Una Interrupción no las cancela, siguen con el
-asistente Dormido y sus avisos esperan a que haya un Dispositivo activo.
+Inside it runs the jobs: asyncio tasks that live in the process, outside the
+pipeline and the connection. An Interruption doesn't cancel them, they carry on
+with the assistant Asleep and their notices wait for an Active device.
 """
 
 import asyncio
@@ -43,49 +43,49 @@ from pipecat.services.llm_service import FunctionCallParams, LLMService
 
 from eclipse import config as cfg
 from eclipse.protocol import (
-    CREATED,
-    Activity,
     ANNOUNCED,
+    CREATED,
     STATE_CHANGED,
-    state_of_message,
+    Activity,
     delegation_message,
+    state_of_message,
 )
-from eclipse.thresholds import RESULT_CHARS_FOR_LLM, IDLE_BEFORE_NOTICE_S
+from eclipse.thresholds import IDLE_BEFORE_NOTICE_S, RESULT_CHARS_FOR_LLM
 
-VIGILANCIA_DEL_REPOSO_S = 0.1
-"""Cada cuánto mira el Anunciador si lleva bastante Reposo para decir un aviso.
+IDLE_POLL_S = 0.1
+"""How often the Announcer checks whether it has had enough Idle to say a notice.
 
-Es la precisión con la que se cumple `IDLE_BEFORE_NOTICE_S`.
+It is the precision with which `IDLE_BEFORE_NOTICE_S` is met.
 """
 
 
 @dataclass(frozen=True)
-class Resultado:
-    """Lo que devuelve el Agente delegado: si terminó bien y el texto completo para la app.
+class Result:
+    """What the Delegated agent returns: whether it finished well and the full text for the app.
 
-    Si falló, `texto` dice por qué.
+    If it failed, `text` says why.
     """
 
     ok: bool
-    texto: str
+    text: str
 
 
-class AgenteDelegado(Protocol):
-    """Puerto del Agente delegado.
+class DelegatedAgent(Protocol):
+    """The Delegated agent port.
 
-    Recibe un encargo y devuelve su Resultado, sin preguntar nada ni dar
-    progreso a mitad de camino. Se cancela cancelando la tarea de asyncio.
+    It receives a brief and returns its Result, without asking anything or
+    reporting progress halfway. It is cancelled by cancelling the asyncio task.
     """
 
     name: str
-    """Cómo lo ve la app en cada Delegación («Claude»)."""
+    """How the app sees it in each Delegation («Claude»)."""
 
-    async def run(self, brief: str) -> Resultado: ...
+    async def run(self, brief: str) -> Result: ...
 
 
-def crear_agente_delegado(agente: cfg.DelegatedAgent) -> AgenteDelegado:
-    """El adaptador del Agente delegado según su `tipo`."""
-    match agente:
+def create_delegated_agent(agent: cfg.DelegatedAgent) -> DelegatedAgent:
+    """The Delegated agent adapter for its `type`."""
+    match agent:
         case cfg.Fake():
             from eclipse.adapters.fakes import FakeDelegatedAgent
 
@@ -93,66 +93,67 @@ def crear_agente_delegado(agente: cfg.DelegatedAgent) -> AgenteDelegado:
         case cfg.ClaudeAgent():
             from eclipse.adapters.claude import ClaudeAgent
 
-            return ClaudeAgent(agente)
-    assert_never(agente)
+            return ClaudeAgent(agent)
+    assert_never(agent)
 
 
-class Estado(StrEnum):
-    """El estado de una Delegación, al estilo de MCP Tasks."""
+class DelegationState(StrEnum):
+    """The state of a Delegation, in the style of MCP Tasks."""
 
-    EN_CURSO = "en_curso"
-    TERMINADA = "terminada"
-    FALLIDA = "fallida"
-    CANCELADA = "cancelada"
+    IN_PROGRESS = "en_curso"
+    COMPLETED = "terminada"
+    FAILED = "fallida"
+    CANCELLED = "cancelada"
 
 
 @dataclass
-class Delegacion:
+class Delegation:
     id: str
-    descripcion: str
-    """Corta, para la app y para que el usuario se refiera a ella."""
-    encargo: str
-    """Tal como se le pasa al Agente delegado: se entiende solo."""
-    inicio: datetime
-    agente: str = ""
-    """El nombre del Agente delegado que la lleva."""
-    estado: Estado = Estado.EN_CURSO
-    fin: datetime | None = None
-    resultado: Resultado | None = None
-    anunciada: bool = False
-    """Su aviso ya salió de la bandeja (aunque luego se interrumpiera)."""
-    arranque: str = ""
-    """El arranque del backend que la lleva: si la app ve otro, sabe que esta se perdió."""
+    description: str
+    """Short, for the app and for the user to refer to it."""
+    brief: str
+    """As it is passed to the Delegated agent: it stands on its own."""
+    start: datetime
+    agent: str = ""
+    """The name of the Delegated agent running it."""
+    state: DelegationState = DelegationState.IN_PROGRESS
+    end: datetime | None = None
+    result: Result | None = None
+    announced: bool = False
+    """Its notice already left the inbox (even if it was then interrupted)."""
+    boot: str = ""
+    """The backend boot running it: if the app sees another, it knows this one was lost."""
 
-    def a_dict(self, ahora: datetime) -> dict:
-        """Tal como la ve la app en el instante `ahora` (del reloj del backend).
+    def to_dict(self, now: datetime) -> dict:
+        """As the app sees it at instant `now` (of the backend's clock).
 
-        `segundos_en_curso` es lo que lleva trabajando: la app cuenta desde ahí con
-        su propio reloj, sin restar marcas de dos máquinas. Si ya no está en curso, `None`.
+        `segundos_en_curso` is how long it has been working: the app counts from
+        there with its own clock, without subtracting timestamps of two machines.
+        If it is no longer in progress, `None`.
         """
-        en_curso = (
-            (ahora - self.inicio).total_seconds() if self.estado is Estado.EN_CURSO else None
+        in_progress = (
+            (now - self.start).total_seconds()
+            if self.state is DelegationState.IN_PROGRESS
+            else None
         )
         return {
             "id": self.id,
-            "descripcion": self.descripcion,
-            "encargo": self.encargo,
-            "agente": self.agente,
-            "estado": self.estado.value,
-            "inicio": self.inicio.isoformat(),
-            "fin": self.fin.isoformat() if self.fin else None,
-            "segundos_en_curso": en_curso,
+            "descripcion": self.description,
+            "encargo": self.brief,
+            "agente": self.agent,
+            "estado": self.state.value,
+            "inicio": self.start.isoformat(),
+            "fin": self.end.isoformat() if self.end else None,
+            "segundos_en_curso": in_progress,
             "resultado": (
-                {"ok": self.resultado.ok, "texto": self.resultado.texto}
-                if self.resultado
-                else None
+                {"ok": self.result.ok, "texto": self.result.text} if self.result else None
             ),
-            "anunciada": self.anunciada,
-            "arranque": self.arranque,
+            "anunciada": self.announced,
+            "arranque": self.boot,
         }
 
 
-DELEGAR_TAREA = FunctionSchema(
+DELEGATE_TASK = FunctionSchema(
     name="delegar_tarea",
     description=(
         "Encarga una tarea pesada a Claude, un agente más capaz que trabaja mientras seguís"
@@ -171,7 +172,7 @@ DELEGAR_TAREA = FunctionSchema(
     required=["descripcion", "encargo"],
 )
 
-ESTADO_TAREAS = FunctionSchema(
+TASK_STATUS = FunctionSchema(
     name="estado_tareas",
     description=(
         "Dice cómo van las tareas encargadas a Claude: las que siguen en curso y desde cuándo,"
@@ -181,7 +182,7 @@ ESTADO_TAREAS = FunctionSchema(
     required=[],
 )
 
-CANCELAR_TAREA = FunctionSchema(
+CANCEL_TASK = FunctionSchema(
     name="cancelar_tarea",
     description=(
         "Cancela una tarea encargada a Claude que sigue en curso. Úsala solo si el usuario lo"
@@ -197,316 +198,316 @@ CANCELAR_TAREA = FunctionSchema(
 )
 
 
-class GestorDeDelegaciones:
-    """Lleva las Delegaciones del proceso. Uno por backend, no por conexión."""
+class DelegationManager:
+    """Runs the process's Delegations. One per backend, not per connection."""
 
     def __init__(
         self,
-        agente: AgenteDelegado,
+        agent: DelegatedAgent,
         *,
-        ahora: Callable[[], datetime] | None = None,
+        now: Callable[[], datetime] | None = None,
     ):
-        self._agente = agente
-        self._nombre_del_agente = agente.name
-        self._arranque = uuid.uuid4().hex
-        """Este arranque del backend: las Delegaciones no sobreviven a un reinicio."""
-        self._ahora = ahora or (lambda: datetime.now().astimezone())
+        self._agent = agent
+        self._agent_name = agent.name
+        self._boot = uuid.uuid4().hex
+        """This backend boot: Delegations don't survive a restart."""
+        self._now = now or (lambda: datetime.now().astimezone())
         self._ids = itertools.count(1)
-        self._delegaciones: dict[str, Delegacion] = {}
-        self._trabajos: dict[str, asyncio.Task] = {}
-        """Los trabajos en curso, por id de su Delegación."""
-        self._bandeja: deque[Delegacion] = deque()
-        """Los avisos pendientes de anunciar, en orden de llegada."""
-        self._suscriptores: list[Callable[[dict], None]] = []
+        self._delegations: dict[str, Delegation] = {}
+        self._jobs: dict[str, asyncio.Task] = {}
+        """The jobs in progress, by their Delegation's id."""
+        self._inbox: deque[Delegation] = deque()
+        """The notices waiting to be announced, in order of arrival."""
+        self._subscribers: list[Callable[[dict], None]] = []
 
-    def instalar(self, llm: LLMService, contexto: LLMContext) -> None:
-        """Ofrece al LLM las tools de la Delegación."""
-        contexto.set_tools(ToolsSchema(standard_tools=[DELEGAR_TAREA, ESTADO_TAREAS, CANCELAR_TAREA]))
-        llm.register_function(DELEGAR_TAREA.name, self._delegar_tarea)
-        llm.register_function(ESTADO_TAREAS.name, self._estado_tareas)
-        llm.register_function(CANCELAR_TAREA.name, self._cancelar_tarea)
+    def install(self, llm: LLMService, context: LLMContext) -> None:
+        """Offers the LLM the Delegation tools."""
+        context.set_tools(ToolsSchema(standard_tools=[DELEGATE_TASK, TASK_STATUS, CANCEL_TASK]))
+        llm.register_function(DELEGATE_TASK.name, self._delegate_task)
+        llm.register_function(TASK_STATUS.name, self._task_status)
+        llm.register_function(CANCEL_TASK.name, self._cancel_task)
 
-    def anunciador(self, acepta_voz: Callable[[], bool]) -> "Anunciador":
-        """El processor que anuncia los avisos en el Bucle de voz de una conexión.
+    def announcer(self, accepts_voice: Callable[[], bool]) -> "Announcer":
+        """The processor that announces the notices in a connection's Voice loop.
 
-        Va justo detrás del processor que manda el estado del asistente al cliente.
-        `acepta_voz` dice si el asistente puede hablar (no está Dormido ni despertando).
+        It goes right after the processor that sends the assistant's state to the client.
+        `accepts_voice` says whether the assistant can speak (it is neither Asleep nor waking).
         """
-        return Anunciador(self, acepta_voz)
+        return Announcer(self, accepts_voice)
 
-    def para_la_app(self) -> dict:
-        """Las Delegaciones de este arranque del backend, tal como las ve la app."""
+    def for_the_app(self) -> dict:
+        """The Delegations of this backend boot, as the app sees them."""
         return {
-            "arranque": self._arranque,
-            "delegaciones": [d.a_dict(self._ahora()) for d in self._delegaciones.values()],
+            "arranque": self._boot,
+            "delegaciones": [d.to_dict(self._now()) for d in self._delegations.values()],
         }
 
-    def suscribir(self, al_ocurrir: Callable[[dict], None]) -> Callable[[], None]:
-        """Llama a `al_ocurrir(mensaje)` con cada evento de Delegación. Devuelve cómo darse de baja."""
-        self._suscriptores.append(al_ocurrir)
-        return lambda: self._suscriptores.remove(al_ocurrir)
+    def subscribe(self, on_event: Callable[[dict], None]) -> Callable[[], None]:
+        """Calls `on_event(message)` with each Delegation event. Returns how to unsubscribe."""
+        self._subscribers.append(on_event)
+        return lambda: self._subscribers.remove(on_event)
 
-    def mensajes_hasta_ahora(self) -> list[dict]:
-        """Los eventos que han llevado cada Delegación hasta como está, en orden.
+    def messages_so_far(self) -> list[dict]:
+        """The events that have brought each Delegation to how it is now, in order.
 
-        Para un dispositivo que se acaba de conectar: con ellos ve las
-        Delegaciones igual que si hubiera estado conectado desde el principio.
-        Cada uno lleva la Delegación tal como está ahora.
+        For a device that has just connected: with them it sees the Delegations
+        as if it had been connected from the start. Each one carries the
+        Delegation as it is now.
         """
-        mensajes, ahora = [], self._ahora()
-        for delegacion in self._delegaciones.values():
-            como_esta = delegacion.a_dict(ahora)
-            mensajes.append(delegation_message(CREATED, como_esta))
-            if delegacion.estado is not Estado.EN_CURSO:
-                mensajes.append(delegation_message(STATE_CHANGED, como_esta))
-            if delegacion.anunciada:
-                mensajes.append(delegation_message(ANNOUNCED, como_esta))
-        return mensajes
+        messages, now = [], self._now()
+        for delegation in self._delegations.values():
+            as_is = delegation.to_dict(now)
+            messages.append(delegation_message(CREATED, as_is))
+            if delegation.state is not DelegationState.IN_PROGRESS:
+                messages.append(delegation_message(STATE_CHANGED, as_is))
+            if delegation.announced:
+                messages.append(delegation_message(ANNOUNCED, as_is))
+        return messages
 
-    def _avisar(self, evento: str, delegacion: Delegacion) -> None:
-        mensaje = delegation_message(evento, delegacion.a_dict(self._ahora()))
-        for al_ocurrir in list(self._suscriptores):
-            al_ocurrir(mensaje)
+    def _notify(self, event: str, delegation: Delegation) -> None:
+        message = delegation_message(event, delegation.to_dict(self._now()))
+        for on_event in list(self._subscribers):
+            on_event(message)
 
-    async def cerrar(self) -> None:
-        """Cancela los trabajos en curso (al parar el backend)."""
-        trabajos = list(self._trabajos.values())
-        for trabajo in trabajos:
-            trabajo.cancel()
-        await asyncio.gather(*trabajos, return_exceptions=True)
+    async def close(self) -> None:
+        """Cancels the jobs in progress (when the backend stops)."""
+        jobs = list(self._jobs.values())
+        for job in jobs:
+            job.cancel()
+        await asyncio.gather(*jobs, return_exceptions=True)
 
-    async def _delegar_tarea(self, params: FunctionCallParams) -> None:
-        delegacion = self._delegar(
-            descripcion=str(params.arguments.get("descripcion", "")),
-            encargo=str(params.arguments.get("encargo", "")),
+    async def _delegate_task(self, params: FunctionCallParams) -> None:
+        delegation = self._delegate(
+            description=str(params.arguments.get("descripcion", "")),
+            brief=str(params.arguments.get("encargo", "")),
         )
-        await params.result_callback({"id": delegacion.id, "estado": delegacion.estado})
+        await params.result_callback({"id": delegation.id, "estado": delegation.state})
 
-    async def _estado_tareas(self, params: FunctionCallParams) -> None:
+    async def _task_status(self, params: FunctionCallParams) -> None:
         await params.result_callback(
-            {"tareas": [self._para_el_llm(d) for d in self._delegaciones.values()]}
+            {"tareas": [self._for_the_llm(d) for d in self._delegations.values()]}
         )
 
-    def _para_el_llm(self, delegacion: Delegacion) -> dict:
-        """Una Delegación tal como la lee el LLM para contestar «¿cómo va…?»."""
-        tarea = {
-            "id": delegacion.id,
-            "descripcion": delegacion.descripcion,
-            "estado": delegacion.estado.value,
+    def _for_the_llm(self, delegation: Delegation) -> dict:
+        """A Delegation as the LLM reads it to answer «how is … going?»."""
+        task = {
+            "id": delegation.id,
+            "descripcion": delegation.description,
+            "estado": delegation.state.value,
         }
-        if delegacion.estado is Estado.EN_CURSO:
-            tarea["inicio"] = delegacion.inicio.astimezone().strftime("%H:%M")
-            tarea["minutos_en_curso"] = int((self._ahora() - delegacion.inicio).total_seconds() // 60)
-        elif delegacion.resultado:
-            tarea["resultado"] = _para_leer_el_llm(delegacion.resultado.texto)
-        return tarea
+        if delegation.state is DelegationState.IN_PROGRESS:
+            task["inicio"] = delegation.start.astimezone().strftime("%H:%M")
+            task["minutos_en_curso"] = int((self._now() - delegation.start).total_seconds() // 60)
+        elif delegation.result:
+            task["resultado"] = _for_the_llm_to_read(delegation.result.text)
+        return task
 
-    async def _cancelar_tarea(self, params: FunctionCallParams) -> None:
-        tarea = str(params.arguments.get("tarea", ""))
-        delegacion = self._buscar_en_curso(tarea)
-        if delegacion is None:
-            en_curso = [self._para_el_llm(d) for d in self._en_curso()]
+    async def _cancel_task(self, params: FunctionCallParams) -> None:
+        task = str(params.arguments.get("tarea", ""))
+        delegation = self._find_in_progress(task)
+        if delegation is None:
+            in_progress = [self._for_the_llm(d) for d in self._in_progress()]
             await params.result_callback(
-                {"error": f"Ninguna tarea en curso encaja con «{tarea}».", "en_curso": en_curso}
+                {"error": f"Ninguna tarea en curso encaja con «{task}».", "en_curso": in_progress}
             )
             return
-        trabajo = self._trabajos[delegacion.id]
-        trabajo.cancel()
-        await asyncio.gather(trabajo, return_exceptions=True)
+        job = self._jobs[delegation.id]
+        job.cancel()
+        await asyncio.gather(job, return_exceptions=True)
         await params.result_callback(
-            {"id": delegacion.id, "descripcion": delegacion.descripcion, "estado": delegacion.estado}
+            {"id": delegation.id, "descripcion": delegation.description, "estado": delegation.state}
         )
 
-    def _en_curso(self) -> list[Delegacion]:
+    def _in_progress(self) -> list[Delegation]:
         return [
             d
-            for d in self._delegaciones.values()
-            if d.estado is Estado.EN_CURSO and d.id in self._trabajos
+            for d in self._delegations.values()
+            if d.state is DelegationState.IN_PROGRESS and d.id in self._jobs
         ]
 
-    def _buscar_en_curso(self, tarea: str) -> Delegacion | None:
-        """La Delegación en curso a la que se refiere `tarea`: su id o palabras de su descripción.
+    def _find_in_progress(self, task: str) -> Delegation | None:
+        """The Delegation in progress that `task` refers to: its id or words of its description.
 
-        Si dos encajan igual de bien, no elige ninguna: cancelar la que no es no tiene arreglo.
+        If two match equally well, it picks neither: cancelling the wrong one can't be undone.
         """
-        en_curso = self._en_curso()
-        if por_id := [d for d in en_curso if d.id == tarea.strip()]:
-            return por_id[0]
-        buscadas = _palabras_con_significado(tarea)
-        coincidencias = {
-            d.id: len(buscadas & _palabras_con_significado(d.descripcion)) for d in en_curso
-        }
-        mejor = max(coincidencias.values(), default=0)
-        candidatas = [d for d in en_curso if mejor and coincidencias[d.id] == mejor]
-        return candidatas[0] if len(candidatas) == 1 else None
+        in_progress = self._in_progress()
+        if by_id := [d for d in in_progress if d.id == task.strip()]:
+            return by_id[0]
+        wanted = _meaningful_words(task)
+        matches = {d.id: len(wanted & _meaningful_words(d.description)) for d in in_progress}
+        best = max(matches.values(), default=0)
+        candidates = [d for d in in_progress if best and matches[d.id] == best]
+        return candidates[0] if len(candidates) == 1 else None
 
-    def _delegar(self, *, descripcion: str, encargo: str) -> Delegacion:
-        delegacion = Delegacion(
+    def _delegate(self, *, description: str, brief: str) -> Delegation:
+        delegation = Delegation(
             id=str(next(self._ids)),
-            descripcion=descripcion,
-            encargo=encargo,
-            inicio=self._ahora(),
-            agente=self._nombre_del_agente,
-            arranque=self._arranque,
+            description=description,
+            brief=brief,
+            start=self._now(),
+            agent=self._agent_name,
+            boot=self._boot,
         )
-        self._delegaciones[delegacion.id] = delegacion
-        # Una tarea propia, no de la pipeline: ni la Interrupción ni la desconexión la cancelan.
-        trabajo = asyncio.create_task(self._trabajar(delegacion))
-        self._trabajos[delegacion.id] = trabajo
-        trabajo.add_done_callback(lambda _: self._trabajos.pop(delegacion.id, None))
-        logger.info(f"Delegación {delegacion.id} ({descripcion}): {encargo}")
-        self._avisar(CREATED, delegacion)
-        return delegacion
+        self._delegations[delegation.id] = delegation
+        # A task of its own, not of the pipeline: neither the Interruption nor the disconnection cancels it.
+        job = asyncio.create_task(self._work(delegation))
+        self._jobs[delegation.id] = job
+        job.add_done_callback(lambda _: self._jobs.pop(delegation.id, None))
+        logger.info(f"Delegación {delegation.id} ({description}): {brief}")
+        self._notify(CREATED, delegation)
+        return delegation
 
-    async def _trabajar(self, delegacion: Delegacion) -> None:
+    async def _work(self, delegation: Delegation) -> None:
         try:
-            resultado = await self._agente.run(delegacion.encargo)
+            result = await self._agent.run(delegation.brief)
         except asyncio.CancelledError:
-            delegacion.estado, delegacion.fin = Estado.CANCELADA, self._ahora()
-            self._avisar(STATE_CHANGED, delegacion)
+            delegation.state, delegation.end = DelegationState.CANCELLED, self._now()
+            self._notify(STATE_CHANGED, delegation)
             raise
-        except Exception as error:  # el Agente delegado no debe tumbar el backend
-            logger.exception(f"Delegación {delegacion.id}: el Agente delegado ha fallado")
-            resultado = Resultado(ok=False, texto=str(error) or type(error).__name__)
-        delegacion.resultado = resultado
-        delegacion.estado = Estado.TERMINADA if resultado.ok else Estado.FALLIDA
-        delegacion.fin = self._ahora()
-        logger.info(f"Delegación {delegacion.id}: {delegacion.estado}")
-        self._avisar(STATE_CHANGED, delegacion)
-        self._bandeja.append(delegacion)
+        except Exception as error:  # the Delegated agent must not bring the backend down
+            logger.exception(f"Delegación {delegation.id}: el Agente delegado ha fallado")
+            result = Result(ok=False, text=str(error) or type(error).__name__)
+        delegation.result = result
+        delegation.state = DelegationState.COMPLETED if result.ok else DelegationState.FAILED
+        delegation.end = self._now()
+        logger.info(f"Delegación {delegation.id}: {delegation.state}")
+        self._notify(STATE_CHANGED, delegation)
+        self._inbox.append(delegation)
 
-    def sacar_aviso(self) -> Delegacion | None:
-        """Saca el aviso más antiguo de la bandeja: desde ya cuenta como entregado.
+    def pop_notice(self) -> Delegation | None:
+        """Takes the oldest notice out of the inbox: from now on it counts as delivered.
 
-        Lo llama el `Anunciador` en cada Reposo; `None` si la bandeja está vacía.
+        The `Announcer` calls it at each Idle; `None` if the inbox is empty.
         """
-        if not self._bandeja:
+        if not self._inbox:
             return None
-        delegacion = self._bandeja.popleft()
-        delegacion.anunciada = True
-        self._avisar(ANNOUNCED, delegacion)
-        return delegacion
+        delegation = self._inbox.popleft()
+        delegation.announced = True
+        self._notify(ANNOUNCED, delegation)
+        return delegation
 
 
-def _palabras_con_significado(texto: str) -> set[str]:
-    """Las palabras de un texto, sin mayúsculas ni tildes y sin las vacías («lo de los»)."""
-    sin_tildes = unicodedata.normalize("NFKD", texto.casefold())
-    sin_tildes = "".join(c for c in sin_tildes if not unicodedata.combining(c))
-    return set(re.findall(r"\w+", sin_tildes)) - _PALABRAS_VACIAS
+def _meaningful_words(text: str) -> set[str]:
+    """The words of a text, without case or accents and without the stop words («lo de los»)."""
+    plain = unicodedata.normalize("NFKD", text.casefold())
+    plain = "".join(c for c in plain if not unicodedata.combining(c))
+    return set(re.findall(r"\w+", plain)) - _STOP_WORDS
 
 
-_PALABRAS_VACIAS = set(
+_STOP_WORDS = set(
     "a al con de del el en esa ese eso esta este esto la las lo los mi mis para por que su sus"
     " tarea tareas tu tus un una unos unas y".split()
 )
+"""Spanish stop words: the user names the tasks out loud, in Spanish."""
 
 
-RECORTADO = " […recortado: el resto está en la app]"
+TRIMMED = " […recortado: el resto está en la app]"
 
 
-def _para_leer_el_llm(texto: str) -> str:
-    """El Resultado tal como lo lee el LLM: solo el principio, si es largo.
+def _for_the_llm_to_read(text: str) -> str:
+    """The Result as the LLM reads it: only the beginning, if it is long.
 
-    Un Resultado largo no cabría en el contexto, y el recorte del historial
-    nunca descarta el Turno más reciente, que es justo el que lo lleva.
+    A long Result wouldn't fit in the context, and Context trimming never
+    drops the most recent Turn, which is precisely the one carrying it.
     """
-    if len(texto) <= RESULT_CHARS_FOR_LLM:
-        return texto
-    return texto[:RESULT_CHARS_FOR_LLM].rstrip() + RECORTADO
+    if len(text) <= RESULT_CHARS_FOR_LLM:
+        return text
+    return text[:RESULT_CHARS_FOR_LLM].rstrip() + TRIMMED
 
 
-def mensaje_de_aviso(delegacion: Delegacion) -> dict:
-    """El mensaje que pide al LLM anunciar el Resultado de una Delegación.
+def notice_message(delegation: Delegation) -> dict:
+    """The message asking the LLM to announce a Delegation's Result.
 
-    El LLM redacta el resumen hablado a partir del Resultado completo.
+    The LLM writes the spoken summary from the full Result.
     """
-    resultado = delegacion.resultado
-    assert resultado is not None
-    texto = _para_leer_el_llm(resultado.texto)
-    if resultado.ok:
-        desenlace = f"Ha terminado. Resultado:\n{texto}"
+    result = delegation.result
+    assert result is not None
+    text = _for_the_llm_to_read(result.text)
+    if result.ok:
+        outcome = f"Ha terminado. Resultado:\n{text}"
     else:
-        desenlace = f"Ha fallado. Motivo: {texto}"
+        outcome = f"Ha fallado. Motivo: {text}"
     return {
         "role": "developer",
         "content": (
             "Aviso de una Delegación: anúnciaselo ahora al usuario en una o dos frases y dile"
-            f" que el detalle está en la app. Encargo: «{delegacion.descripcion}». {desenlace}"
+            f" que el detalle está en la app. Encargo: «{delegation.description}». {outcome}"
         ),
     }
 
 
-class Anunciador(FrameProcessor):
-    """Dice los avisos de la bandeja, uno por Reposo, como Turnos del asistente.
+class Announcer(FrameProcessor):
+    """Says the inbox's notices, one per Idle, as assistant Turns.
 
-    El Reposo lo saca del estado del asistente que pasa hacia el cliente
-    (`protocol.state_message`): el mismo que ve la app, el del Bucle de voz y
-    también el del supervisor, que no pasa por `EstadoDelAsistente` y que hace
-    empezar de nuevo el Reposo al volver a estar despierto. En Reposo ni el usuario habla o tiene el
-    control pulsado, ni el asistente piensa o habla. Tiene que durar
-    `IDLE_BEFORE_NOTICE_S`, para no pisar una respuesta que está a punto
-    de empezar (el acuse va justo detrás de la tool) ni al usuario que va a
-    contestar. Tras un aviso hace falta otro Reposo para el siguiente.
+    It takes the Idle from the assistant's state passing towards the client
+    (`protocol.state_message`): the same one the app sees, the Voice loop's and
+    also the supervisor's, which doesn't go through `AssistantState` and which
+    restarts the Idle when it is awake again. In Idle the user is neither
+    speaking nor holding the control, and the assistant is neither thinking nor
+    speaking. It has to last `IDLE_BEFORE_NOTICE_S`, so as not to step on a
+    response about to start (the acknowledgement comes right after the tool) or
+    on the user who is about to answer. After a notice another Idle is needed
+    for the next one.
 
-    Solo existe mientras hay una conexión: sin Dispositivo activo, los avisos esperan.
+    It only exists while there is a connection: without an Active device, the notices wait.
     """
 
-    def __init__(self, gestor: GestorDeDelegaciones, acepta_voz: Callable[[], bool]):
+    def __init__(self, manager: DelegationManager, accepts_voice: Callable[[], bool]):
         super().__init__()
-        self._gestor = gestor
-        self._acepta_voz = acepta_voz
-        self._estado: str = Activity.IDLE
-        self._reposo_desde: float | None = None
-        self._vigilante: asyncio.Task | None = None
-        self._eventos: asyncio.Queue[dict] = asyncio.Queue()
-        self._reenvio: asyncio.Task | None = None
-        self._darse_de_baja: Callable[[], None] | None = None
+        self._manager = manager
+        self._accepts_voice = accepts_voice
+        self._state: str = Activity.IDLE
+        self._idle_since: float | None = None
+        self._watcher: asyncio.Task | None = None
+        self._events: asyncio.Queue[dict] = asyncio.Queue()
+        self._forwarder: asyncio.Task | None = None
+        self._unsubscribe: Callable[[], None] | None = None
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
         await self.push_frame(frame, direction)
         match frame:
             case StartFrame():
-                self._reposo_desde = self._ahora()
-                self._vigilante = self.create_task(self._vigilar())
-                self._reenvio = self.create_task(self._reenviar_eventos())
-                self._darse_de_baja = self._gestor.suscribir(self._eventos.put_nowait)
+                self._idle_since = self._now()
+                self._watcher = self.create_task(self._watch())
+                self._forwarder = self.create_task(self._forward_events())
+                self._unsubscribe = self._manager.subscribe(self._events.put_nowait)
             case EndFrame() | CancelFrame():
-                if self._darse_de_baja:
-                    self._darse_de_baja()
-                for tarea in (self._vigilante, self._reenvio):
-                    if tarea:
-                        await self.cancel_task(tarea)
-            case RTVIServerMessageFrame(data=datos) if (estado := state_of_message(datos)):
-                self._estado = estado
-                self._reposo_desde = self._ahora() if estado == Activity.IDLE else None
+                if self._unsubscribe:
+                    self._unsubscribe()
+                for task in (self._watcher, self._forwarder):
+                    if task:
+                        await self.cancel_task(task)
+            case RTVIServerMessageFrame(data=data) if (state := state_of_message(data)):
+                self._state = state
+                self._idle_since = self._now() if state == Activity.IDLE else None
             case LLMFullResponseEndFrame() | InterruptionFrame() if (
-                self._estado == Activity.IDLE and self._reposo_desde is None
+                self._state == Activity.IDLE and self._idle_since is None
             ):
-                # Un aviso que no llegó a decir nada no cambia el estado: el Reposo vuelve a empezar.
-                self._reposo_desde = self._ahora()
+                # A notice that said nothing doesn't change the state: the Idle starts again.
+                self._idle_since = self._now()
 
-    def _ahora(self) -> float:
+    def _now(self) -> float:
         return asyncio.get_running_loop().time()
 
-    async def _vigilar(self):
+    async def _watch(self):
         while True:
-            await asyncio.sleep(VIGILANCIA_DEL_REPOSO_S)
-            if self._en_reposo() and (aviso := self._gestor.sacar_aviso()):
-                self._reposo_desde = None
+            await asyncio.sleep(IDLE_POLL_S)
+            if self._idle() and (notice := self._manager.pop_notice()):
+                self._idle_since = None
                 await self.push_frame(
-                    LLMMessagesAppendFrame(messages=[mensaje_de_aviso(aviso)], run_llm=True),
+                    LLMMessagesAppendFrame(messages=[notice_message(notice)], run_llm=True),
                     FrameDirection.UPSTREAM,
                 )
 
-    async def _reenviar_eventos(self):
+    async def _forward_events(self):
         while True:
-            mensaje = await self._eventos.get()
-            await self.push_frame(RTVIServerMessageFrame(data=mensaje))
+            message = await self._events.get()
+            await self.push_frame(RTVIServerMessageFrame(data=message))
 
-    def _en_reposo(self) -> bool:
+    def _idle(self) -> bool:
         return (
-            self._reposo_desde is not None
-            and self._ahora() - self._reposo_desde >= IDLE_BEFORE_NOTICE_S
-            and self._acepta_voz()
+            self._idle_since is not None
+            and self._now() - self._idle_since >= IDLE_BEFORE_NOTICE_S
+            and self._accepts_voice()
         )

@@ -85,7 +85,7 @@ async def voz(config_de_prueba, monkeypatch, sdk):
     }
     async with Costura(config_de_prueba.cargar()) as costura:
         yield costura
-        await costura.delegaciones.cerrar()
+        await costura.delegaciones.close()
 
 
 def resultado(subtype: str = "success", *, is_error: bool = False, **campos) -> ResultMessage:
@@ -135,7 +135,7 @@ def _eventos_de_delegacion(voz) -> list[dict]:
 
 
 async def _resultado_en_la_app(voz) -> dict:
-    """El Resultado de la Delegación tal como llega a la app al terminar."""
+    """El Result de la Delegación tal como llega a la app al terminar."""
     await voz.esperar(lambda: any(e["evento"] == "estado" for e in _eventos_de_delegacion(voz)))
     [cambio] = [e for e in _eventos_de_delegacion(voz) if e["evento"] == "estado"]
     return cambio["delegacion"]["resultado"]
@@ -204,7 +204,7 @@ async def test_claude_recibe_solo_la_credencial_elegida_aunque_el_entorno_tenga_
     async with Costura(config_de_prueba.cargar()) as voz:
         await _encargar(voz)
         await _resultado_en_la_app(voz)
-        await voz.delegaciones.cerrar()
+        await voz.delegaciones.close()
 
     entorno = entorno_del_cli(sdk.opciones)
     assert entorno[recibe] == os.environ[recibe]

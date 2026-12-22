@@ -16,7 +16,7 @@ from claude_agent_sdk import (
 )
 
 from eclipse import config as cfg
-from eclipse.delegation import Resultado
+from eclipse.delegation import Result
 
 
 INSTRUCTIONS = (
@@ -41,7 +41,7 @@ class ClaudeAgent:
     def __init__(self, config: cfg.ClaudeAgent):
         self._config = config
 
-    async def run(self, brief: str) -> Resultado:
+    async def run(self, brief: str) -> Result:
         final: ResultMessage | None = None
         limit_reached = False
         try:
@@ -51,13 +51,13 @@ class ClaudeAgent:
                 limit_reached |= _is_limit_reached(message)
         except ResultError as error:
             if limit_reached and self._config.credential == "subscription":
-                return Resultado(ok=False, texto="Se ha agotado el límite de tu suscripción de Claude.")
+                return Result(ok=False, text="Se ha agotado el límite de tu suscripción de Claude.")
             return self._failure(error)
         if final is None:
-            return Resultado(ok=False, texto="Ha fallado: la sesión de Claude terminó sin resultado")
-        return Resultado(ok=True, texto=final.result or "")
+            return Result(ok=False, text="Ha fallado: la sesión de Claude terminó sin resultado")
+        return Result(ok=True, text=final.result or "")
 
-    def _failure(self, error: ResultError) -> Resultado:
+    def _failure(self, error: ResultError) -> Result:
         match error.subtype:
             case "error_max_turns":
                 reason = (
@@ -74,7 +74,7 @@ class ClaudeAgent:
                 # What explains the most, in the SDK's own order: `errors`, `result`, `subtype`.
                 explanation = "; ".join(error.errors) or (error.result or "").strip() or error.subtype
                 reason = f"Ha fallado: {explanation}"
-        return Resultado(ok=False, texto=reason)
+        return Result(ok=False, text=reason)
 
     def _without_the_other_credential(self) -> dict[str, str]:
         """Empties, in the CLI, the variable of the credential not chosen.

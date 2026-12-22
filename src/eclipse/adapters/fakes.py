@@ -36,11 +36,11 @@ from pipecat.services.tts_service import TTSService
 from pipecat.utils.time import time_now_iso8601
 
 from eclipse.adapters.llm import LocalLlm
-from eclipse.delegation import Resultado
+from eclipse.delegation import Result
 
 DEFAULT_TRANSCRIPT = "Esto es una transcripción de prueba."
 DEFAULT_RESPONSE = "Esto es una respuesta de prueba."
-DEFAULT_RESULT = Resultado(ok=True, texto="Esto es el resultado de una Delegación de prueba.")
+DEFAULT_RESULT = Result(ok=True, text="Esto es el resultado de una Delegación de prueba.")
 
 
 @dataclass(frozen=True)
@@ -241,11 +241,11 @@ class FakeDelegatedAgent:
     name = "Agente falso"
 
     def __init__(self, *, seconds: float = 0.0):
-        self.script: list[Resultado | Exception] = []
+        self.script: list[Result | Exception] = []
         self.briefs: list[str] = []
         self.seconds = seconds
 
-    async def run(self, brief: str) -> Resultado:
+    async def run(self, brief: str) -> Result:
         self.briefs.append(brief)
         result = self.script.pop(0) if self.script else DEFAULT_RESULT
         await asyncio.sleep(self.seconds)

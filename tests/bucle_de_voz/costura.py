@@ -39,7 +39,7 @@ from eclipse.adapters.fakes import (
 )
 from eclipse.bucle_de_voz import montar_bucle_de_voz
 from eclipse.config import Config
-from eclipse.delegation import GestorDeDelegaciones, crear_agente_delegado
+from eclipse.delegation import DelegationManager, create_delegated_agent
 
 TROZO_DE_MICRO_S = 0.02
 """El micro falso manda silencio en trozos de 20 ms, como una pista WebRTC."""
@@ -129,11 +129,11 @@ class Costura:
         configuracion: Config,
         *,
         agente: FakeDelegatedAgent | None = None,
-        delegaciones: GestorDeDelegaciones | None = None,
+        delegaciones: DelegationManager | None = None,
     ):
         self.transporte = TransporteFalso()
-        self.agente = agente or crear_agente_delegado(configuracion.delegated_agent)
-        self.delegaciones = delegaciones or GestorDeDelegaciones(self.agente)
+        self.agente = agente or create_delegated_agent(configuracion.delegated_agent)
+        self.delegaciones = delegaciones or DelegationManager(self.agente)
         self.bucle = montar_bucle_de_voz(
             configuracion, self.transporte, delegaciones=self.delegaciones
         )

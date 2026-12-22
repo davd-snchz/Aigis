@@ -24,7 +24,7 @@ from pipecat.transports.smallwebrtc.request_handler import (
 
 from eclipse import conexion
 from eclipse.config import Config
-from eclipse.delegation import GestorDeDelegaciones, crear_agente_delegado
+from eclipse.delegation import DelegationManager, create_delegated_agent
 from eclipse.supervisor import Supervisor, Wait
 
 
@@ -41,7 +41,7 @@ def crear_app(
 ) -> FastAPI:
     supervisor = Supervisor(configuracion, wait=esperar, now=ahora)
     # Las Delegaciones son del proceso: siguen sin conexión y con el asistente Dormido.
-    delegaciones = GestorDeDelegaciones(crear_agente_delegado(configuracion.delegated_agent))
+    delegaciones = DelegationManager(create_delegated_agent(configuracion.delegated_agent))
     conversacion = conexion.Conversacion(supervisor, configuracion, delegaciones)
     # MULTIPLE: con SINGLE, Pipecat rechaza la conexión nueva (400) en vez de sustituir a la anterior.
     senalizacion = SmallWebRTCRequestHandler(connection_mode=ConnectionMode.MULTIPLE)
@@ -52,7 +52,7 @@ def crear_app(
         yield
         await senalizacion.close()
         await supervisor.close()
-        await delegaciones.cerrar()
+        await delegaciones.close()
 
     app = FastAPI(title=configuracion.product_name, lifespan=ciclo_de_vida)
     app.state.supervisor = supervisor
@@ -70,7 +70,7 @@ def crear_app(
     @app.get("/api/delegaciones")
     async def lista_de_delegaciones() -> dict:
         """Las Delegaciones de este arranque: la app da por canceladas las en curso de otro."""
-        return delegaciones.para_la_app()
+        return delegaciones.for_the_app()
 
     @app.post("/api/dormir")
     async def dormir() -> dict:
