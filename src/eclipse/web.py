@@ -1,6 +1,6 @@
-"""API HTTP del backend (FastAPI). Escucha solo en local.
+"""The backend's HTTP API (FastAPI). It only listens locally.
 
-Sirve también el build del cliente web en el mismo origen, sin CORS.
+It also serves the web client's build from the same origin, without CORS.
 """
 
 import asyncio
@@ -28,39 +28,39 @@ from eclipse.delegation import DelegationManager, create_delegated_agent
 from eclipse.supervisor import Supervisor, Wait
 
 
-CLIENTE = Path(__file__).resolve().parents[2] / "cliente" / "dist"
-"""El build del cliente (`npm run build` en `cliente/`)."""
+CLIENT = Path(__file__).resolve().parents[2] / "cliente" / "dist"
+"""The client's build (`npm run build` in `cliente/`)."""
 
 
-def crear_app(
-    configuracion: Config,
+def create_app(
+    config: Config,
     *,
-    esperar: Wait = asyncio.sleep,
-    ahora: Callable[[], float] = time.monotonic,
-    cliente: Path | None = None,
+    wait: Wait = asyncio.sleep,
+    now: Callable[[], float] = time.monotonic,
+    client: Path | None = None,
 ) -> FastAPI:
-    supervisor = Supervisor(configuracion, wait=esperar, now=ahora)
-    # Las Delegaciones son del proceso: siguen sin conexión y con el asistente Dormido.
-    delegaciones = DelegationManager(create_delegated_agent(configuracion.delegated_agent))
-    conversacion = connection.Conversation(supervisor, configuracion, delegaciones)
-    # MULTIPLE: con SINGLE, Pipecat rechaza la conexión nueva (400) en vez de sustituir a la anterior.
-    senalizacion = SmallWebRTCRequestHandler(connection_mode=ConnectionMode.MULTIPLE)
-    conexiones: set[asyncio.Task] = set()
+    supervisor = Supervisor(config, wait=wait, now=now)
+    # The Delegations belong to the process: they go on without a connection and with the assistant Asleep.
+    delegations = DelegationManager(create_delegated_agent(config.delegated_agent))
+    conversation = connection.Conversation(supervisor, config, delegations)
+    # MULTIPLE: with SINGLE, Pipecat rejects the new connection (400) instead of replacing the previous one.
+    signalling = SmallWebRTCRequestHandler(connection_mode=ConnectionMode.MULTIPLE)
+    connections: set[asyncio.Task] = set()
 
     @asynccontextmanager
-    async def ciclo_de_vida(_app):
+    async def lifespan(_app):
         yield
-        await senalizacion.close()
+        await signalling.close()
         await supervisor.close()
-        await delegaciones.close()
+        await delegations.close()
 
-    app = FastAPI(title=configuracion.product_name, lifespan=ciclo_de_vida)
+    app = FastAPI(title=config.product_name, lifespan=lifespan)
     app.state.supervisor = supervisor
-    app.state.conversacion = conversacion
-    app.state.delegaciones = delegaciones
+    app.state.conversation = conversation
+    app.state.delegations = delegations
 
     @app.get("/api/estado")
-    async def estado() -> dict:
+    async def state() -> dict:
         return {
             "estado": supervisor.state,
             "motivo": supervisor.change.reason,
@@ -68,69 +68,69 @@ def crear_app(
         }
 
     @app.get("/api/delegaciones")
-    async def lista_de_delegaciones() -> dict:
-        """Las Delegaciones de este arranque: la app da por canceladas las en curso de otro."""
-        return delegaciones.for_the_app()
+    async def list_delegations() -> dict:
+        """This boot's Delegations: the app takes those in progress from another boot as cancelled."""
+        return delegations.for_the_app()
 
     @app.post("/api/dormir")
-    async def dormir() -> dict:
+    async def sleep() -> dict:
         await supervisor.sleep()
         return {"estado": supervisor.state}
 
     @app.post("/api/reintentar")
-    async def reintentar() -> dict:
+    async def retry() -> dict:
         supervisor.retry()
         return {"estado": supervisor.state}
 
     @app.post("/api/pulsar")
-    async def pulsar() -> dict:
-        """La tecla global de push-to-talk (`ptt press`): actúa sobre el Dispositivo activo."""
-        return {"dispositivo_activo": await conversacion.press()}
+    async def press() -> dict:
+        """The push-to-talk global key (`ptt press`): it acts on the Active device."""
+        return {"dispositivo_activo": await conversation.press()}
 
     @app.post("/api/soltar")
-    async def soltar() -> dict:
-        """La tecla global de push-to-talk (`ptt release`)."""
-        return {"dispositivo_activo": await conversacion.release()}
+    async def release() -> dict:
+        """The push-to-talk global key (`ptt release`)."""
+        return {"dispositivo_activo": await conversation.release()}
 
     @app.post("/api/offer")
-    async def offer(peticion: dict) -> dict:
-        async def al_conectar(nueva):
-            tarea = asyncio.create_task(conversacion.serve(nueva))
-            conexiones.add(tarea)
-            tarea.add_done_callback(conexiones.discard)
+    async def offer(request: dict) -> dict:
+        async def on_connection(new):
+            task = asyncio.create_task(conversation.serve(new))
+            connections.add(task)
+            task.add_done_callback(connections.discard)
 
-        return await senalizacion.handle_web_request(
-            SmallWebRTCRequest.from_dict(peticion), al_conectar
+        return await signalling.handle_web_request(
+            SmallWebRTCRequest.from_dict(request), on_connection
         )
 
     @app.patch("/api/offer")
-    async def candidatos_ice(peticion: dict) -> dict:
-        """Trickle ICE: el cliente manda sus candidatos según los descubre."""
-        await senalizacion.handle_patch_request(
+    async def ice_candidates(request: dict) -> dict:
+        """Trickle ICE: the client sends its candidates as it discovers them."""
+        await signalling.handle_patch_request(
             SmallWebRTCPatchRequest(
-                pc_id=peticion["pc_id"],
-                candidates=[IceCandidate(**c) for c in peticion.get("candidates", [])],
+                pc_id=request["pc_id"],
+                candidates=[IceCandidate(**c) for c in request.get("candidates", [])],
             )
         )
         return {"estado": "ok"}
 
-    cliente = cliente or CLIENTE
+    client = client or CLIENT
 
     @app.get("/manifest.webmanifest")
     async def manifest() -> JSONResponse:
-        """El manifest de la PWA que genera el build, con el nombre del producto.
+        """The PWA manifest the build generates, with the product name.
 
-        Así el rebranding solo cambia `nombre_producto`, sin volver a compilar el cliente.
+        That way a rebrand only changes `product_name`, without rebuilding the client.
         """
-        fichero = cliente / "manifest.webmanifest"
-        datos = json.loads(fichero.read_text()) if fichero.is_file() else {}
-        datos["name"] = datos["short_name"] = configuracion.product_name
-        return JSONResponse(datos, media_type="application/manifest+json")
+        file = client / "manifest.webmanifest"
+        data = json.loads(file.read_text()) if file.is_file() else {}
+        data["name"] = data["short_name"] = config.product_name
+        return JSONResponse(data, media_type="application/manifest+json")
 
-    # Lo último: las rutas de la API van antes que los ficheros del cliente.
-    if cliente.is_dir():
-        app.mount("/", StaticFiles(directory=cliente, html=True), name="cliente")
+    # Last: the API routes go before the client's files.
+    if client.is_dir():
+        app.mount("/", StaticFiles(directory=client, html=True), name="client")
     else:
-        logger.warning(f"No está el build del cliente en {cliente}: `npm run build` en cliente/")
+        logger.warning(f"No está el build del cliente en {client}: `npm run build` en cliente/")
 
     return app

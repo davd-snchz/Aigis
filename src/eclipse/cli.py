@@ -1,4 +1,4 @@
-"""CLI del backend. Su nombre sale del paquete."""
+"""The backend's CLI. Its name comes from the package."""
 
 import argparse
 import sys
@@ -9,7 +9,7 @@ from eclipse import config
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    return args.orden(args)
+    return args.command(args)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -20,68 +20,68 @@ def _parser() -> argparse.ArgumentParser:
         default=config.DEFAULT_PATH,
         help="ruta del fichero de configuración (por defecto: %(default)s)",
     )
-    ordenes = parser.add_subparsers(required=True, metavar="orden")
-    validar = ordenes.add_parser(
+    commands = parser.add_subparsers(required=True, metavar="command")
+    validate = commands.add_parser(
         "validar-config", help="valida la configuración sin arrancar nada"
     )
-    validar.add_argument("--config", type=Path, default=argparse.SUPPRESS)
-    validar.set_defaults(orden=_validar_config)
-    servir = ordenes.add_parser(
+    validate.add_argument("--config", type=Path, default=argparse.SUPPRESS)
+    validate.set_defaults(command=_validate_config)
+    serve = commands.add_parser(
         "servir", help="arranca el backend (Dormido: lanza los modelos al conectar un dispositivo)"
     )
-    servir.add_argument("--config", type=Path, default=argparse.SUPPRESS)
-    servir.set_defaults(orden=_servir)
-    dormir = ordenes.add_parser(
+    serve.add_argument("--config", type=Path, default=argparse.SUPPRESS)
+    serve.set_defaults(command=_serve)
+    sleep = commands.add_parser(
         "dormir", help="descarga los modelos del backend en marcha aunque haya un dispositivo"
     )
-    dormir.add_argument("--config", type=Path, default=argparse.SUPPRESS)
-    dormir.set_defaults(orden=_dormir)
-    ptt = ordenes.add_parser(
+    sleep.add_argument("--config", type=Path, default=argparse.SUPPRESS)
+    sleep.set_defaults(command=_sleep)
+    ptt = commands.add_parser(
         "ptt",
         help="tecla global de push-to-talk: pulsa o suelta en el Dispositivo activo",
     )
     ptt.add_argument("--config", type=Path, default=argparse.SUPPRESS)
-    ptt.add_argument("accion", choices=("press", "release"))
-    ptt.set_defaults(orden=_ptt)
-    tecla = ordenes.add_parser(
+    ptt.add_argument("action", choices=("press", "release"))
+    ptt.set_defaults(command=_ptt)
+    key = commands.add_parser(
         "tecla-global",
         help="demonio que registra la tecla de push-to-talk con el portal XDG GlobalShortcuts",
     )
-    tecla.add_argument("--config", type=Path, default=argparse.SUPPRESS)
-    tecla.set_defaults(orden=_tecla_global)
+    key.add_argument("--config", type=Path, default=argparse.SUPPRESS)
+    key.set_defaults(command=_global_key)
     return parser
 
 
-def _cargar(ruta: Path) -> config.Config | None:
+def _load(path: Path) -> config.Config | None:
     try:
-        return config.load(ruta)
+        return config.load(path)
     except config.InvalidConfig as error:
-        print(f"Configuración no válida: {ruta}", file=sys.stderr)
-        for linea in error.errors:
-            print(f"  - {linea}", file=sys.stderr)
+        print(f"Configuración no válida: {path}", file=sys.stderr)
+        for line in error.errors:
+            print(f"  - {line}", file=sys.stderr)
         return None
 
 
-def _servir(args: argparse.Namespace) -> int:
-    if (cfg := _cargar(args.config)) is None:
+def _serve(args: argparse.Namespace) -> int:
+    if (cfg := _load(args.config)) is None:
         return 1
     import uvicorn
 
-    from eclipse.web import crear_app
+    from eclipse.web import create_app
 
-    uvicorn.run(crear_app(cfg), host=cfg.web.host, port=cfg.web.port)
+    uvicorn.run(create_app(cfg), host=cfg.web.host, port=cfg.web.port)
     return 0
 
 
-def _dormir(args: argparse.Namespace) -> int:
-    if (cfg := _cargar(args.config)) is None:
+def _sleep(args: argparse.Namespace) -> int:
+    if (cfg := _load(args.config)) is None:
         return 1
     import httpx
 
     url = f"http://{cfg.web.host}:{cfg.web.port}/api/dormir"
     try:
-        respuesta = httpx.post(url, timeout=30)
-        respuesta.raise_for_status()
+        response = httpx.post(url, timeout=30)
+        response.raise_for_status()
     except httpx.HTTPError as error:
         print(f"No se pudo dormir el backend en {url}: {error}", file=sys.stderr)
         return 1
@@ -89,32 +89,32 @@ def _dormir(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cargar_web(ruta: Path) -> config.Web | None:
+def _load_web(path: Path) -> config.Web | None:
     try:
-        return config.load_web(ruta)
+        return config.load_web(path)
     except config.InvalidConfig as error:
-        print(f"Configuración no válida: {ruta}", file=sys.stderr)
-        for linea in error.errors:
-            print(f"  - {linea}", file=sys.stderr)
+        print(f"Configuración no válida: {path}", file=sys.stderr)
+        for line in error.errors:
+            print(f"  - {line}", file=sys.stderr)
         return None
 
 
 def _ptt(args: argparse.Namespace) -> int:
-    """Para los binds del escritorio (sway, X11…): si el backend no está, solo queda el error."""
+    """For the desktop binds (sway, X11…): if the backend isn't there, only the error is left."""
     from eclipse import global_key
 
-    if (web := _cargar_web(args.config)) is None:
+    if (web := _load_web(args.config)) is None:
         return 1
-    accion = global_key.press if args.accion == "press" else global_key.release
-    return 0 if accion(global_key.backend_url(web)) else 1
+    action = global_key.press if args.action == "press" else global_key.release
+    return 0 if action(global_key.backend_url(web)) else 1
 
 
-def _tecla_global(args: argparse.Namespace) -> int:
+def _global_key(args: argparse.Namespace) -> int:
     import asyncio
 
     from eclipse import global_key, shortcuts_portal
 
-    if (web := _cargar_web(args.config)) is None:
+    if (web := _load_web(args.config)) is None:
         return 1
     try:
         asyncio.run(shortcuts_portal.daemon(global_key.backend_url(web)))
@@ -125,8 +125,8 @@ def _tecla_global(args: argparse.Namespace) -> int:
     return 0
 
 
-def _validar_config(args: argparse.Namespace) -> int:
-    if _cargar(args.config) is None:
+def _validate_config(args: argparse.Namespace) -> int:
+    if _load(args.config) is None:
         return 1
     print(f"Configuración válida: {args.config}")
     return 0
