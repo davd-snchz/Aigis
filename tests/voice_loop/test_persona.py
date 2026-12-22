@@ -3,7 +3,7 @@
 import tomllib
 from pathlib import Path
 
-from tests.bucle_de_voz.costura import Costura
+from tests.voice_loop.seam import Costura
 
 RAIZ = Path(__file__).parents[2]
 

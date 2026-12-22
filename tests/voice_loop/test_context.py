@@ -4,7 +4,7 @@ import pytest
 
 from eclipse.context import estimated_tokens
 from eclipse.thresholds import CONTEXT_RESERVED_FOR_RESPONSE
-from tests.bucle_de_voz.costura import Costura
+from tests.voice_loop.seam import Costura
 
 CONTEXTO_DE_PRUEBA = 1000
 """Tokens de contexto del LLM en estos tests: caben pocos Turnos."""

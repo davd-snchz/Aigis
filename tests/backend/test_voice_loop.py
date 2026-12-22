@@ -11,7 +11,7 @@ from eclipse.adapters import deadline
 from eclipse.model_servers import PERSONA_VOICE
 from eclipse.thresholds import CONTEXT_RESERVED_FOR_RESPONSE
 from tests.backend.backend import backend_en_marcha, esperar_hasta
-from tests.backend.test_caidas import matar
+from tests.backend.test_crashes import matar
 
 
 async def turno(instalacion, backend):

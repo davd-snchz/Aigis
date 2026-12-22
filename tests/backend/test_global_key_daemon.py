@@ -11,8 +11,8 @@ import sys
 
 from tests.backend.cli import entorno_sin_secretos
 from tests.backend.backend import backend_en_marcha, esperar_hasta
-from tests.backend.portal_falso import PortalFalso, bus_privado
-from tests.backend.test_tecla_global import en_reposo
+from tests.backend.fake_portal import PortalFalso, bus_privado
+from tests.backend.test_global_key import en_reposo
 
 
 def lanzar_demonio(instalacion, direccion: str) -> subprocess.Popen:

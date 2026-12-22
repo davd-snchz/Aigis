@@ -12,7 +12,7 @@ import pytest
 import tomli_w
 
 from eclipse.config import Config, load
-from tests.bucle_de_voz.costura import Costura
+from tests.voice_loop.seam import Costura
 
 
 class ConfigDePrueba:

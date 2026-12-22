@@ -24,7 +24,7 @@ from claude_agent_sdk import (
 
 from eclipse.adapters import claude
 from eclipse.adapters.fakes import ToolCall
-from tests.bucle_de_voz.costura import Costura
+from tests.voice_loop.seam import Costura
 
 ENCARGO = "Revisa los logs del servidor de esta mañana y dime si hay errores."
 

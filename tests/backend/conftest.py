@@ -90,8 +90,8 @@ class Instalacion:
         return destino
 
     def crear_servidor_falso(self, ruta: str) -> Path:
-        """Instala `servidor_falso.py` como binario; su tipo sale del nombre."""
-        fuente = (Path(__file__).parent / "servidor_falso.py").read_text()
+        """Instala `fake_server.py` como binario; su tipo sale del nombre."""
+        fuente = (Path(__file__).parent / "fake_server.py").read_text()
         destino = self.crear_fichero(ruta, f"#!{sys.executable} -I\n{fuente}")
         destino.chmod(destino.stat().st_mode | stat.S_IXUSR)
         return destino
@@ -106,7 +106,7 @@ class Instalacion:
         return self
 
     def controlar(self, servidor: str, control: str, activo: bool = True) -> None:
-        """Activa o quita un control del servidor falso (ver `servidor_falso.py`)."""
+        """Activa o quita un control del servidor falso (ver `fake_server.py`)."""
         fichero = self.raiz / "control" / f"{servidor}.{control}"
         if activo:
             self.crear_fichero(str(fichero.relative_to(self.raiz)))

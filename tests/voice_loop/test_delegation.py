@@ -9,7 +9,7 @@ from eclipse.config import DEFAULT_CONTEXT_TOKENS
 from eclipse.context import estimated_tokens
 from eclipse.delegation import DelegationManager, Result, create_delegated_agent
 from eclipse.thresholds import CONTEXT_RESERVED_FOR_RESPONSE
-from tests.bucle_de_voz.costura import Costura
+from tests.voice_loop.seam import Costura
 
 ENCARGO = "Revisa los logs del servidor de esta mañana y dime si hay errores."
 ACUSE = "Vale, le pido a Claude que revise los logs del servidor; te aviso."
