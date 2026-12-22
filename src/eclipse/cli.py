@@ -105,8 +105,8 @@ def _ptt(args: argparse.Namespace) -> int:
 
     if (web := _cargar_web(args.config)) is None:
         return 1
-    accion = global_key.pulsar if args.accion == "press" else global_key.soltar
-    return 0 if accion(global_key.url_del_backend(web)) else 1
+    accion = global_key.press if args.accion == "press" else global_key.release
+    return 0 if accion(global_key.backend_url(web)) else 1
 
 
 def _tecla_global(args: argparse.Namespace) -> int:
@@ -117,8 +117,8 @@ def _tecla_global(args: argparse.Namespace) -> int:
     if (web := _cargar_web(args.config)) is None:
         return 1
     try:
-        asyncio.run(shortcuts_portal.demonio(global_key.url_del_backend(web)))
-    except shortcuts_portal.PortalNoDisponible as error:
+        asyncio.run(shortcuts_portal.daemon(global_key.backend_url(web)))
+    except shortcuts_portal.PortalUnavailable as error:
         print(f"No se pudo registrar la tecla con el portal GlobalShortcuts: {error}", file=sys.stderr)
         print("En sway, otros wlroots y X11, usa un bind nativo que llame a `ptt`.", file=sys.stderr)
         return 1

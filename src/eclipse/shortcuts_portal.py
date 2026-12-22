@@ -1,12 +1,13 @@
-"""El demonio de la tecla global: registra la tecla con el portal XDG GlobalShortcuts.
+"""The global key daemon: registers the key with the XDG GlobalShortcuts portal.
 
-Es el disparador por defecto en Hyprland, KDE y GNOME: la tecla funciona aunque
-la app no tenga el foco. `Activated` es pulsar y `Deactivated` es soltar, y los
-dos se reenvían al backend por los endpoints de `eclipse.global_key`. En sway,
-otros wlroots y X11 no hay portal de atajos: los binds nativos llaman a `ptt`.
+It is the default trigger on Hyprland, KDE and GNOME: the key works even if the
+app doesn't have the focus. `Activated` is press and `Deactivated` is release,
+and both are forwarded to the backend through `eclipse.global_key`'s endpoints.
+On sway, other wlroots and X11 there is no shortcuts portal: the native binds
+call `ptt`.
 
-D-Bus en Python puro (dbus-fast), sin GLib. Interfaz: los XML del portal en
-`/usr/share/dbus-1/interfaces/org.freedesktop.portal.GlobalShortcuts.xml` y
+D-Bus in pure Python (dbus-fast), without GLib. Interface: the portal's XML in
+`/usr/share/dbus-1/interfaces/org.freedesktop.portal.GlobalShortcuts.xml` and
 `org.freedesktop.host.portal.Registry.xml` (xdg-desktop-portal).
 """
 
@@ -21,136 +22,137 @@ from loguru import logger
 
 from eclipse import global_key
 
-DESTINO = "org.freedesktop.portal.Desktop"
-RUTA = "/org/freedesktop/portal/desktop"
-ATAJOS = "org.freedesktop.portal.GlobalShortcuts"
-REGISTRO = "org.freedesktop.host.portal.Registry"
-PETICION = "org.freedesktop.portal.Request"
+DESTINATION = "org.freedesktop.portal.Desktop"
+PATH = "/org/freedesktop/portal/desktop"
+SHORTCUTS = "org.freedesktop.portal.GlobalShortcuts"
+REGISTRY = "org.freedesktop.host.portal.Registry"
+REQUEST = "org.freedesktop.portal.Request"
 
 APP_ID = __package__
-"""Con él se presenta el demonio al portal. En Hyprland, el bind es `global, <APP_ID>:<ATAJO>`."""
+"""The daemon presents itself to the portal with it. On Hyprland, the bind is `global, <APP_ID>:<SHORTCUT>`."""
 
-ATAJO = "push-to-talk"
-"""El id del atajo en la sesión del portal."""
+SHORTCUT = "push-to-talk"
+"""The shortcut's id in the portal session."""
 
-DESCRIPCION = "Mantener pulsado para hablar con el asistente"
-
-
-class PortalNoDisponible(Exception):
-    """No hay portal GlobalShortcuts en el bus de sesión, o ha rechazado el atajo."""
+DESCRIPTION = "Mantener pulsado para hablar con el asistente"
+"""Shown by the desktop's shortcut settings: UI text, in Spanish."""
 
 
-async def demonio(url: str, parar: asyncio.Event | None = None) -> None:
-    """Registra la tecla con el portal y la reenvía al backend de `url` hasta `parar` (o SIGTERM).
+class PortalUnavailable(Exception):
+    """There is no GlobalShortcuts portal on the session bus, or it has refused the shortcut."""
 
-    Las pulsaciones se reenvían en orden, de una en una: un soltar nunca
-    adelanta a su pulsar. Si el backend no está, el fallo solo queda en el log.
+
+async def daemon(url: str, stop: asyncio.Event | None = None) -> None:
+    """Registers the key with the portal and forwards it to the backend at `url` until `stop` (or SIGTERM).
+
+    The key events are forwarded in order, one at a time: a release never
+    overtakes its press. If the backend isn't there, the failure only goes to the log.
     """
-    if parar is None:
-        parar = asyncio.Event()
-        for senal in (signal.SIGTERM, signal.SIGINT):
-            asyncio.get_running_loop().add_signal_handler(senal, parar.set)
+    if stop is None:
+        stop = asyncio.Event()
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            asyncio.get_running_loop().add_signal_handler(sig, stop.set)
 
     try:
         bus = await MessageBus().connect()
     except (OSError, ValueError, DBusError) as error:
-        raise PortalNoDisponible(f"no hay bus de sesión: {error}") from error
+        raise PortalUnavailable(f"no hay bus de sesión: {error}") from error
     try:
         portal = _Portal(bus)
         try:
-            await portal.registrar(APP_ID)
+            await portal.register(APP_ID)
         except DBusError as error:
-            # El portal solo acepta un app id con su `<APP_ID>.desktop` instalado y su Exec en
-            # disco. Antes de xdg-desktop-portal 1.19 no hay Registry: el app id sale del cgroup.
+            # The portal only accepts an app id with its `<APP_ID>.desktop` installed and its Exec on
+            # disk. Before xdg-desktop-portal 1.19 there is no Registry: the app id comes from the cgroup.
             logger.warning(
                 f"El portal no acepta el app id {APP_ID!r} ({error.text}): ¿falta "
                 f"~/.local/share/applications/{APP_ID}.desktop con la ruta del binario en Exec?"
             )
-        pulsaciones: asyncio.Queue[str] = asyncio.Queue()
+        key_events: asyncio.Queue[str] = asyncio.Queue()
         try:
-            sesion = await portal.crear_sesion()
-            await portal.al_cambiar(sesion, ATAJO, pulsaciones.put_nowait)
-            vinculados = await portal.vincular(sesion, ATAJO, DESCRIPCION)
+            session = await portal.create_session()
+            await portal.on_change(session, SHORTCUT, key_events.put_nowait)
+            bound = await portal.bind(session, SHORTCUT, DESCRIPTION)
         except DBusError as error:
-            raise PortalNoDisponible(error.text) from error
-        if not vinculados:
-            raise PortalNoDisponible("el portal no ha vinculado el atajo")
-        logger.info(f"Tecla global registrada en el portal como {APP_ID}:{ATAJO}: {vinculados}")
+            raise PortalUnavailable(error.text) from error
+        if not bound:
+            raise PortalUnavailable("el portal no ha vinculado el atajo")
+        logger.info(f"Tecla global registrada en el portal como {APP_ID}:{SHORTCUT}: {bound}")
 
-        async def reenviar():
+        async def forward():
             while True:
-                accion = await pulsaciones.get()
-                llamar = global_key.pulsar if accion == "pulsar" else global_key.soltar
-                await asyncio.to_thread(llamar, url)
+                action = await key_events.get()
+                call = global_key.press if action == "press" else global_key.release
+                await asyncio.to_thread(call, url)
 
-        reenvio = asyncio.create_task(reenviar())
+        forwarder = asyncio.create_task(forward())
         try:
-            await parar.wait()
+            await stop.wait()
         finally:
-            reenvio.cancel()
+            forwarder.cancel()
     finally:
         bus.disconnect()
 
 
 class _Portal:
-    """Las llamadas al portal. Cada petición devuelve su resultado en la señal `Response`."""
+    """The calls to the portal. Each request returns its result in the `Response` signal."""
 
     def __init__(self, bus: MessageBus):
         self._bus = bus
         self._tokens = 0
-        self._esperando: dict[str, asyncio.Future] = {}
-        self._avisos: dict[tuple[str, str], Callable[[str], None]] = {}
-        bus.add_message_handler(self._recibir)
+        self._pending: dict[str, asyncio.Future] = {}
+        self._listeners: dict[tuple[str, str], Callable[[str], None]] = {}
+        bus.add_message_handler(self._receive)
 
-    async def registrar(self, app_id: str) -> None:
-        await self._llamar(REGISTRO, "Register", "sa{sv}", [app_id, {}])
+    async def register(self, app_id: str) -> None:
+        await self._call(REGISTRY, "Register", "sa{sv}", [app_id, {}])
 
-    async def crear_sesion(self) -> str:
-        opciones = {"session_handle_token": Variant("s", self._token())}
-        resultados = await self._pedir("CreateSession", "a{sv}", [], opciones)
-        return resultados["session_handle"].value
+    async def create_session(self) -> str:
+        options = {"session_handle_token": Variant("s", self._token())}
+        results = await self._request("CreateSession", "a{sv}", [], options)
+        return results["session_handle"].value
 
-    async def vincular(self, sesion: str, atajo: str, descripcion: str) -> list[tuple[str, dict]]:
-        """Los atajos que ha vinculado el portal, con su `trigger_description` si la da."""
-        atajos = [[atajo, {"description": Variant("s", descripcion)}]]
-        resultados = await self._pedir("BindShortcuts", "oa(sa{sv})sa{sv}", [sesion, atajos, ""], {})
-        vinculados = resultados["shortcuts"].value if "shortcuts" in resultados else []
-        return [(i, {k: v.value for k, v in o.items()}) for i, o in vinculados]
+    async def bind(self, session: str, shortcut: str, description: str) -> list[tuple[str, dict]]:
+        """The shortcuts the portal has bound, with their `trigger_description` if it gives one."""
+        shortcuts = [[shortcut, {"description": Variant("s", description)}]]
+        results = await self._request("BindShortcuts", "oa(sa{sv})sa{sv}", [session, shortcuts, ""], {})
+        bound = results["shortcuts"].value if "shortcuts" in results else []
+        return [(i, {k: v.value for k, v in o.items()}) for i, o in bound]
 
-    async def al_cambiar(self, sesion: str, atajo: str, avisar: Callable[[str], None]) -> None:
-        """`avisar("pulsar")` en `Activated` del atajo y `avisar("soltar")` en `Deactivated`."""
-        self._avisos[(sesion, atajo)] = avisar
-        await self._escuchar(f"type='signal',interface='{ATAJOS}',path='{RUTA}'")
+    async def on_change(self, session: str, shortcut: str, notify: Callable[[str], None]) -> None:
+        """`notify("press")` on the shortcut's `Activated` and `notify("release")` on `Deactivated`."""
+        self._listeners[(session, shortcut)] = notify
+        await self._listen(f"type='signal',interface='{SHORTCUTS}',path='{PATH}'")
 
     def _token(self) -> str:
         self._tokens += 1
         return f"{APP_ID}{self._tokens}"
 
-    async def _pedir(self, metodo: str, firma: str, argumentos: list, opciones: dict) -> dict:
+    async def _request(self, method: str, signature: str, arguments: list, options: dict) -> dict:
         token = self._token()
-        remitente = self._bus.unique_name[1:].replace(".", "_")
-        peticion = f"{RUTA}/request/{remitente}/{token}"
-        # Se escucha antes de llamar: la respuesta puede llegar antes que el handle.
-        respuesta = asyncio.get_running_loop().create_future()
-        self._esperando[peticion] = respuesta
-        await self._escuchar(f"type='signal',interface='{PETICION}',path='{peticion}'")
-        await self._llamar(ATAJOS, metodo, firma, [*argumentos, opciones | {"handle_token": Variant("s", token)}])
-        codigo, resultados = await respuesta
-        if codigo != 0:
-            # 1: el usuario lo ha cancelado; 2: otro motivo.
-            raise DBusError("org.freedesktop.portal.Error.Failed", f"{metodo}: respuesta {codigo}")
-        return resultados
+        sender = self._bus.unique_name[1:].replace(".", "_")
+        request = f"{PATH}/request/{sender}/{token}"
+        # Listen before calling: the response can arrive before the handle.
+        response = asyncio.get_running_loop().create_future()
+        self._pending[request] = response
+        await self._listen(f"type='signal',interface='{REQUEST}',path='{request}'")
+        await self._call(SHORTCUTS, method, signature, [*arguments, options | {"handle_token": Variant("s", token)}])
+        code, results = await response
+        if code != 0:
+            # 1: the user cancelled it; 2: another reason.
+            raise DBusError("org.freedesktop.portal.Error.Failed", f"{method}: respuesta {code}")
+        return results
 
-    async def _llamar(self, interfaz: str, metodo: str, firma: str, cuerpo: list) -> list:
-        mensaje = Message(
-            destination=DESTINO, path=RUTA, interface=interfaz, member=metodo, signature=firma, body=cuerpo
+    async def _call(self, interface: str, method: str, signature: str, body: list) -> list:
+        message = Message(
+            destination=DESTINATION, path=PATH, interface=interface, member=method, signature=signature, body=body
         )
-        respuesta = await self._bus.call(mensaje)
-        if respuesta.message_type is MessageType.ERROR:
-            raise DBusError(respuesta.error_name, " ".join(map(str, respuesta.body)))
-        return respuesta.body
+        reply = await self._bus.call(message)
+        if reply.message_type is MessageType.ERROR:
+            raise DBusError(reply.error_name, " ".join(map(str, reply.body)))
+        return reply.body
 
-    async def _escuchar(self, regla: str) -> None:
+    async def _listen(self, rule: str) -> None:
         await self._bus.call(
             Message(
                 destination="org.freedesktop.DBus",
@@ -158,17 +160,17 @@ class _Portal:
                 interface="org.freedesktop.DBus",
                 member="AddMatch",
                 signature="s",
-                body=[regla],
+                body=[rule],
             )
         )
 
-    def _recibir(self, mensaje: Message) -> None:
-        if mensaje.message_type is not MessageType.SIGNAL:
+    def _receive(self, message: Message) -> None:
+        if message.message_type is not MessageType.SIGNAL:
             return
-        if mensaje.interface == PETICION and mensaje.member == "Response":
-            if (respuesta := self._esperando.pop(mensaje.path, None)) and not respuesta.done():
-                respuesta.set_result(tuple(mensaje.body))
-        elif mensaje.interface == ATAJOS and mensaje.member in ("Activated", "Deactivated"):
-            sesion, atajo = mensaje.body[0], mensaje.body[1]
-            if avisar := self._avisos.get((sesion, atajo)):
-                avisar("pulsar" if mensaje.member == "Activated" else "soltar")
+        if message.interface == REQUEST and message.member == "Response":
+            if (response := self._pending.pop(message.path, None)) and not response.done():
+                response.set_result(tuple(message.body))
+        elif message.interface == SHORTCUTS and message.member in ("Activated", "Deactivated"):
+            session, shortcut = message.body[0], message.body[1]
+            if notify := self._listeners.get((session, shortcut)):
+                notify("press" if message.member == "Activated" else "release")

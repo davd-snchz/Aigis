@@ -96,5 +96,5 @@ async def test_ptt_sin_backend_solo_deja_el_error_en_el_log(instalacion):
     salida = await ptt(instalacion, "press")
 
     assert salida.codigo == 1
-    assert "No se pudo pulsar" in salida.texto
+    assert "/api/pulsar" in salida.texto
     assert "Traceback" not in salida.texto
