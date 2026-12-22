@@ -6,6 +6,14 @@ import sys
 from dataclasses import dataclass
 
 
+SECRETOS = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
+"""Las credenciales del Agente delegado: el proceso solo ve las que ponga el test."""
+
+
+def entorno_sin_secretos() -> dict[str, str]:
+    return {k: v for k, v in os.environ.items() if k not in SECRETOS}
+
+
 @dataclass
 class Salida:
     codigo: int
@@ -13,7 +21,7 @@ class Salida:
 
 
 def ejecutar_cli(*args: str, entorno: dict[str, str] | None = None) -> Salida:
-    variables = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
+    variables = entorno_sin_secretos()
     variables.update(entorno or {})
     proceso = subprocess.run(
         [sys.executable, "-m", "aigis", *args],
@@ -27,7 +35,7 @@ def ejecutar_cli(*args: str, entorno: dict[str, str] | None = None) -> Salida:
 
 def lanzar_cli(*args: str, entorno: dict[str, str] | None = None) -> subprocess.Popen:
     """Lanza el CLI sin esperar a que termine (para `servir`)."""
-    variables = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
+    variables = entorno_sin_secretos()
     variables.update(entorno or {})
     return subprocess.Popen(
         [sys.executable, "-m", "aigis", *args],

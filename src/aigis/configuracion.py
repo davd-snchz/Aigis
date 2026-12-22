@@ -162,23 +162,36 @@ class TransporteSmallWebrtc(_Seccion):
     tipo: Literal["smallwebrtc"] = "smallwebrtc"
 
 
+VARIABLE_DE_LA_CREDENCIAL = {
+    "suscripcion": "CLAUDE_CODE_OAUTH_TOKEN",
+    "api_key": "ANTHROPIC_API_KEY",
+}
+"""De qué variable de entorno sale cada credencial del Agente delegado `claude`.
+
+El token de la suscripción (Pro/Max) se genera con `claude setup-token`.
+"""
+
+
 class AgenteClaude(_Seccion):
     tipo: Literal["claude"]
+    credencial: Literal["suscripcion", "api_key"]
     max_turns: PositiveInt
     max_budget_usd: PositiveFloat
     herramientas_permitidas: list[str]
 
-    # Los secretos solo viven en variables de entorno, nunca en config.toml.
-    secretos: ClassVar[tuple[str, ...]] = ("ANTHROPIC_API_KEY",)
+    @property
+    def variable_de_la_credencial(self) -> str:
+        """La variable de entorno con el secreto. Los secretos nunca van en config.toml."""
+        return VARIABLE_DE_LA_CREDENCIAL[self.credencial]
 
     @model_validator(mode="after")
-    def _con_secretos(self, info: ValidationInfo) -> "AgenteClaude":
+    def _con_la_credencial(self, info: ValidationInfo) -> "AgenteClaude":
         entorno = (info.context or {}).get("entorno", os.environ)
-        if faltan := [s for s in self.secretos if not entorno.get(s)]:
+        if not entorno.get(variable := self.variable_de_la_credencial):
             raise PydanticCustomError(
                 "secreto_ausente",
-                "el tipo {tipo} necesita la variable de entorno {faltan}",
-                {"tipo": self.tipo, "faltan": ", ".join(faltan)},
+                "la credencial {credencial} necesita la variable de entorno {variable}",
+                {"credencial": self.credencial, "variable": variable},
             )
         return self
 

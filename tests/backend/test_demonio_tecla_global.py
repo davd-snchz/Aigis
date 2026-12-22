@@ -5,18 +5,18 @@ en un bus de sesión privado y el demonio como proceso (`aigis tecla-global`).
 """
 
 import asyncio
-import os
 import signal
 import subprocess
 import sys
 
+from tests.backend.cli import entorno_sin_secretos
 from tests.backend.backend import backend_en_marcha, esperar_hasta
 from tests.backend.portal_falso import PortalFalso, bus_privado
 from tests.backend.test_tecla_global import en_reposo
 
 
 def lanzar_demonio(instalacion, direccion: str) -> subprocess.Popen:
-    entorno = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
+    entorno = entorno_sin_secretos()
     entorno["DBUS_SESSION_BUS_ADDRESS"] = direccion
     return subprocess.Popen(
         [sys.executable, "-m", "aigis", "--config", str(instalacion.raiz / "config.toml"), "tecla-global"],

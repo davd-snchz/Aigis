@@ -66,9 +66,10 @@ def sdk(monkeypatch) -> SdkConGuion:
 @pytest.fixture
 async def voz(config_de_prueba, monkeypatch, sdk):
     """El Bucle de voz con el Agente delegado `claude`, limitado a 7 turnos y 0,5 dólares."""
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-de-prueba")
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-de-prueba")
     config_de_prueba.datos["agente_delegado"] = {
         "tipo": "claude",
+        "credencial": "suscripcion",
         "max_turns": 7,
         "max_budget_usd": 0.5,
         "herramientas_permitidas": ["Read", "Grep"],

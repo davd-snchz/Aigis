@@ -23,7 +23,7 @@ class Instalacion:
 
     def __init__(self, raiz: Path):
         self.raiz = raiz
-        self.entorno = {"ANTHROPIC_API_KEY": "sk-de-prueba"}
+        self.entorno = {"CLAUDE_CODE_OAUTH_TOKEN": "sk-ant-oat01-de-prueba"}
         for nombre in ("llama-server", "parakeet-server", "tts-server"):
             self.crear_servidor_falso(f"bin/{nombre}")
         self.crear_fichero("modelos/llm.gguf")
@@ -70,6 +70,7 @@ class Instalacion:
             "transporte": {"tipo": "smallwebrtc"},
             "agente_delegado": {
                 "tipo": "claude",
+                "credencial": "suscripcion",
                 "max_turns": 20,
                 "max_budget_usd": 1.0,
                 "herramientas_permitidas": ["Read", "Grep"],

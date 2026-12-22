@@ -121,8 +121,19 @@ def test_un_prompt_sin_el_hueco_del_nombre_se_rechaza(instalacion):
     assert "{nombre}" in salida.texto
 
 
-def test_el_agente_claude_sin_api_key_se_rechaza(instalacion):
-    del instalacion.entorno["ANTHROPIC_API_KEY"]
+def test_el_agente_claude_con_la_suscripcion_sin_token_se_rechaza(instalacion):
+    del instalacion.entorno["CLAUDE_CODE_OAUTH_TOKEN"]
+    instalacion.entorno["ANTHROPIC_API_KEY"] = "sk-de-prueba"
+
+    salida = instalacion.validar_config()
+
+    assert salida.codigo != 0
+    assert " agente_delegado:" in salida.texto
+    assert "CLAUDE_CODE_OAUTH_TOKEN" in salida.texto
+
+
+def test_el_agente_claude_con_api_key_sin_api_key_se_rechaza(instalacion):
+    instalacion.config["agente_delegado"]["credencial"] = "api_key"
 
     salida = instalacion.validar_config()
 
@@ -131,8 +142,26 @@ def test_el_agente_claude_sin_api_key_se_rechaza(instalacion):
     assert "ANTHROPIC_API_KEY" in salida.texto
 
 
-def test_el_agente_falso_no_pide_api_key(instalacion):
-    del instalacion.entorno["ANTHROPIC_API_KEY"]
+def test_el_agente_claude_con_api_key_no_pide_el_token(instalacion):
+    instalacion.config["agente_delegado"]["credencial"] = "api_key"
+    instalacion.entorno = {"ANTHROPIC_API_KEY": "sk-de-prueba"}
+
+    salida = instalacion.validar_config()
+
+    assert salida.codigo == 0, salida.texto
+
+
+def test_el_agente_claude_sin_credencial_se_rechaza(instalacion):
+    del instalacion.config["agente_delegado"]["credencial"]
+
+    salida = instalacion.validar_config()
+
+    assert salida.codigo != 0
+    assert " agente_delegado.credencial:" in salida.texto
+
+
+def test_el_agente_falso_no_pide_credenciales(instalacion):
+    instalacion.entorno = {}
     instalacion.config["agente_delegado"] = {"tipo": "falso"}
 
     salida = instalacion.validar_config()
@@ -146,7 +175,7 @@ def test_todos_los_errores_salen_juntos(instalacion):
     instalacion.config["tts"]["servidor"]["dispositivo"] = "rocm"
     instalacion.config["web"]["puerto_web"] = 8000
     (instalacion.raiz / "persona/referencia.txt").unlink()
-    del instalacion.entorno["ANTHROPIC_API_KEY"]
+    del instalacion.entorno["CLAUDE_CODE_OAUTH_TOKEN"]
 
     salida = instalacion.validar_config()
 

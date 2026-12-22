@@ -58,7 +58,10 @@ tipo = "smart_turn"                          # solo en manos libres
 tipo = "smallwebrtc"
 
 [agente_delegado]
-tipo = "claude"                              # "claude" (pide ANTHROPIC_API_KEY) | "falso"
+tipo = "claude"                              # "claude" | "falso"
+# "suscripcion" (Pro/Max): pide CLAUDE_CODE_OAUTH_TOKEN, de `claude setup-token`.
+# "api_key": pide ANTHROPIC_API_KEY. Solo llega al agente la de la credencial elegida.
+credencial = "suscripcion"
 max_turns = 30
 max_budget_usd = 2.0
 herramientas_permitidas = ["Read", "Grep", "Glob", "WebSearch", "WebFetch"]
