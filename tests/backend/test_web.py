@@ -67,5 +67,5 @@ async def test_the_app_asks_for_the_delegations_and_after_restarting_the_backend
     async with running_backend(installation) as backend:
         after = (await backend.http.get("/api/delegations")).json()
 
-    assert before["delegaciones"] == after["delegaciones"] == []
-    assert before["arranque"] != after["arranque"]
+    assert before["delegations"] == after["delegations"] == []
+    assert before["boot"] != after["boot"]

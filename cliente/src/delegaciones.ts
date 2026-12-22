@@ -5,20 +5,20 @@ import { useCallback, useEffect, useState } from "react";
 /** Una Delegación tal como la manda el backend (en los eventos y en `/api/delegations`). */
 export type DelegacionDelServidor = {
   id: string;
-  descripcion: string;
-  encargo: string;
-  agente: string;
-  estado: "en_curso" | "terminada" | "fallida" | "cancelada";
+  description: string;
+  brief: string;
+  agent: string;
+  state: "in_progress" | "completed" | "failed" | "cancelled";
   /** ISO con zona, del reloj del backend. */
-  inicio: string;
-  fin: string | null;
+  start: string;
+  end: string | null;
   /** Lo que llevaba en curso al mandarla el backend, medido con su reloj; `null` si ya no lo está. */
-  segundos_en_curso: number | null;
-  resultado: { ok: boolean; texto: string } | null;
+  seconds_in_progress: number | null;
+  result: { ok: boolean; text: string } | null;
   /** Su aviso ya salió de la bandeja, aunque luego se interrumpiera. */
-  anunciada: boolean;
+  announced: boolean;
   /** El arranque del backend que la lleva. */
-  arranque: string;
+  boot: string;
 };
 
 /** La Delegación en la app: la que dio el backend o, si este se reinició, la que se perdió. */
@@ -35,20 +35,20 @@ export type Delegacion = DelegacionDelServidor & {
  * los relojes de dos máquinas.
  */
 export function segundosEnCurso(d: Delegacion, ahora: number): number | undefined {
-  if (d.segundos_en_curso == null || d.recibida === undefined) return undefined;
-  return d.segundos_en_curso + (ahora - d.recibida) / 1000;
+  if (d.seconds_in_progress == null || d.recibida === undefined) return undefined;
+  return d.seconds_in_progress + (ahora - d.recibida) / 1000;
 }
 
 /** Lo que dice la fila de una Delegación. */
 export type Situacion = "trabajando" | "esperando Reposo" | "anunciado" | "cancelada";
 
 export function situacion(d: Delegacion): Situacion {
-  if (d.estado === "en_curso") return "trabajando";
-  if (d.estado === "cancelada") return "cancelada";
-  return d.anunciada ? "anunciado" : "esperando Reposo";
+  if (d.state === "in_progress") return "trabajando";
+  if (d.state === "cancelled") return "cancelada";
+  return d.announced ? "anunciado" : "esperando Reposo";
 }
 
-/** Cualquier `server-message` del gestor de Delegaciones: `alta`, `estado`, `anunciada`… (`src/eclipse/protocolo.py`). */
+/** Cualquier `server-message` del gestor de Delegaciones: `created`, `state`, `announced`… (`src/eclipse/protocolo.py`). */
 type MensajeDeDelegacion = { type: "delegation"; event: string; delegation: DelegacionDelServidor };
 
 /**
@@ -60,7 +60,7 @@ const CLAVE = "delegaciones";
 /** Las terminadas más antiguas se olvidan: solo se guardan las últimas. */
 const MAXIMO = 30;
 
-const clave = (d: { arranque: string; id: string }) => `${d.arranque}:${d.id}`;
+const clave = (d: { boot: string; id: string }) => `${d.boot}:${d.id}`;
 
 function leer(): Delegacion[] {
   try {
@@ -78,20 +78,20 @@ function leer(): Delegacion[] {
  */
 function fundir(sabida: Delegacion | undefined, llega: DelegacionDelServidor, recibida: number): Delegacion {
   if (!sabida) return { ...llega, recibida };
-  const atrasada = sabida.estado !== "en_curso" && llega.estado === "en_curso";
-  return { ...(atrasada ? sabida : { ...llega, recibida }), anunciada: sabida.anunciada || llega.anunciada };
+  const atrasada = sabida.state !== "in_progress" && llega.state === "in_progress";
+  return { ...(atrasada ? sabida : { ...llega, recibida }), announced: sabida.announced || llega.announced };
 }
 
 /** Las que seguían en curso en un arranque anterior del backend se perdieron con él. */
 function marcarPerdidas(delegaciones: Delegacion[], arranque: string): Delegacion[] {
   return delegaciones.map((d) =>
-    d.arranque !== arranque && d.estado === "en_curso" ? { ...d, estado: "cancelada", perdida: true } : d,
+    d.boot !== arranque && d.state === "in_progress" ? { ...d, state: "cancelled", perdida: true } : d,
   );
 }
 
 function recortar(delegaciones: Delegacion[]): Delegacion[] {
-  const ordenadas = [...delegaciones].sort((a, b) => Date.parse(b.inicio) - Date.parse(a.inicio));
-  return ordenadas.filter((d, i) => i < MAXIMO || d.estado === "en_curso");
+  const ordenadas = [...delegaciones].sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
+  return ordenadas.filter((d, i) => i < MAXIMO || d.state === "in_progress");
 }
 
 /**
@@ -121,8 +121,8 @@ export function useDelegaciones(listo: boolean): Delegacion[] {
     let vigente = true;
     fetch("/api/delegations")
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((lista: { arranque: string; delegaciones: DelegacionDelServidor[] }) => {
-        if (vigente) recibir(lista.arranque, lista.delegaciones);
+      .then((lista: { boot: string; delegations: DelegacionDelServidor[] }) => {
+        if (vigente) recibir(lista.boot, lista.delegations);
       })
       .catch((error) => console.warn("No se pudieron pedir las Delegaciones", error));
     return () => {
@@ -131,7 +131,7 @@ export function useDelegaciones(listo: boolean): Delegacion[] {
   }, [listo, recibir]);
 
   useRTVIClientEvent(RTVIEvent.ServerMessage, (datos: MensajeDeDelegacion) => {
-    if (datos?.type === "delegation" && datos.delegation) recibir(datos.delegation.arranque, [datos.delegation]);
+    if (datos?.type === "delegation" && datos.delegation) recibir(datos.delegation.boot, [datos.delegation]);
   });
 
   return delegaciones;

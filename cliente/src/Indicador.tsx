@@ -104,19 +104,19 @@ export function Indicador({
  * se quedan quietas arriba como eclipses pequeños, la más nueva en lo alto.
  */
 function Satelites({ delegaciones }: { delegaciones: Delegacion[] }) {
-  const enCurso = delegaciones.filter((d) => d.estado === "en_curso").reverse();
-  const terminadas = delegaciones.filter((d) => d.estado !== "en_curso").slice(0, TERMINADAS_A_LA_VISTA);
+  const enCurso = delegaciones.filter((d) => d.state === "in_progress").reverse();
+  const terminadas = delegaciones.filter((d) => d.state !== "in_progress").slice(0, TERMINADAS_A_LA_VISTA);
   return (
     <g className="satelites">
       <g className="orbitando">
         {enCurso.map((d, i) => {
           const { x, y } = enLaOrbita(Math.PI / 2 + (i * 2 * Math.PI) / Math.max(enCurso.length, 3));
-          return <Satelite key={`${d.arranque}:${d.id}`} delegacion={d} x={x} y={y} r={RADIO_SATELITE} />;
+          return <Satelite key={`${d.boot}:${d.id}`} delegacion={d} x={x} y={y} r={RADIO_SATELITE} />;
         })}
       </g>
       {terminadas.map((d, i) => {
         const { x, y } = enLaOrbita(-Math.PI / 2 - i * 0.42);
-        return <Satelite key={`${d.arranque}:${d.id}`} delegacion={d} x={x} y={y} r={RADIO_SATELITE} />;
+        return <Satelite key={`${d.boot}:${d.id}`} delegacion={d} x={x} y={y} r={RADIO_SATELITE} />;
       })}
     </g>
   );

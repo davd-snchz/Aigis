@@ -459,12 +459,12 @@ button {
 }
 
 /* Fallida: el eclipse roto de la avería. */
-.satelite.fallida .sol {
+.satelite.failed .sol {
   stroke: var(--texto-2);
   stroke-dasharray: 2 4;
 }
 
-.satelite.fallida .luna {
+.satelite.failed .luna {
   fill: none;
   stroke: var(--texto-2);
   stroke-width: 1.5;
@@ -472,24 +472,24 @@ button {
   transform-box: fill-box;
 }
 
-.satelite.fallida .borde {
+.satelite.failed .borde {
   opacity: 0.35;
 }
 
 /* Cancelada: apagada y a trazos, sin borde. */
-.satelite.cancelada .sol {
+.satelite.cancelled .sol {
   stroke: var(--texto-2);
   stroke-dasharray: 3 4;
 }
 
-.satelite.cancelada .luna {
+.satelite.cancelled .luna {
   fill: none;
   stroke: var(--texto-2);
   stroke-width: 1.5;
   stroke-dasharray: 3 4;
 }
 
-.satelite.cancelada .borde {
+.satelite.cancelled .borde {
   opacity: 0;
 }
 
@@ -612,7 +612,7 @@ button {
   color: var(--texto);
 }
 
-.delegacion.cancelada .descripcion {
+.delegacion.cancelled .descripcion {
   color: var(--texto-2);
   text-decoration: line-through;
 }

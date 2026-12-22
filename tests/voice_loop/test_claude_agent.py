@@ -123,7 +123,7 @@ async def _ask_for_task(voice):
     """The user asks for a task; the LLM delegates it to Claude and acknowledges it."""
     voice.stt.script.append("pídele a Claude que revise los logs")
     voice.llm.script += [
-        ToolCall("delegar_tarea", {"descripcion": "revisar los logs", "encargo": BRIEF}),
+        ToolCall("delegate_task", {"description": "revisar los logs", "brief": BRIEF}),
         "Vale, se lo pido a Claude.",
     ]
     await voice.press()
@@ -136,9 +136,9 @@ def _delegation_events(voice) -> list[dict]:
 
 async def _result_in_the_app(voice) -> dict:
     """The Delegation's Result as it reaches the app when it finishes."""
-    await voice.wait_until(lambda: any(e["event"] == "estado" for e in _delegation_events(voice)))
-    [changed] = [e for e in _delegation_events(voice) if e["event"] == "estado"]
-    return changed["delegation"]["resultado"]
+    await voice.wait_until(lambda: any(e["event"] == "state" for e in _delegation_events(voice)))
+    [changed] = [e for e in _delegation_events(voice) if e["event"] == "state"]
+    return changed["delegation"]["result"]
 
 
 async def test_a_completed_brief_is_announced_with_claudes_final_text(voice, sdk):
@@ -147,14 +147,14 @@ async def test_a_completed_brief_is_announced_with_claudes_final_text(voice, sdk
     await _ask_for_task(voice)
     voice.llm.script.append("Claude dice que los logs están limpios.")
 
-    assert await _result_in_the_app(voice) == {"ok": True, "texto": "Los logs están limpios."}
+    assert await _result_in_the_app(voice) == {"ok": True, "text": "Los logs están limpios."}
     await voice.wait_until(lambda: voice.tts.texts[-1:] == ["Claude dice que los logs están limpios."])
     notice = voice.llm_requests[-1]["messages"][-1]["content"]
     assert "Los logs están limpios." in notice
     [(prompt, _)] = sdk.calls
     assert prompt == BRIEF
     [created, *_] = _delegation_events(voice)
-    assert created["delegation"]["agente"] == "Claude"
+    assert created["delegation"]["agent"] == "Claude"
 
 
 async def test_claude_works_with_the_limits_and_tools_of_the_config(voice, sdk):
@@ -247,7 +247,7 @@ async def test_reaching_the_turn_limit_fails_the_delegation_and_says_so(voice, s
 
     assert await _result_in_the_app(voice) == {
         "ok": False,
-        "texto": "Se ha quedado sin turnos: ha llegado al límite de 7 sin terminar.",
+        "text": "Se ha quedado sin turnos: ha llegado al límite de 7 sin terminar.",
     }
 
 
@@ -259,7 +259,7 @@ async def test_reaching_the_budget_limit_fails_the_delegation_and_says_so(voice,
 
     assert await _result_in_the_app(voice) == {
         "ok": False,
-        "texto": "Se ha quedado sin presupuesto: ha llegado al límite de 0,5 dólares sin terminar.",
+        "text": "Se ha quedado sin presupuesto: ha llegado al límite de 0,5 dólares sin terminar.",
     }
 
 
@@ -287,7 +287,7 @@ async def test_running_out_of_the_subscription_limit_fails_the_delegation_and_sa
 
     assert await _result_in_the_app(voice) == {
         "ok": False,
-        "texto": "Se ha agotado el límite de tu suscripción de Claude.",
+        "text": "Se ha agotado el límite de tu suscripción de Claude.",
     }
 
 
@@ -307,7 +307,7 @@ async def test_any_other_claude_failure_is_a_failed_delegation_with_what_the_sdk
 
     await _ask_for_task(voice)
 
-    assert await _result_in_the_app(voice) == {"ok": False, "texto": f"Ha fallado: {reason}"}
+    assert await _result_in_the_app(voice) == {"ok": False, "text": f"Ha fallado: {reason}"}
 
 
 async def test_if_the_claude_session_ends_without_a_result_the_delegation_fails(voice, sdk):
@@ -317,7 +317,7 @@ async def test_if_the_claude_session_ends_without_a_result_the_delegation_fails(
 
     assert await _result_in_the_app(voice) == {
         "ok": False,
-        "texto": "Ha fallado: la sesión de Claude terminó sin resultado",
+        "text": "Ha fallado: la sesión de Claude terminó sin resultado",
     }
 
 
@@ -328,11 +328,11 @@ async def test_cancelling_the_task_stops_claude(voice, sdk):
     await voice.wait_until(lambda: voice.tts.texts[-1:] == ["Vale, se lo pido a Claude."])
 
     voice.stt.script.append("cancela lo de los logs")
-    voice.llm.script += [ToolCall("cancelar_tarea", {"tarea": "los logs"}), "Cancelada."]
+    voice.llm.script += [ToolCall("cancel_task", {"task": "los logs"}), "Cancelada."]
     await voice.press()
     await voice.release()
 
     await voice.wait_until(lambda: sdk.stopped)
     await voice.wait_until(
-        lambda: [e["delegation"]["estado"] for e in _delegation_events(voice)][-1:] == ["cancelada"]
+        lambda: [e["delegation"]["state"] for e in _delegation_events(voice)][-1:] == ["cancelled"]
     )

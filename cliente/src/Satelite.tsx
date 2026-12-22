@@ -7,8 +7,8 @@ import { mediaLuna } from "./Indicador";
  * la avería; cancelada, apagada y a trazos.
  */
 export function Satelite({ delegacion, x, y, r }: { delegacion: Delegacion; x: number; y: number; r: number }) {
-  const clase = `satelite ${delegacion.estado}${situacion(delegacion) === "esperando Reposo" ? " esperando" : ""}`;
-  if (delegacion.estado === "en_curso") {
+  const clase = `satelite ${delegacion.state}${situacion(delegacion) === "esperando Reposo" ? " esperando" : ""}`;
+  if (delegacion.state === "in_progress") {
     return (
       <g className={clase}>
         <circle className="luna" cx={x} cy={y} r={r * 0.8} />

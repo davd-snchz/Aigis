@@ -273,11 +273,11 @@ function duracion(segundosTotales: number): string {
  * el backend) o cuánto tardó (las dos marcas, del reloj del backend).
  */
 function tiempo(d: Delegacion, ahora: number): string {
-  if (d.estado === "en_curso") {
+  if (d.state === "in_progress") {
     const segundos = segundosEnCurso(d, ahora);
     return segundos === undefined ? "" : duracion(segundos);
   }
-  if (d.fin) return duracion((Date.parse(d.fin) - Date.parse(d.inicio)) / 1000);
+  if (d.end) return duracion((Date.parse(d.end) - Date.parse(d.start)) / 1000);
   return "";
 }
 
@@ -289,9 +289,9 @@ function tiempo(d: Delegacion, ahora: number): string {
 function ListaDeDelegaciones({ delegaciones }: { delegaciones: Delegacion[] }) {
   // Lo que el usuario ha abierto o cerrado a mano; el resto sigue lo de por defecto.
   const [elegidas, setElegidas] = useState<Map<string, boolean>>(() => new Map());
-  const ahora = useAhora(delegaciones.some((d) => d.estado === "en_curso"));
-  const ultimaConResultado = delegaciones.find((d) => d.resultado);
-  const clave = (d: Delegacion) => `${d.arranque}:${d.id}`;
+  const ahora = useAhora(delegaciones.some((d) => d.state === "in_progress"));
+  const ultimaConResultado = delegaciones.find((d) => d.result);
+  const clave = (d: Delegacion) => `${d.boot}:${d.id}`;
   const estaAbierta = (d: Delegacion) => elegidas.get(clave(d)) ?? d === ultimaConResultado;
   const alternar = (d: Delegacion) => setElegidas((e) => new Map(e).set(clave(d), !estaAbierta(d)));
   return (
@@ -299,17 +299,17 @@ function ListaDeDelegaciones({ delegaciones }: { delegaciones: Delegacion[] }) {
       {delegaciones.map((d) => {
         const abierta = estaAbierta(d);
         return (
-          <li key={clave(d)} className={`delegacion ${d.estado}`} data-situacion={situacion(d)}>
+          <li key={clave(d)} className={`delegacion ${d.state}`} data-situacion={situacion(d)}>
             <button className="cabecera" onClick={() => alternar(d)} aria-expanded={abierta}>
               <IconoDeDelegacion delegacion={d} />
-              <span className="descripcion">{d.descripcion || d.encargo}</span>
+              <span className="descripcion">{d.description || d.brief}</span>
               <span className="mono tiempo">{tiempo(d, ahora)}</span>
               <span />
               <span className="mono meta">
-                {[d.agente, d.estado === "fallida" ? "fallida" : null, situacion(d)].filter(Boolean).join(" · ")}
+                {[d.agent, d.state === "failed" ? "fallida" : null, situacion(d)].filter(Boolean).join(" · ")}
               </span>
               <span className="mono meta desplegar" aria-hidden>
-                {abierta ? "ocultar" : d.resultado ? "ver resultado" : "detalle"}
+                {abierta ? "ocultar" : d.result ? "ver resultado" : "detalle"}
               </span>
             </button>
             {abierta && <DetalleDeDelegacion delegacion={d} />}
@@ -323,21 +323,21 @@ function ListaDeDelegaciones({ delegaciones }: { delegaciones: Delegacion[] }) {
 function DetalleDeDelegacion({ delegacion: d }: { delegacion: Delegacion }) {
   return (
     <div className="detalle">
-      <p className="mono meta">Encargo · {hora(new Date(d.inicio))}</p>
-      <p>{d.encargo}</p>
-      {d.resultado && (
+      <p className="mono meta">Encargo · {hora(new Date(d.start))}</p>
+      <p>{d.brief}</p>
+      {d.result && (
         <>
           <p className="mono meta">
-            {d.resultado.ok ? "Resultado" : "Motivo del fallo"}
-            {d.fin && ` · ${hora(new Date(d.fin))}`}
+            {d.result.ok ? "Resultado" : "Motivo del fallo"}
+            {d.end && ` · ${hora(new Date(d.end))}`}
           </p>
-          <p className="resultado">{d.resultado.texto}</p>
+          <p className="resultado">{d.result.text}</p>
         </>
       )}
-      {d.estado === "cancelada" && (
+      {d.state === "cancelled" && (
         <p className="mono meta">{d.perdida ? "Se perdió al reiniciarse el backend." : "Cancelada antes de terminar."}</p>
       )}
-      {d.estado === "en_curso" && <p className="mono meta">Aún trabajando.</p>}
+      {d.state === "in_progress" && <p className="mono meta">Aún trabajando.</p>}
     </div>
   );
 }

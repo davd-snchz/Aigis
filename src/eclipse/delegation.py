@@ -100,10 +100,10 @@ def create_delegated_agent(agent: cfg.DelegatedAgent) -> DelegatedAgent:
 class DelegationState(StrEnum):
     """The state of a Delegation, in the style of MCP Tasks."""
 
-    IN_PROGRESS = "en_curso"
-    COMPLETED = "terminada"
-    FAILED = "fallida"
-    CANCELLED = "cancelada"
+    IN_PROGRESS = "in_progress"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
 
 
 @dataclass
@@ -127,7 +127,7 @@ class Delegation:
     def to_dict(self, now: datetime) -> dict:
         """As the app sees it at instant `now` (of the backend's clock).
 
-        `segundos_en_curso` is how long it has been working: the app counts from
+        `seconds_in_progress` is how long it has been working: the app counts from
         there with its own clock, without subtracting timestamps of two machines.
         If it is no longer in progress, `None`.
         """
@@ -138,42 +138,40 @@ class Delegation:
         )
         return {
             "id": self.id,
-            "descripcion": self.description,
-            "encargo": self.brief,
-            "agente": self.agent,
-            "estado": self.state.value,
-            "inicio": self.start.isoformat(),
-            "fin": self.end.isoformat() if self.end else None,
-            "segundos_en_curso": in_progress,
-            "resultado": (
-                {"ok": self.result.ok, "texto": self.result.text} if self.result else None
-            ),
-            "anunciada": self.announced,
-            "arranque": self.boot,
+            "description": self.description,
+            "brief": self.brief,
+            "agent": self.agent,
+            "state": self.state.value,
+            "start": self.start.isoformat(),
+            "end": self.end.isoformat() if self.end else None,
+            "seconds_in_progress": in_progress,
+            "result": {"ok": self.result.ok, "text": self.result.text} if self.result else None,
+            "announced": self.announced,
+            "boot": self.boot,
         }
 
 
 DELEGATE_TASK = FunctionSchema(
-    name="delegar_tarea",
+    name="delegate_task",
     description=(
         "Encarga una tarea pesada a Claude, un agente más capaz que trabaja mientras seguís"
         " hablando. Devuelve enseguida; el resultado se anuncia más tarde."
     ),
     properties={
-        "descripcion": {
+        "description": {
             "type": "string",
             "description": "Descripción corta de la tarea, de tres a seis palabras.",
         },
-        "encargo": {
+        "brief": {
             "type": "string",
             "description": "La tarea completa, con todo el contexto que Claude necesita.",
         },
     },
-    required=["descripcion", "encargo"],
+    required=["description", "brief"],
 )
 
 TASK_STATUS = FunctionSchema(
-    name="estado_tareas",
+    name="task_status",
     description=(
         "Dice cómo van las tareas encargadas a Claude: las que siguen en curso y desde cuándo,"
         " y las que han terminado o fallado, con su resultado."
@@ -183,18 +181,18 @@ TASK_STATUS = FunctionSchema(
 )
 
 CANCEL_TASK = FunctionSchema(
-    name="cancelar_tarea",
+    name="cancel_task",
     description=(
         "Cancela una tarea encargada a Claude que sigue en curso. Úsala solo si el usuario lo"
         " pide explícitamente."
     ),
     properties={
-        "tarea": {
+        "task": {
             "type": "string",
             "description": "La descripción de la tarea, tal como la dijo el usuario, o su id.",
         },
     },
-    required=["tarea"],
+    required=["task"],
 )
 
 
@@ -238,8 +236,8 @@ class DelegationManager:
     def for_the_app(self) -> dict:
         """The Delegations of this backend boot, as the app sees them."""
         return {
-            "arranque": self._boot,
-            "delegaciones": [d.to_dict(self._now()) for d in self._delegations.values()],
+            "boot": self._boot,
+            "delegations": [d.to_dict(self._now()) for d in self._delegations.values()],
         }
 
     def subscribe(self, on_event: Callable[[dict], None]) -> Callable[[], None]:
@@ -278,44 +276,44 @@ class DelegationManager:
 
     async def _delegate_task(self, params: FunctionCallParams) -> None:
         delegation = self._delegate(
-            description=str(params.arguments.get("descripcion", "")),
-            brief=str(params.arguments.get("encargo", "")),
+            description=str(params.arguments.get("description", "")),
+            brief=str(params.arguments.get("brief", "")),
         )
-        await params.result_callback({"id": delegation.id, "estado": delegation.state})
+        await params.result_callback({"id": delegation.id, "state": delegation.state})
 
     async def _task_status(self, params: FunctionCallParams) -> None:
         await params.result_callback(
-            {"tareas": [self._for_the_llm(d) for d in self._delegations.values()]}
+            {"tasks": [self._for_the_llm(d) for d in self._delegations.values()]}
         )
 
     def _for_the_llm(self, delegation: Delegation) -> dict:
         """A Delegation as the LLM reads it to answer «how is … going?»."""
         task = {
             "id": delegation.id,
-            "descripcion": delegation.description,
-            "estado": delegation.state.value,
+            "description": delegation.description,
+            "state": delegation.state.value,
         }
         if delegation.state is DelegationState.IN_PROGRESS:
-            task["inicio"] = delegation.start.astimezone().strftime("%H:%M")
-            task["minutos_en_curso"] = int((self._now() - delegation.start).total_seconds() // 60)
+            task["start"] = delegation.start.astimezone().strftime("%H:%M")
+            task["minutes_in_progress"] = int((self._now() - delegation.start).total_seconds() // 60)
         elif delegation.result:
-            task["resultado"] = _for_the_llm_to_read(delegation.result.text)
+            task["result"] = _for_the_llm_to_read(delegation.result.text)
         return task
 
     async def _cancel_task(self, params: FunctionCallParams) -> None:
-        task = str(params.arguments.get("tarea", ""))
+        task = str(params.arguments.get("task", ""))
         delegation = self._find_in_progress(task)
         if delegation is None:
             in_progress = [self._for_the_llm(d) for d in self._in_progress()]
             await params.result_callback(
-                {"error": f"Ninguna tarea en curso encaja con «{task}».", "en_curso": in_progress}
+                {"error": f"Ninguna tarea en curso encaja con «{task}».", "in_progress": in_progress}
             )
             return
         job = self._jobs[delegation.id]
         job.cancel()
         await asyncio.gather(job, return_exceptions=True)
         await params.result_callback(
-            {"id": delegation.id, "descripcion": delegation.description, "estado": delegation.state}
+            {"id": delegation.id, "description": delegation.description, "state": delegation.state}
         )
 
     def _in_progress(self) -> list[Delegation]:

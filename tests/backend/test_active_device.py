@@ -78,7 +78,7 @@ def ask_for_delegation(installation, description: str) -> None:
     installation.create_file(
         "control/llama-server.tool",
         json.dumps(
-            {"name": "delegar_tarea", "arguments": {"descripcion": description, "encargo": f"{description}, por favor"}}
+            {"name": "delegate_task", "arguments": {"description": description, "brief": f"{description}, por favor"}}
         ),
     )
 
@@ -89,20 +89,20 @@ async def test_the_new_active_device_receives_the_existing_delegations(installat
         pc = await idle(backend)
         ask_for_delegation(installation, "revisar los logs")
         await turn(installation, pc, "pídele que revise los logs", responses=2)
-        await wait_until(lambda: [d["last_event"] for d in delegations(pc).values()] == ["anunciada"])
+        await wait_until(lambda: [d["last_event"] for d in delegations(pc).values()] == ["announced"])
 
         phone = await idle(backend)
         await wait_until(lambda: delegations(phone))
 
     [view] = delegations(phone).values()
-    assert view["descripcion"] == "revisar los logs"
-    assert view["estado"] == "terminada"
-    assert view["last_event"] == "anunciada"
-    assert view["resultado"] is not None
-    assert view["anunciada"] is True
-    assert view["agente"] == "Agente falso"
+    assert view["description"] == "revisar los logs"
+    assert view["state"] == "completed"
+    assert view["last_event"] == "announced"
+    assert view["result"] is not None
+    assert view["announced"] is True
+    assert view["agent"] == "Agente falso"
     [view_on_the_pc] = delegations(pc).values()
-    assert view["arranque"] == view_on_the_pc["arranque"] != ""
+    assert view["boot"] == view_on_the_pc["boot"] != ""
 
 
 async def test_a_pending_notice_plays_on_the_new_active_device(installation):
@@ -114,15 +114,15 @@ async def test_a_pending_notice_plays_on_the_new_active_device(installation):
         # The user presses again right away: on the PC there is never an Idle for the notice.
         pc.press()
         await wait_until(lambda: pc.states()[-1:] == ["listening"])
-        assert [d["last_event"] for d in delegations(pc).values()] == ["estado"]
+        assert [d["last_event"] for d in delegations(pc).values()] == ["state"]
 
         phone = await idle(backend)
-        await wait_until(lambda: [d["last_event"] for d in delegations(phone).values()] == ["anunciada"])
+        await wait_until(lambda: [d["last_event"] for d in delegations(phone).values()] == ["announced"])
         await wait_until(lambda: phone.samples_with_sound > 0)
 
     notice = installation.log("chat")[2]["messages"][-1]
     assert "Aviso de una Delegación" in notice["content"]
-    assert [d["last_event"] for d in delegations(pc).values()] == ["estado"]
+    assert [d["last_event"] for d in delegations(pc).values()] == ["state"]
 
 
 async def test_switching_devices_does_not_start_the_sleep_timer(installation):

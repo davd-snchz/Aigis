@@ -90,9 +90,9 @@ def restore_volume_message() -> dict:
     return {"type": "restore_volume"}
 
 
-CREATED = "alta"
-STATE_CHANGED = "estado"
-ANNOUNCED = "anunciada"
+CREATED = "created"
+STATE_CHANGED = "state"
+ANNOUNCED = "announced"
 """The events of a Delegation towards the app."""
 
 
