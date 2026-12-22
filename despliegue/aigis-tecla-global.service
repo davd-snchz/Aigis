@@ -1,0 +1,16 @@
+# Unidad de usuario de systemd para la tecla global de push-to-talk (`aigis tecla-global`).
+# Corre en el host, no en el contenedor: habla con el portal XDG de la sesión gráfica
+# por el D-Bus de sesión. Instalación en despliegue/README.md (sustituye /ruta/a/Aigis).
+
+[Unit]
+Description=Aigis: tecla global de push-to-talk
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/ruta/a/Aigis/.venv/bin/aigis --config /ruta/a/Aigis/config.toml tecla-global
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

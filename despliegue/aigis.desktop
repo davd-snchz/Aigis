@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Aigis
+Comment=Tecla global de push-to-talk
+Exec=/ruta/a/Aigis/.venv/bin/aigis tecla-global
+NoDisplay=true
