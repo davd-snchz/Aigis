@@ -77,7 +77,7 @@ accepts the app if its `.desktop` exists with an `Exec` that is on disk, in
 Type=Application
 Name=Eclipse
 Comment=Tecla global de push-to-talk
-Exec=/ruta/al/repo/.venv/bin/eclipse global-key
+Exec=/path/to/repo/.venv/bin/eclipse global-key
 NoDisplay=true
 ```
 

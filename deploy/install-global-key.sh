@@ -22,8 +22,8 @@ done
 rm -f "$applications/aigis.desktop"
 
 mkdir -p "$applications" "$units"
-sed "s|/ruta/al/repo|$repo|g" deploy/eclipse.desktop > "$applications/eclipse.desktop"
-sed "s|/ruta/al/repo|$repo|g" "deploy/$unit" > "$units/$unit"
+sed "s|/path/to/repo|$repo|g" deploy/eclipse.desktop > "$applications/eclipse.desktop"
+sed "s|/path/to/repo|$repo|g" "deploy/$unit" > "$units/$unit"
 
 systemctl --user daemon-reload
 systemctl --user enable "$unit"

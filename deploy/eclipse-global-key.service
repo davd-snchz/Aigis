@@ -1,7 +1,7 @@
 # systemd user unit for the push-to-talk global key (`eclipse global-key`).
 # It runs on the host, not in the container: it talks to the graphical session's XDG portal
 # over the session D-Bus. Installed by deploy/install-global-key.sh (see deploy/README.md),
-# which replaces /ruta/al/repo.
+# which replaces /path/to/repo.
 
 [Unit]
 Description=Eclipse: tecla global de push-to-talk
@@ -9,7 +9,7 @@ PartOf=graphical-session.target
 After=graphical-session.target
 
 [Service]
-ExecStart=/ruta/al/repo/.venv/bin/eclipse --config /ruta/al/repo/config.toml global-key
+ExecStart=/path/to/repo/.venv/bin/eclipse --config /path/to/repo/config.toml global-key
 Restart=on-failure
 RestartSec=5
 
