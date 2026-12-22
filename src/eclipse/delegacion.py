@@ -4,7 +4,7 @@ El Gestor es un módulo profundo. Hacia fuera solo tiene dos caras:
 
 - las tools del LLM (`instalar`), con las que el asistente encarga trabajo;
 - el `Anunciador`, un processor del Bucle de voz que manda a la app los eventos
-  de las Delegaciones (`protocolo.mensaje_de_delegacion`) y, en cada Reposo, dice un
+  de las Delegaciones (`protocol.delegation_message`) y, en cada Reposo, dice un
   aviso de la bandeja.
 
 Por dentro lleva los trabajos: tareas de asyncio que viven en el proceso, fuera
@@ -43,12 +43,12 @@ from pipecat.services.llm_service import FunctionCallParams, LLMService
 
 from eclipse import config as cfg
 from eclipse.protocol import (
-    ALTA,
-    Actividad,
-    ANUNCIADA,
-    CAMBIO_DE_ESTADO,
-    estado_del_mensaje,
-    mensaje_de_delegacion,
+    CREATED,
+    Activity,
+    ANNOUNCED,
+    STATE_CHANGED,
+    state_of_message,
+    delegation_message,
 )
 from eclipse.thresholds import RESULT_CHARS_FOR_LLM, IDLE_BEFORE_NOTICE_S
 
@@ -256,15 +256,15 @@ class GestorDeDelegaciones:
         mensajes, ahora = [], self._ahora()
         for delegacion in self._delegaciones.values():
             como_esta = delegacion.a_dict(ahora)
-            mensajes.append(mensaje_de_delegacion(ALTA, como_esta))
+            mensajes.append(delegation_message(CREATED, como_esta))
             if delegacion.estado is not Estado.EN_CURSO:
-                mensajes.append(mensaje_de_delegacion(CAMBIO_DE_ESTADO, como_esta))
+                mensajes.append(delegation_message(STATE_CHANGED, como_esta))
             if delegacion.anunciada:
-                mensajes.append(mensaje_de_delegacion(ANUNCIADA, como_esta))
+                mensajes.append(delegation_message(ANNOUNCED, como_esta))
         return mensajes
 
     def _avisar(self, evento: str, delegacion: Delegacion) -> None:
-        mensaje = mensaje_de_delegacion(evento, delegacion.a_dict(self._ahora()))
+        mensaje = delegation_message(evento, delegacion.a_dict(self._ahora()))
         for al_ocurrir in list(self._suscriptores):
             al_ocurrir(mensaje)
 
@@ -355,7 +355,7 @@ class GestorDeDelegaciones:
         self._trabajos[delegacion.id] = trabajo
         trabajo.add_done_callback(lambda _: self._trabajos.pop(delegacion.id, None))
         logger.info(f"Delegación {delegacion.id} ({descripcion}): {encargo}")
-        self._avisar(ALTA, delegacion)
+        self._avisar(CREATED, delegacion)
         return delegacion
 
     async def _trabajar(self, delegacion: Delegacion) -> None:
@@ -363,7 +363,7 @@ class GestorDeDelegaciones:
             resultado = await self._agente.ejecutar(delegacion.encargo)
         except asyncio.CancelledError:
             delegacion.estado, delegacion.fin = Estado.CANCELADA, self._ahora()
-            self._avisar(CAMBIO_DE_ESTADO, delegacion)
+            self._avisar(STATE_CHANGED, delegacion)
             raise
         except Exception as error:  # el Agente delegado no debe tumbar el backend
             logger.exception(f"Delegación {delegacion.id}: el Agente delegado ha fallado")
@@ -372,7 +372,7 @@ class GestorDeDelegaciones:
         delegacion.estado = Estado.TERMINADA if resultado.ok else Estado.FALLIDA
         delegacion.fin = self._ahora()
         logger.info(f"Delegación {delegacion.id}: {delegacion.estado}")
-        self._avisar(CAMBIO_DE_ESTADO, delegacion)
+        self._avisar(STATE_CHANGED, delegacion)
         self._bandeja.append(delegacion)
 
     def sacar_aviso(self) -> Delegacion | None:
@@ -384,7 +384,7 @@ class GestorDeDelegaciones:
             return None
         delegacion = self._bandeja.popleft()
         delegacion.anunciada = True
-        self._avisar(ANUNCIADA, delegacion)
+        self._avisar(ANNOUNCED, delegacion)
         return delegacion
 
 
@@ -440,7 +440,7 @@ class Anunciador(FrameProcessor):
     """Dice los avisos de la bandeja, uno por Reposo, como Turnos del asistente.
 
     El Reposo lo saca del estado del asistente que pasa hacia el cliente
-    (`protocolo.mensaje_de_estado`): el mismo que ve la app, el del Bucle de voz y
+    (`protocol.state_message`): el mismo que ve la app, el del Bucle de voz y
     también el del supervisor, que no pasa por `EstadoDelAsistente` y que hace
     empezar de nuevo el Reposo al volver a estar despierto. En Reposo ni el usuario habla o tiene el
     control pulsado, ni el asistente piensa o habla. Tiene que durar
@@ -455,7 +455,7 @@ class Anunciador(FrameProcessor):
         super().__init__()
         self._gestor = gestor
         self._acepta_voz = acepta_voz
-        self._estado: str = Actividad.REPOSO
+        self._estado: str = Activity.IDLE
         self._reposo_desde: float | None = None
         self._vigilante: asyncio.Task | None = None
         self._eventos: asyncio.Queue[dict] = asyncio.Queue()
@@ -477,11 +477,11 @@ class Anunciador(FrameProcessor):
                 for tarea in (self._vigilante, self._reenvio):
                     if tarea:
                         await self.cancel_task(tarea)
-            case RTVIServerMessageFrame(data=datos) if (estado := estado_del_mensaje(datos)):
+            case RTVIServerMessageFrame(data=datos) if (estado := state_of_message(datos)):
                 self._estado = estado
-                self._reposo_desde = self._ahora() if estado == Actividad.REPOSO else None
+                self._reposo_desde = self._ahora() if estado == Activity.IDLE else None
             case LLMFullResponseEndFrame() | InterruptionFrame() if (
-                self._estado == Actividad.REPOSO and self._reposo_desde is None
+                self._estado == Activity.IDLE and self._reposo_desde is None
             ):
                 # Un aviso que no llegó a decir nada no cambia el estado: el Reposo vuelve a empezar.
                 self._reposo_desde = self._ahora()

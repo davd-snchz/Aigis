@@ -34,11 +34,11 @@ from pipecat.turns.user_stop import TurnAnalyzerUserTurnStopStrategy
 from pipecat.utils.text.word_count import count_spoken_words
 
 from eclipse.protocol import (
-    MANOS_LIBRES,
-    MODO,
+    HANDS_FREE,
+    MODE,
     PUSH_TO_TALK,
-    mensaje_de_posible_interrupcion,
-    mensaje_de_recuperar_volumen,
+    possible_interruption_message,
+    restore_volume_message,
 )
 from eclipse.thresholds import (
     INTERRUPTED_TURN_WAIT_S,
@@ -55,7 +55,7 @@ class ModoDeEscucha:
 
     @property
     def manos_libres(self) -> bool:
-        return self.actual == MANOS_LIBRES
+        return self.actual == HANDS_FREE
 
 
 class DetectorDeVoz(VADProcessor):
@@ -76,9 +76,9 @@ class DetectorDeVoz(VADProcessor):
             await self.push_frame(ProposedUserStartedSpeakingFrame())
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
-        if isinstance(frame, RTVIClientMessageFrame) and frame.type == MODO:
+        if isinstance(frame, RTVIClientMessageFrame) and frame.type == MODE:
             modo = (frame.data or {}).get("modo")
-            if modo in (PUSH_TO_TALK, MANOS_LIBRES):
+            if modo in (PUSH_TO_TALK, HANDS_FREE):
                 self._modo.actual = modo
         if isinstance(frame, InputAudioRawFrame) and not self._modo.manos_libres:
             # Sin analizar: lo de FrameProcessor.process_frame y pasarlo.
@@ -247,9 +247,9 @@ class InicioDelTurno(BaseUserTurnStartStrategy):
 
     async def _bajar_volumen(self):
         self._volumen_bajo = True
-        await self.push_frame(RTVIServerMessageFrame(data=mensaje_de_posible_interrupcion(FALSE_INTERRUPTION_GAIN)))
+        await self.push_frame(RTVIServerMessageFrame(data=possible_interruption_message(FALSE_INTERRUPTION_GAIN)))
 
     async def _recuperar_volumen(self):
         if self._volumen_bajo:
             self._volumen_bajo = False
-            await self.push_frame(RTVIServerMessageFrame(data=mensaje_de_recuperar_volumen()))
+            await self.push_frame(RTVIServerMessageFrame(data=restore_volume_message()))

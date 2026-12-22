@@ -16,7 +16,7 @@ from pipecat.processors.aggregators.llm_context import LLMContextMessage
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.processors.frameworks.rtvi.frames import RTVIServerMessageFrame
 
-from eclipse.protocol import mensaje_de_union
+from eclipse.protocol import merge_message
 from eclipse.thresholds import CHARS_PER_TOKEN, CONTEXT_RESERVED_FOR_RESPONSE
 
 
@@ -87,7 +87,7 @@ class UnionDeTurnos(FrameProcessor):
             mensajes = frame.context.get_messages()
             if len(mensajes) < antes:
                 await self.push_frame(
-                    RTVIServerMessageFrame(data=mensaje_de_union(mensajes[-1]["content"]))
+                    RTVIServerMessageFrame(data=merge_message(mensajes[-1]["content"]))
                 )
         await self.push_frame(frame, direction)
 

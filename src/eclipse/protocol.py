@@ -1,119 +1,119 @@
-"""El protocolo entre la app y el backend: los mensajes RTVI propios.
+"""The protocol between the app and the backend: the custom RTVI messages.
 
-La app manda `client-message` con un tipo (`t`) y unos datos (`d`); el backend
-manda `server-message` con `{"tipo": ..., ...}`. Aquí están todos los tipos y la
-forma de cada mensaje del servidor. La app los reconoce en
-`cliente/src/asistente.ts` y `cliente/src/delegaciones.ts`: cambiar uno aquí
-obliga a cambiarlo allí.
+The app sends `client-message` with a type (`t`) and some data (`d`); the backend
+sends `server-message` with `{"tipo": ..., ...}`. Here are every type and the
+shape of each server message. The app recognises them in
+`cliente/src/asistente.ts` and `cliente/src/delegaciones.ts`: changing one here
+means changing it there.
 """
 
 from enum import StrEnum
 
-# Cliente → servidor: tipos de los `client-message`.
+# Client → server: types of the `client-message`s.
 
-PULSAR = "pulsar"
-SOLTAR = "soltar"
-"""Push-to-talk: el control se pulsa y se suelta."""
+PRESS = "pulsar"
+RELEASE = "soltar"
+"""Push-to-talk: the control is pressed and released."""
 
-CALLAR = "callar"
-"""El control para callar (la barra y Esc)."""
+HUSH = "callar"
+"""The control to Hush (the bar and Esc)."""
 
-MODO = "modo"
-"""El Modo de escucha: `{"modo": PUSH_TO_TALK | MANOS_LIBRES}`."""
+MODE = "modo"
+"""The Listening mode: `{"modo": PUSH_TO_TALK | HANDS_FREE}`."""
 
 PUSH_TO_TALK = "push_to_talk"
-MANOS_LIBRES = "manos_libres"
+HANDS_FREE = "manos_libres"
 
 
-# Servidor → cliente: los `server-message`.
+# Server → client: the `server-message`s.
 
 
-class Actividad(StrEnum):
-    """Qué hace el asistente despierto, tal como lo ve la app.
+class Activity(StrEnum):
+    """What the awake assistant is doing, as the app sees it.
 
-    Con los modelos sin cargar, la app ve en su lugar el estado del supervisor
-    (dormido, despertando o avería).
+    With the models not loaded, the app sees the supervisor's state instead
+    (asleep, waking or Fault).
     """
 
-    ESCUCHANDO = "escuchando"
-    PENSANDO = "pensando"
-    HABLANDO = "hablando"
-    REPOSO = "reposo"
+    LISTENING = "escuchando"
+    THINKING = "pensando"
+    SPEAKING = "hablando"
+    IDLE = "reposo"
 
 
-def mensaje_de_estado(estado: str, motivo: str | None = None) -> dict:
-    """El estado del asistente: una `Actividad`, o el estado del supervisor.
+def state_message(state: str, reason: str | None = None) -> dict:
+    """The assistant's state: an `Activity`, or the supervisor's state.
 
-    `motivo` explica la avería.
+    `reason` explains the Fault.
     """
-    mensaje = {"tipo": "estado", "estado": estado}
-    if motivo is not None:
-        mensaje["motivo"] = motivo
-    return mensaje
+    message = {"tipo": "estado", "estado": state}
+    if reason is not None:
+        message["motivo"] = reason
+    return message
 
 
-def estado_del_mensaje(mensaje: object) -> str | None:
-    """El estado que lleva un `server-message` de estado, o `None` si es de otro tipo."""
-    match mensaje:
-        case {"tipo": "estado", "estado": str(estado)}:
-            return estado
+def state_of_message(message: object) -> str | None:
+    """The state a state `server-message` carries, or `None` if it is of another type."""
+    match message:
+        case {"tipo": "estado", "estado": str(state)}:
+            return state
     return None
 
 
-def mensaje_de_corte(texto: str) -> dict:
-    """El Turno del asistente interrumpido, tal como queda.
+def cut_message(text: str) -> dict:
+    """The assistant's interrupted Turn, as it is left.
 
-    La app muestra las frases según se generan; al cortar, las sustituye por lo
-    que llegó a decirse. Vacío si no llegó a decir nada: la respuesta no deja rastro.
+    The app shows the sentences as they are generated; on a cut, it replaces them
+    with what got said. Empty if nothing got said: the response leaves no trace.
     """
-    return {"tipo": "corte", "texto": texto}
+    return {"tipo": "corte", "texto": text}
 
 
-def mensaje_de_union(texto: str) -> dict:
-    """Una Unión de Turnos, con el Turno ya unido.
+def merge_message(text: str) -> dict:
+    """A Turn merge, with the Turn already merged.
 
-    La app funde el último Turno del usuario con el anterior y marca la unión con «+».
+    The app merges the user's last Turn into the previous one and marks the merge with «+».
     """
-    return {"tipo": "union", "texto": texto}
+    return {"tipo": "union", "texto": text}
 
 
-def mensaje_de_posible_interrupcion(ganancia: float) -> dict:
-    """Pide al cliente bajar la voz a `ganancia` mientras se decide si es una Interrupción."""
-    return {"tipo": "posible_interrupcion", "ganancia": ganancia}
+def possible_interruption_message(gain: float) -> dict:
+    """Asks the client to lower the voice to `gain` while deciding whether it is an Interruption."""
+    return {"tipo": "posible_interrupcion", "ganancia": gain}
 
 
-def mensaje_de_recuperar_volumen() -> dict:
-    """Devuelve la voz del asistente a su volumen.
+def restore_volume_message() -> dict:
+    """Brings the assistant's voice back to its volume.
 
-    La Interrupción era falsa, o el asistente ha acabado de hablar mientras se decidía.
+    The Interruption was false, or the assistant finished speaking while it was being decided.
     """
     return {"tipo": "recuperar_volumen"}
 
 
-ALTA = "alta"
-CAMBIO_DE_ESTADO = "estado"
-ANUNCIADA = "anunciada"
-"""Los eventos de una Delegación hacia la app."""
+CREATED = "alta"
+STATE_CHANGED = "estado"
+ANNOUNCED = "anunciada"
+"""The events of a Delegation towards the app."""
 
 
-def mensaje_de_delegacion(evento: str, delegacion: dict) -> dict:
-    """Un evento de una Delegación y cómo queda tras él (`Delegacion.a_dict`).
+def delegation_message(event: str, delegation: dict) -> dict:
+    """An event of a Delegation and how it is after it (`Delegation.to_dict`).
 
-    `alta` al encargarla; `estado` al terminar, fallar o cancelarse, con el
-    Resultado completo; `anunciada` cuando su aviso sale de la bandeja.
+    `CREATED` when it is delegated; `STATE_CHANGED` when it completes, fails or is
+    cancelled, with the full Result; `ANNOUNCED` when its notice leaves the inbox.
     """
-    return {"tipo": "delegacion", "evento": evento, "delegacion": delegacion}
+    return {"tipo": "delegacion", "evento": event, "delegacion": delegation}
 
 
-def mensaje_de_otro_dispositivo() -> dict:
-    """Otro dispositivo ha tomado la conversación: el backend cierra esta conexión."""
+def other_device_message() -> dict:
+    """Another device has taken the conversation: the backend closes this connection."""
     return {"tipo": "otro_dispositivo"}
 
 
-def mensaje_de_vaciar_reproduccion() -> dict:
-    """La tecla global calla la voz en el cliente.
+def flush_playback_message() -> dict:
+    """The global key hushes the voice on the client.
 
-    Pulsar en la app calla en local antes de avisar al servidor; con la tecla, el
-    cliente no se entera del gesto y hay que pedírselo.
+    Pressing in the app hushes locally before telling the server; with the key, the
+    client doesn't see the gesture and has to be asked.
     """
     return {"tipo": "vaciar_reproduccion"}

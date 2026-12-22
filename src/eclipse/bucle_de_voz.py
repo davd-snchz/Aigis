@@ -85,12 +85,12 @@ from eclipse.contexto import RecorteDelContexto, UnionDeTurnos
 from eclipse.delegacion import GestorDeDelegaciones
 from eclipse.manos_libres import DetectorDeVoz, FinTrasSmartTurn, InicioDelTurno, ModoDeEscucha
 from eclipse.protocol import (
-    CALLAR,
-    PULSAR,
-    SOLTAR,
-    Actividad,
-    mensaje_de_corte,
-    mensaje_de_estado,
+    HUSH,
+    PRESS,
+    RELEASE,
+    Activity,
+    cut_message,
+    state_message,
 )
 from eclipse.thresholds import VOICE_END_DELAY_S, VAD_THRESHOLD
 
@@ -131,7 +131,7 @@ class BucleDeVoz:
     adaptadores: Adaptadores
 
     async def enviar_al_cliente(self, mensaje: dict) -> None:
-        """Manda un `server-message` RTVI a la app (ver `protocolo`)."""
+        """Manda un `server-message` RTVI a la app (ver `protocol`)."""
         await self.worker.rtvi.send_server_message(mensaje)
 
     async def meter_frame(self, frame: Frame) -> None:
@@ -202,7 +202,7 @@ def montar_bucle_de_voz(
     async def _fin_del_turno_del_asistente(agregador, mensaje):
         if mensaje.interrupted:
             texto = marcar_corte(contexto) if mensaje.content else ""
-            await bucle.enviar_al_cliente(mensaje_de_corte(texto))
+            await bucle.enviar_al_cliente(cut_message(texto))
         await inicio.fin_del_turno_del_asistente()
 
     @usuario.event_handler("on_user_turn_stopped")
@@ -355,7 +355,7 @@ class PuertaDeVoz(FrameProcessor):
         if not self._acepta_voz():
             if isinstance(frame, InputAudioRawFrame):
                 return
-            if isinstance(frame, RTVIClientMessageFrame) and frame.type == PULSAR:
+            if isinstance(frame, RTVIClientMessageFrame) and frame.type == PRESS:
                 if self._al_pulsar_sin_voz:
                     await self._al_pulsar_sin_voz()
                 return
@@ -380,9 +380,9 @@ class ControlPushToTalk(FrameProcessor):
         await super().process_frame(frame, direction)
         await self.push_frame(frame, direction)
         if isinstance(frame, RTVIClientMessageFrame):
-            if frame.type == PULSAR:
+            if frame.type == PRESS:
                 await self._pulsar()
-            elif frame.type == SOLTAR:
+            elif frame.type == RELEASE:
                 await self._soltar()
 
     async def _pulsar(self):
@@ -421,7 +421,7 @@ class ControlCallar(FrameProcessor):
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
         await self.push_frame(frame, direction)
-        if isinstance(frame, RTVIClientMessageFrame) and frame.type == CALLAR:
+        if isinstance(frame, RTVIClientMessageFrame) and frame.type == HUSH:
             await self.broadcast_interruption()
 
 
@@ -476,7 +476,7 @@ class EstadoDelAsistente(FrameProcessor):
         self._pensando = False
         self._respuesta_con_texto = False
         self._asistente_habla = False
-        self._estado = Actividad.REPOSO
+        self._estado = Activity.IDLE
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
@@ -508,13 +508,13 @@ class EstadoDelAsistente(FrameProcessor):
 
     async def _avisar(self):
         if self._usuario_habla:
-            estado = Actividad.ESCUCHANDO
+            estado = Activity.LISTENING
         elif self._asistente_habla:
-            estado = Actividad.HABLANDO
+            estado = Activity.SPEAKING
         elif self._pensando:
-            estado = Actividad.PENSANDO
+            estado = Activity.THINKING
         else:
-            estado = Actividad.REPOSO
+            estado = Activity.IDLE
         if estado != self._estado:
             self._estado = estado
-            await self.push_frame(RTVIServerMessageFrame(data=mensaje_de_estado(estado)))
+            await self.push_frame(RTVIServerMessageFrame(data=state_message(estado)))
