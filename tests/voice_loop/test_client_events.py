@@ -18,11 +18,11 @@ async def test_the_client_receives_the_states_listening_thinking_speaking_and_id
     voice.llm.script.append("Hola.")
 
     await voice.press()
-    await voice.wait_until(lambda: voice.states == ["escuchando"])
+    await voice.wait_until(lambda: voice.states == ["listening"])
     await voice.release()
-    await voice.wait_until(lambda: len(voice.history) == 2 and voice.states[-1] == "reposo")
+    await voice.wait_until(lambda: len(voice.history) == 2 and voice.states[-1] == "idle")
 
-    assert voice.states == ["escuchando", "pensando", "hablando", "reposo"]
+    assert voice.states == ["listening", "thinking", "speaking", "idle"]
 
 
 async def test_press_and_release_without_voice_goes_back_to_idle_without_thinking(voice):
@@ -30,6 +30,6 @@ async def test_press_and_release_without_voice_goes_back_to_idle_without_thinkin
 
     await voice.press()
     await voice.release()
-    await voice.wait_until(lambda: voice.states[-1:] == ["reposo"])
+    await voice.wait_until(lambda: voice.states[-1:] == ["idle"])
 
-    assert voice.states == ["escuchando", "reposo"]
+    assert voice.states == ["listening", "idle"]

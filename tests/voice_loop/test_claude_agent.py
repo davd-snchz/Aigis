@@ -131,14 +131,14 @@ async def _ask_for_task(voice):
 
 
 def _delegation_events(voice) -> list[dict]:
-    return [d for d in voice.client_messages("server-message") if d.get("tipo") == "delegacion"]
+    return [d for d in voice.client_messages("server-message") if d.get("type") == "delegation"]
 
 
 async def _result_in_the_app(voice) -> dict:
     """The Delegation's Result as it reaches the app when it finishes."""
-    await voice.wait_until(lambda: any(e["evento"] == "estado" for e in _delegation_events(voice)))
-    [changed] = [e for e in _delegation_events(voice) if e["evento"] == "estado"]
-    return changed["delegacion"]["resultado"]
+    await voice.wait_until(lambda: any(e["event"] == "estado" for e in _delegation_events(voice)))
+    [changed] = [e for e in _delegation_events(voice) if e["event"] == "estado"]
+    return changed["delegation"]["resultado"]
 
 
 async def test_a_completed_brief_is_announced_with_claudes_final_text(voice, sdk):
@@ -154,7 +154,7 @@ async def test_a_completed_brief_is_announced_with_claudes_final_text(voice, sdk
     [(prompt, _)] = sdk.calls
     assert prompt == BRIEF
     [created, *_] = _delegation_events(voice)
-    assert created["delegacion"]["agente"] == "Claude"
+    assert created["delegation"]["agente"] == "Claude"
 
 
 async def test_claude_works_with_the_limits_and_tools_of_the_config(voice, sdk):
@@ -267,7 +267,7 @@ LIMIT_REACHED = "You've hit your limit · resets 3pm (Europe/Madrid)"
 
 LIMIT_REJECTED = RateLimitEvent(
     rate_limit_info=RateLimitInfo(status="rejected", resets_at=1798000000, rate_limit_type="five_hour"),
-    uuid="evento",
+    uuid="event",
     session_id="sesion",
 )
 """The CLI reports a `rate_limit_event` when the subscription limit's state changes."""
@@ -334,5 +334,5 @@ async def test_cancelling_the_task_stops_claude(voice, sdk):
 
     await voice.wait_until(lambda: sdk.stopped)
     await voice.wait_until(
-        lambda: [e["delegacion"]["estado"] for e in _delegation_events(voice)][-1:] == ["cancelada"]
+        lambda: [e["delegation"]["estado"] for e in _delegation_events(voice)][-1:] == ["cancelada"]
     )

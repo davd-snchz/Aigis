@@ -2,7 +2,7 @@
 
 
 async def _hands_free(voice):
-    await voice.client_message("modo", {"modo": "manos_libres"})
+    await voice.client_message("mode", {"mode": "hands_free"})
 
 
 async def test_in_hands_free_speaking_and_finishing_the_sentence_is_a_turn(voice):
@@ -52,7 +52,7 @@ async def test_speaking_over_the_assistant_interrupts_it_with_the_cut_mark(voice
     voice.tts.seconds_per_word = 0.2
     voice.llm.script.append("Primera frase. Segunda frase, que ya no llega a decirse.")
     await voice.say("cuéntame algo")
-    await voice.wait_until(lambda: "hablando" in voice.states)
+    await voice.wait_until(lambda: "speaking" in voice.states)
     await voice.let_run(0.6)
 
     await voice.say("para")
@@ -82,7 +82,7 @@ async def test_in_push_to_talk_speaking_without_pressing_is_not_a_turn(voice):
 
 async def test_going_back_to_push_to_talk_without_reconnecting_stops_the_detector(voice):
     await _hands_free(voice)
-    await voice.client_message("modo", {"modo": "push_to_talk"})
+    await voice.client_message("mode", {"mode": "push_to_talk"})
 
     await _speak_into_the_air(voice)
     assert voice.history == []
@@ -108,7 +108,7 @@ async def test_a_segment_without_words_closes_the_turn_right_away_and_without_a_
     await _hands_free(voice)
 
     await voice.say("")  # a cough
-    await voice.wait_until(lambda: voice.states == ["escuchando", "reposo"], timeout=1.5)
+    await voice.wait_until(lambda: voice.states == ["listening", "idle"], timeout=1.5)
 
     assert voice.history == []
     assert voice.llm_requests == []

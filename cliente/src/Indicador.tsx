@@ -62,8 +62,8 @@ export function Indicador({
     let fotograma = 0;
     const dibujar = (t: number) => {
       const v = visualRef.current;
-      const micro = v === "escuchando" ? medidor.nivel("micro") : 0;
-      const habla = v === "hablando" || v === "interrupcion_falsa";
+      const micro = v === "listening" ? medidor.nivel("micro") : 0;
+      const habla = v === "speaking" || v === "interrupcion_falsa";
       const voz = habla ? medidor.nivel("voz") : 0;
       sol.current?.setAttribute("r", String(SOL + micro * 14));
       borde.current?.setAttribute("d", mediaLuna(CENTRO, CENTRO, SOL, habla ? 10 + voz * 14 : BORDE));

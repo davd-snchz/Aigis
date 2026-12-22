@@ -37,7 +37,7 @@ async def test_it_serves_the_client_build_from_the_same_origin(installation, tmp
 
     assert home.text == "<title>client</title>"
     assert script.text == "console.log('hola')"
-    assert state.json()["state"] == "dormido"
+    assert state.json()["state"] == "asleep"
 
 
 async def test_the_app_manifest_carries_the_product_name(installation, tmp_path):

@@ -1,7 +1,7 @@
 """The protocol between the app and the backend: the custom RTVI messages.
 
 The app sends `client-message` with a type (`t`) and some data (`d`); the backend
-sends `server-message` with `{"tipo": ..., ...}`. Here are every type and the
+sends `server-message` with `{"type": ..., ...}`. Here are every type and the
 shape of each server message. The app recognises them in
 `cliente/src/asistente.ts` and `cliente/src/delegaciones.ts`: changing one here
 means changing it there.
@@ -11,18 +11,18 @@ from enum import StrEnum
 
 # Client → server: types of the `client-message`s.
 
-PRESS = "pulsar"
-RELEASE = "soltar"
+PRESS = "press"
+RELEASE = "release"
 """Push-to-talk: the control is pressed and released."""
 
-HUSH = "callar"
+HUSH = "hush"
 """The control to Hush (the bar and Esc)."""
 
-MODE = "modo"
-"""The Listening mode: `{"modo": PUSH_TO_TALK | HANDS_FREE}`."""
+MODE = "mode"
+"""The Listening mode: `{"mode": PUSH_TO_TALK | HANDS_FREE}`."""
 
 PUSH_TO_TALK = "push_to_talk"
-HANDS_FREE = "manos_libres"
+HANDS_FREE = "hands_free"
 
 
 # Server → client: the `server-message`s.
@@ -35,10 +35,10 @@ class Activity(StrEnum):
     (asleep, waking or Fault).
     """
 
-    LISTENING = "escuchando"
-    THINKING = "pensando"
-    SPEAKING = "hablando"
-    IDLE = "reposo"
+    LISTENING = "listening"
+    THINKING = "thinking"
+    SPEAKING = "speaking"
+    IDLE = "idle"
 
 
 def state_message(state: str, reason: str | None = None) -> dict:
@@ -46,16 +46,16 @@ def state_message(state: str, reason: str | None = None) -> dict:
 
     `reason` explains the Fault.
     """
-    message = {"tipo": "estado", "estado": state}
+    message = {"type": "state", "state": state}
     if reason is not None:
-        message["motivo"] = reason
+        message["reason"] = reason
     return message
 
 
 def state_of_message(message: object) -> str | None:
     """The state a state `server-message` carries, or `None` if it is of another type."""
     match message:
-        case {"tipo": "estado", "estado": str(state)}:
+        case {"type": "state", "state": str(state)}:
             return state
     return None
 
@@ -66,7 +66,7 @@ def cut_message(text: str) -> dict:
     The app shows the sentences as they are generated; on a cut, it replaces them
     with what got said. Empty if nothing got said: the response leaves no trace.
     """
-    return {"tipo": "corte", "texto": text}
+    return {"type": "cut", "text": text}
 
 
 def merge_message(text: str) -> dict:
@@ -74,12 +74,12 @@ def merge_message(text: str) -> dict:
 
     The app merges the user's last Turn into the previous one and marks the merge with «+».
     """
-    return {"tipo": "union", "texto": text}
+    return {"type": "merge", "text": text}
 
 
 def possible_interruption_message(gain: float) -> dict:
     """Asks the client to lower the voice to `gain` while deciding whether it is an Interruption."""
-    return {"tipo": "posible_interrupcion", "ganancia": gain}
+    return {"type": "possible_interruption", "gain": gain}
 
 
 def restore_volume_message() -> dict:
@@ -87,7 +87,7 @@ def restore_volume_message() -> dict:
 
     The Interruption was false, or the assistant finished speaking while it was being decided.
     """
-    return {"tipo": "recuperar_volumen"}
+    return {"type": "restore_volume"}
 
 
 CREATED = "alta"
@@ -102,12 +102,12 @@ def delegation_message(event: str, delegation: dict) -> dict:
     `CREATED` when it is delegated; `STATE_CHANGED` when it completes, fails or is
     cancelled, with the full Result; `ANNOUNCED` when its notice leaves the inbox.
     """
-    return {"tipo": "delegacion", "evento": event, "delegacion": delegation}
+    return {"type": "delegation", "event": event, "delegation": delegation}
 
 
 def other_device_message() -> dict:
     """Another device has taken the conversation: the backend closes this connection."""
-    return {"tipo": "otro_dispositivo"}
+    return {"type": "other_device"}
 
 
 def flush_playback_message() -> dict:
@@ -116,4 +116,4 @@ def flush_playback_message() -> dict:
     Pressing in the app hushes locally before telling the server; with the key, the
     client doesn't see the gesture and has to be asked.
     """
-    return {"tipo": "vaciar_reproduccion"}
+    return {"type": "flush_playback"}

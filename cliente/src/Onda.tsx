@@ -16,8 +16,8 @@ export function Onda({ visual, medidor }: { visual: Visual; medidor: Medidor }) 
       const g = c?.getContext("2d");
       if (c && g) {
         const v = visualRef.current;
-        const nivel = v === "escuchando" ? medidor.nivel("micro") : v === "hablando" || v === "interrupcion_falsa" ? medidor.nivel("voz") : 0;
-        const pensando = v === "pensando";
+        const nivel = v === "listening" ? medidor.nivel("micro") : v === "speaking" || v === "interrupcion_falsa" ? medidor.nivel("voz") : 0;
+        const pensando = v === "thinking";
         const amplitud = nivel * 80 + (pensando ? 6 : 0);
         const medio = c.height / 2;
         g.clearRect(0, 0, c.width, c.height);

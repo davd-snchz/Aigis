@@ -67,17 +67,17 @@ async def test_the_notice_does_not_play_while_the_assistant_speaks(voice):
     voice.llm.script.append(NOTICE)
 
     await voice.wait_until(lambda: voice.tts.texts[-1:] == [NOTICE], timeout=8)
-    await voice.wait_until(lambda: voice.states[-1] == "reposo")
+    await voice.wait_until(lambda: voice.states[-1] == "idle")
 
     # The notice is a Turn of its own, which starts once the acknowledgement has finished playing.
-    assert voice.states[-5:] == ["hablando", "reposo", "pensando", "hablando", "reposo"]
+    assert voice.states[-5:] == ["speaking", "idle", "thinking", "speaking", "idle"]
     assert voice.tts.texts == [ACKNOWLEDGEMENT, NOTICE]
 
 
 async def test_the_notice_does_not_play_while_the_user_holds_the_control(voice):
     voice.agent.seconds = 0.5
     await _ask_for_task(voice)
-    await voice.wait_until(lambda: voice.states[-2:] == ["hablando", "reposo"])
+    await voice.wait_until(lambda: voice.states[-2:] == ["speaking", "idle"])
     voice.stt.script.append("")
     voice.llm.script.append(NOTICE)
 
@@ -107,7 +107,7 @@ async def test_with_several_pending_notices_one_comes_out_per_idle_in_order_of_a
         await voice.press()
         await voice.release()
         await voice.wait_until(
-            lambda: voice.states.count("hablando") == acknowledgements and voice.states[-1] == "reposo"
+            lambda: voice.states.count("speaking") == acknowledgements and voice.states[-1] == "idle"
         )
     # With the control held there is no Idle: both notices pile up in the inbox.
     await voice.press()
@@ -155,10 +155,10 @@ async def test_an_interrupted_notice_counts_as_delivered_and_is_not_repeated(voi
     await _ask_for_task(voice)
     voice.llm.script.append("Claude ha revisado los logs. Hay tres errores de conexión de las nueve.")
     await voice.wait_until(lambda: _notice_requests(voice), timeout=6)
-    await voice.wait_until(lambda: voice.states[-1] == "hablando")
+    await voice.wait_until(lambda: voice.states[-1] == "speaking")
     await voice.let_run(1.4)  # it has already said the first sentence, of five words
 
-    await voice.client_message("callar")
+    await voice.client_message("hush")
     await voice.let_run(2.5)
 
     assert len(_notice_requests(voice)) == 1
@@ -170,10 +170,10 @@ async def test_an_interruption_does_not_cancel_a_job_already_started(voice):
     voice.agent.script.append(Result(ok=True, text=RESULT))
     voice.tts.seconds_per_word = 0.2
     await _ask_for_task(voice)
-    await voice.wait_until(lambda: voice.states[-1:] == ["hablando"])
+    await voice.wait_until(lambda: voice.states[-1:] == ["speaking"])
     await voice.let_run(0.5)
 
-    await voice.client_message("callar")
+    await voice.client_message("hush")
     voice.tts.seconds_per_word = 0.05
     voice.llm.script.append(NOTICE)
 
@@ -206,7 +206,7 @@ async def test_without_an_active_device_the_notice_waits_and_plays_at_the_first_
 
 
 def _delegation_events(voice) -> list[dict]:
-    return [d for d in voice.client_messages("server-message") if d.get("tipo") == "delegacion"]
+    return [d for d in voice.client_messages("server-message") if d.get("type") == "delegation"]
 
 
 async def test_the_app_receives_the_creation_the_state_change_with_the_result_and_the_announcement(voice):
@@ -218,8 +218,8 @@ async def test_the_app_receives_the_creation_the_state_change_with_the_result_an
     await voice.wait_until(lambda: len(_delegation_events(voice)) == 3, timeout=6)
 
     created, changed, announced = _delegation_events(voice)
-    assert [e["evento"] for e in (created, changed, announced)] == ["alta", "estado", "anunciada"]
-    assert created["delegacion"] | {"inicio": None, "segundos_en_curso": None} == {
+    assert [e["event"] for e in (created, changed, announced)] == ["alta", "estado", "anunciada"]
+    assert created["delegation"] | {"inicio": None, "segundos_en_curso": None} == {
         "id": "1",
         "descripcion": "revisar los logs",
         "encargo": BRIEF,
@@ -230,17 +230,17 @@ async def test_the_app_receives_the_creation_the_state_change_with_the_result_an
         "segundos_en_curso": None,
         "resultado": None,
         "anunciada": False,
-        "arranque": created["delegacion"]["arranque"],
+        "arranque": created["delegation"]["arranque"],
     }
-    assert datetime.fromisoformat(created["delegacion"]["inicio"]).tzinfo is not None
-    assert 0 <= created["delegacion"]["segundos_en_curso"] < 1
-    assert changed["delegacion"]["estado"] == "terminada"
-    assert changed["delegacion"]["resultado"] == {"ok": True, "texto": RESULT}
-    assert datetime.fromisoformat(changed["delegacion"]["fin"]) >= datetime.fromisoformat(
-        created["delegacion"]["inicio"]
+    assert datetime.fromisoformat(created["delegation"]["inicio"]).tzinfo is not None
+    assert 0 <= created["delegation"]["segundos_en_curso"] < 1
+    assert changed["delegation"]["estado"] == "terminada"
+    assert changed["delegation"]["resultado"] == {"ok": True, "texto": RESULT}
+    assert datetime.fromisoformat(changed["delegation"]["fin"]) >= datetime.fromisoformat(
+        created["delegation"]["inicio"]
     )
-    assert changed["delegacion"]["anunciada"] is False
-    assert announced["delegacion"] == changed["delegacion"] | {"anunciada": True}
+    assert changed["delegation"]["anunciada"] is False
+    assert announced["delegation"] == changed["delegation"] | {"anunciada": True}
 
 
 async def test_the_app_can_ask_for_the_delegations_of_the_current_backend_boot(voice):
@@ -253,24 +253,24 @@ async def test_the_app_can_ask_for_the_delegations_of_the_current_backend_boot(v
 
     [delegation] = view["delegaciones"]
     # The same as when created, except the time in progress, which keeps counting.
-    assert delegation | {"segundos_en_curso": None} == created["delegacion"] | {"segundos_en_curso": None}
-    assert delegation["segundos_en_curso"] >= created["delegacion"]["segundos_en_curso"]
+    assert delegation | {"segundos_en_curso": None} == created["delegation"] | {"segundos_en_curso": None}
+    assert delegation["segundos_en_curso"] >= created["delegation"]["segundos_en_curso"]
     # After restarting the backend the boot is another: the app knows the ones it had were lost.
-    assert created["delegacion"]["arranque"] == view["arranque"]
+    assert created["delegation"]["arranque"] == view["arranque"]
     other_boot = DelegationManager(voice.agent).for_the_app()
     assert other_boot == {"arranque": other_boot["arranque"], "delegaciones": []}
     assert other_boot["arranque"] != view["arranque"]
 
 
 async def test_in_hands_free_the_notice_waits_for_the_user_to_stop_speaking(voice):
-    await voice.client_message("modo", {"modo": "manos_libres"})
+    await voice.client_message("mode", {"mode": "hands_free"})
     voice.agent.seconds = 0.5
     voice.stt.script.append("pídele a Claude que revise los logs")
     voice.llm.script += [_delegate(), ACKNOWLEDGEMENT]
     await voice.start_speaking()
     await voice.let_run(0.4)
     await voice.stop_speaking()
-    await voice.wait_until(lambda: voice.states[-2:] == ["hablando", "reposo"])
+    await voice.wait_until(lambda: voice.states[-2:] == ["speaking", "idle"])
     voice.turn_analyzer.verdicts.append(False)  # a pause mid-sentence: their Turn goes on
     voice.llm.script.append(NOTICE)
 
@@ -375,7 +375,7 @@ async def _two_delegations_in_progress(voice):
 def _delegation_states(voice) -> dict[str, str]:
     """The last state the app knows of each Delegation, by description."""
     return {
-        e["delegacion"]["descripcion"]: e["delegacion"]["estado"]
+        e["delegation"]["descripcion"]: e["delegation"]["estado"]
         for e in _delegation_events(voice)
     }
 
@@ -471,7 +471,7 @@ async def test_two_simultaneous_delegations_finish_and_are_announced_separately(
     assert "pasar los tests" in tests["messages"][-1]["content"]
     assert "Todos los tests pasan." in tests["messages"][-1]["content"]
     assert tests["messages"][-2] == {"role": "assistant", "content": "Los logs tienen tres errores."}
-    assert [e["evento"] for e in _delegation_events(voice)].count("anunciada") == 2
+    assert [e["event"] for e in _delegation_events(voice)].count("anunciada") == 2
 
 
 async def test_a_very_long_result_keeps_both_the_notice_and_task_status_within_the_context(voice):
@@ -495,8 +495,8 @@ async def test_a_very_long_result_keeps_both_the_notice_and_task_status_within_t
     # The LLM reads the beginning of the Result; the full text reaches the app.
     [request] = _notice_requests(voice)
     assert very_long[:200] in request["messages"][-1]["content"]
-    [changed] = [e for e in _delegation_events(voice) if e["evento"] == "estado"]
-    assert changed["delegacion"]["resultado"]["texto"] == very_long
+    [changed] = [e for e in _delegation_events(voice) if e["event"] == "estado"]
+    assert changed["delegation"]["resultado"]["texto"] == very_long
 
 
 async def test_the_app_receives_how_long_it_has_been_in_progress_by_the_backend_clock(test_config):
@@ -516,6 +516,6 @@ async def test_the_app_receives_how_long_it_has_been_in_progress_by_the_backend_
     [cancelled] = delegations.for_the_app()["delegaciones"]
 
     [created] = _delegation_events(voice)
-    assert created["delegacion"]["segundos_en_curso"] == 0
+    assert created["delegation"]["segundos_en_curso"] == 0
     assert in_progress["segundos_en_curso"] == 210
     assert cancelled["segundos_en_curso"] is None

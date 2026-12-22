@@ -10,7 +10,7 @@ async def _speaking(voice, response: str, seconds: float):
     voice.llm.script.append(response)
     await voice.press()
     await voice.release()
-    await voice.wait_until(lambda: "hablando" in voice.states)
+    await voice.wait_until(lambda: "speaking" in voice.states)
     await voice.let_run(seconds)
 
 
@@ -68,7 +68,7 @@ async def test_press_and_release_without_voice_while_it_speaks_only_silences_it(
 
     await voice.press()
     await voice.release()
-    await voice.wait_until(lambda: voice.states[-1] == "reposo")
+    await voice.wait_until(lambda: voice.states[-1] == "idle")
     await voice.let_run(0.5)
 
     assert voice.history == [
@@ -81,8 +81,8 @@ async def test_press_and_release_without_voice_while_it_speaks_only_silences_it(
 async def test_hush_while_it_speaks_silences_it_with_the_cut_mark(voice):
     await _speaking(voice, "Primera frase. Segunda frase, que ya no llega a decirse.", 0.6)
 
-    await voice.client_message("callar")
-    await voice.wait_until(lambda: voice.states[-1] == "reposo")
+    await voice.client_message("hush")
+    await voice.wait_until(lambda: voice.states[-1] == "idle")
     await voice.let_run(0.5)
 
     assert voice.history == [
@@ -95,8 +95,8 @@ async def test_hush_while_it_speaks_silences_it_with_the_cut_mark(voice):
 async def test_hush_while_it_thinks_discards_the_response_without_a_trace(voice):
     await _thinking(voice)
 
-    await voice.client_message("callar")
-    await voice.wait_until(lambda: voice.states[-1] == "reposo")
+    await voice.client_message("hush")
+    await voice.wait_until(lambda: voice.states[-1] == "idle")
     await voice.let_run(1.0)
 
     assert voice.history == [{"role": "user", "content": "cuéntame algo"}]
@@ -105,7 +105,7 @@ async def test_hush_while_it_thinks_discards_the_response_without_a_trace(voice)
 
 
 async def test_hush_while_idle_does_nothing(voice):
-    await voice.client_message("callar")
+    await voice.client_message("hush")
     await voice.let_run(0.3)
 
     assert voice.history == []
@@ -147,7 +147,7 @@ async def test_interrupting_discards_the_tool_call_that_has_not_run_yet(voice):
     await voice.wait_until(lambda: voice.llm_requests)
     await voice.let_run(0.4)  # the tool's name has arrived; its arguments haven't yet
 
-    await voice.client_message("callar")
+    await voice.client_message("hush")
     await voice.let_run(1.0)
 
     assert calls == []
@@ -156,23 +156,23 @@ async def test_interrupting_discards_the_tool_call_that_has_not_run_yet(voice):
 
 
 def _notices(voice, type: str) -> list[dict]:
-    return [d for d in voice.client_messages("server-message") if d.get("tipo") == type]
+    return [d for d in voice.client_messages("server-message") if d.get("type") == type]
 
 
 async def test_the_client_receives_the_cut_turn_with_only_what_was_said(voice):
     await _speaking(voice, "Primera frase. Segunda frase, que ya no llega a decirse.", 0.6)
 
-    await voice.client_message("callar")
-    await voice.wait_until(lambda: _notices(voice, "corte"))
+    await voice.client_message("hush")
+    await voice.wait_until(lambda: _notices(voice, "cut"))
 
-    assert _notices(voice, "corte") == [{"tipo": "corte", "texto": "Primera frase.—"}]
+    assert _notices(voice, "cut") == [{"type": "cut", "text": "Primera frase.—"}]
 
 
 async def test_the_response_cut_while_it_thinks_does_not_reach_the_client(voice):
     await _thinking(voice)
 
-    await voice.client_message("callar")
-    await voice.wait_until(lambda: voice.states[-1] == "reposo")
+    await voice.client_message("hush")
+    await voice.wait_until(lambda: voice.states[-1] == "idle")
     await voice.let_run(0.5)
 
     assert voice.tts.texts == []
@@ -182,10 +182,10 @@ async def test_the_response_cut_while_it_thinks_does_not_reach_the_client(voice)
 async def test_the_client_knows_nothing_got_said_if_the_first_sentence_is_cut(voice):
     await _speaking(voice, "Una primera frase bastante larga que no llega a terminar.", 0.3)
 
-    await voice.client_message("callar")
-    await voice.wait_until(lambda: _notices(voice, "corte"))
+    await voice.client_message("hush")
+    await voice.wait_until(lambda: _notices(voice, "cut"))
 
-    assert _notices(voice, "corte") == [{"tipo": "corte", "texto": ""}]
+    assert _notices(voice, "cut") == [{"type": "cut", "text": ""}]
     assert voice.history == [{"role": "user", "content": "cuéntame algo"}]
 
 
@@ -195,9 +195,9 @@ async def test_the_client_knows_the_user_turn_was_merged_with_the_previous_one(v
 
     await voice.press()
     await voice.release()
-    await voice.wait_until(lambda: _notices(voice, "union"))
+    await voice.wait_until(lambda: _notices(voice, "merge"))
 
-    assert _notices(voice, "union") == [{"tipo": "union", "texto": "cuéntame algo sobre Madrid"}]
+    assert _notices(voice, "merge") == [{"type": "merge", "text": "cuéntame algo sobre Madrid"}]
 
 
 async def test_a_turn_after_a_response_is_not_merged(voice):
@@ -206,6 +206,6 @@ async def test_a_turn_after_a_response_is_not_merged(voice):
     for turns in (2, 4):
         await voice.press()
         await voice.release()
-        await voice.wait_until(lambda: len(voice.history) == turns and voice.states[-1] == "reposo")
+        await voice.wait_until(lambda: len(voice.history) == turns and voice.states[-1] == "idle")
 
-    assert _notices(voice, "union") == []
+    assert _notices(voice, "merge") == []

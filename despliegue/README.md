@@ -33,7 +33,7 @@ git submodule update --init           # la marca, que necesita el build del clie
 claude setup-token                    # con la suscripción: imprime el token
 cp .env.example .env                  # y rellena CLAUDE_CODE_OAUTH_TOKEN (o ANTHROPIC_API_KEY)
 docker compose up -d --build
-curl -s http://127.0.0.1:8000/api/state     # {"state":"dormido",...}
+curl -s http://127.0.0.1:8000/api/state     # {"state":"asleep",...}
 ```
 
 Si tu usuario no es el 1000:1000, el grupo `render` no es el 987 o el grupo `systemd-journal` no es el

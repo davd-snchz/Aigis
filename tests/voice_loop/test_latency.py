@@ -7,7 +7,7 @@ async def test_each_turn_leaves_its_latency_breakdown_in_the_log(voice, log):
         voice.llm.script.append("Bien.")
         await voice.press()
         await voice.release()
-        await voice.wait_until(lambda: voice.states[-1:] == ["reposo"] and voice.tts.texts[-1:] == ["Bien."])
+        await voice.wait_until(lambda: voice.states[-1:] == ["idle"] and voice.tts.texts[-1:] == ["Bien."])
         voice.tts.texts.clear()
 
     breakdowns = [m for m in log if m.startswith("Latencia del Turno")]

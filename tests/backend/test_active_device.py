@@ -14,19 +14,19 @@ from tests.backend.backend import running_backend, wait_until
 
 async def idle(backend):
     device = await backend.connect_device()
-    await backend.wait_for_state("despierto")
-    await wait_until(lambda: device.states()[-1:] == ["reposo"])
+    await backend.wait_for_state("awake")
+    await wait_until(lambda: device.states()[-1:] == ["idle"])
     return device
 
 
 async def turn(installation, device, phrase: str, *, responses: int):
     installation.create_file("control/parakeet-server.text", phrase)
     device.press()
-    await wait_until(lambda: device.states()[-1:] == ["escuchando"])
+    await wait_until(lambda: device.states()[-1:] == ["listening"])
     device.release()
     await wait_until(
         lambda: len(installation.log("chat")) == responses
-        and device.states()[-1:] == ["reposo"]
+        and device.states()[-1:] == ["idle"]
     )
 
 
@@ -49,7 +49,7 @@ async def test_the_device_that_connects_carries_on_the_same_conversation(install
 
 
 def other_device_notices(device) -> list:
-    return [m for m in device.rtvi_messages("server-message") if m.get("tipo") == "otro_dispositivo"]
+    return [m for m in device.rtvi_messages("server-message") if m.get("type") == "other_device"]
 
 
 async def test_the_previous_device_gets_the_notice_and_is_disconnected(installation):
@@ -59,18 +59,18 @@ async def test_the_previous_device_gets_the_notice_and_is_disconnected(installat
         phone = await idle(backend)
 
         await wait_until(lambda: pc.connection_closed())
-        assert other_device_notices(pc) == [{"tipo": "otro_dispositivo"}]
+        assert other_device_notices(pc) == [{"type": "other_device"}]
         assert other_device_notices(phone) == []
         assert not phone.connection_closed()
-        assert (await backend.state())["state"] == "despierto"
+        assert (await backend.state())["state"] == "awake"
 
 
 def delegations(device) -> dict[str, dict]:
     """How the device sees each Delegation after the last event it has received."""
     views = {}
     for message in device.rtvi_messages("server-message"):
-        if message.get("tipo") == "delegacion":
-            views[message["delegacion"]["id"]] = message["delegacion"] | {"last_event": message["evento"]}
+        if message.get("type") == "delegation":
+            views[message["delegation"]["id"]] = message["delegation"] | {"last_event": message["event"]}
     return views
 
 
@@ -113,7 +113,7 @@ async def test_a_pending_notice_plays_on_the_new_active_device(installation):
         await turn(installation, pc, "pídele que revise los logs", responses=2)
         # The user presses again right away: on the PC there is never an Idle for the notice.
         pc.press()
-        await wait_until(lambda: pc.states()[-1:] == ["escuchando"])
+        await wait_until(lambda: pc.states()[-1:] == ["listening"])
         assert [d["last_event"] for d in delegations(pc).values()] == ["estado"]
 
         phone = await idle(backend)
@@ -135,4 +135,4 @@ async def test_switching_devices_does_not_start_the_sleep_timer(installation):
         backend.clock.advance(INACTIVITY_BEFORE_SLEEP_S)
         await asyncio.sleep(0.2)
 
-        assert (await backend.state())["state"] == "despierto"
+        assert (await backend.state())["state"] == "awake"

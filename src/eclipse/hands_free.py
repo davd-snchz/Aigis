@@ -1,6 +1,6 @@
 """The Voice loop's Listening mode: push-to-talk or hands-free.
 
-The client switches Mode with the RTVI `client-message` `modo`, without
+The client switches Mode with the RTVI `client-message` `mode`, without
 reconnecting. In hands-free two analyzers decide, on the server's CPU and with
 ONNX Runtime (no torch): Silero, the start and end of the voice, and Smart
 Turn v3.2, the end of the Turn, which waits if the pause comes mid-sentence.
@@ -78,7 +78,7 @@ class VoiceDetector(VADProcessor):
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         if isinstance(frame, RTVIClientMessageFrame) and frame.type == MODE:
-            mode = (frame.data or {}).get("modo")
+            mode = (frame.data or {}).get("mode")
             if mode in (PUSH_TO_TALK, HANDS_FREE):
                 self._mode.current = mode
         if isinstance(frame, InputAudioRawFrame) and not self._mode.hands_free:

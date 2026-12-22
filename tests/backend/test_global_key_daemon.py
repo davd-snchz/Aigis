@@ -39,7 +39,7 @@ async def test_the_portal_key_makes_a_turn_on_the_active_device(installation):
             [(shortcut, options)] = portal.shortcuts
 
             await portal.activate(shortcut)
-            await wait_until(lambda: pc.states()[-1:] == ["escuchando"])
+            await wait_until(lambda: pc.states()[-1:] == ["listening"])
             await portal.deactivate(shortcut)
             await wait_until(lambda: len(installation.log("chat")) == 1)
 

@@ -45,7 +45,7 @@ def servers_alive(installation) -> list[int]:
 async def wake(url, state) -> Device:
     device = await Device(url).connect()
     limit = asyncio.get_running_loop().time() + 10
-    while await state() != "despierto":
+    while await state() != "awake":
         assert asyncio.get_running_loop().time() < limit
         await asyncio.sleep(0.05)
     return device
@@ -61,7 +61,7 @@ async def test_sleep_from_the_cli_unloads_the_servers_with_a_device(installation
         )
 
         assert output.code == 0, output.text
-        assert await state() == "dormido"
+        assert await state() == "asleep"
         assert servers_alive(installation) == []
         await device.disconnect()
 

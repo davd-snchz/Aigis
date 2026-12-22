@@ -13,13 +13,13 @@ const PALABRA: Record<Visual, string> = {
   desconectado: "sin conexión",
   otro_dispositivo: "en otro dispositivo",
   conectando: "conectando",
-  dormido: "dormido",
-  despertando: "despertando",
-  averia: "avería",
-  reposo: "en reposo",
-  escuchando: "escuchando",
-  pensando: "pensando",
-  hablando: "hablando",
+  asleep: "asleep",
+  waking: "waking",
+  fault: "avería",
+  idle: "en reposo",
+  listening: "listening",
+  thinking: "thinking",
+  speaking: "speaking",
   interrupcion_falsa: "¿decías?",
 };
 
@@ -27,22 +27,22 @@ const INDICACION: Record<Visual, string> = {
   desconectado: "toca para conectar",
   otro_dispositivo: "la conversación sigue en otro dispositivo · toca para hablar desde aquí",
   conectando: "conectando con el asistente…",
-  dormido: "sin modelos cargados · pulsa para despertar",
-  despertando: "cargando los modelos · aún no escucha",
-  averia: "los modelos no arrancan",
-  reposo: "mantén pulsado en cualquier parte del panel",
-  escuchando: "suelta para terminar tu Turno",
-  pensando: "mantén pulsado para hablar",
-  hablando: "mantén pulsado para hablar",
+  asleep: "sin modelos cargados · pulsa para despertar",
+  waking: "cargando los modelos · aún no escucha",
+  fault: "los modelos no arrancan",
+  idle: "mantén pulsado en cualquier parte del panel",
+  listening: "suelta para terminar tu Turno",
+  thinking: "mantén pulsado para hablar",
+  speaking: "mantén pulsado para hablar",
   interrupcion_falsa: "baja la voz mientras decide si le has interrumpido",
 };
 
 /** En manos libres el escenario no se mantiene pulsado: se habla sin más, y tocarlo calla. */
 const INDICACION_MANOS_LIBRES: Partial<Record<Visual, string>> = {
-  reposo: "habla cuando quieras",
-  escuchando: "te escucho · termina la frase y espera",
-  pensando: "habla o toca para callar",
-  hablando: "habla o toca para callar",
+  idle: "habla cuando quieras",
+  listening: "te escucho · termina la frase y espera",
+  thinking: "habla o toca para callar",
+  speaking: "habla o toca para callar",
   interrupcion_falsa: "sigue hablando para interrumpir · si no, recupera el volumen",
 };
 
@@ -77,7 +77,7 @@ export function App() {
   const nombre = useNombreDelProducto();
   const delegaciones = useDelegaciones(asistente.listo);
 
-  const manosLibres = modo === "manos_libres";
+  const manosLibres = modo === "hands_free";
   const audioBloqueado = asistente.audioBloqueado && conexion === "conectado";
   useMantenerPantalla(manosLibres);
 
@@ -123,7 +123,7 @@ export function App() {
       return;
     }
     if (manosLibres) {
-      if (visual === "dormido") asistente.despertar();
+      if (visual === "asleep") asistente.despertar();
       else asistente.callar(evento.timeStamp);
       return;
     }
@@ -133,11 +133,11 @@ export function App() {
 
   const etapa = transcribiendo
     ? "transcribir"
-    : ({ escuchando: "escuchar", pensando: "pensar", hablando: "hablar", interrupcion_falsa: "hablar" } as Partial<Record<Visual, string>>)[visual];
+    : ({ listening: "escuchar", thinking: "pensar", speaking: "hablar", interrupcion_falsa: "hablar" } as Partial<Record<Visual, string>>)[visual];
   const ultimoUsuario = [...registro].reverse().find((e) => e.quien === "usuario");
   const ultimoAsistente = [...registro].reverse().find((e) => e.quien === "asistente");
   const respuestaVigente = ultimoAsistente && (!ultimoUsuario || ultimoAsistente.id > ultimoUsuario.id);
-  const despierto = ["reposo", "escuchando", "pensando", "hablando", "interrupcion_falsa"].includes(visual);
+  const despierto = ["idle", "listening", "thinking", "speaking", "interrupcion_falsa"].includes(visual);
 
   return (
     <div className="app">
@@ -149,7 +149,7 @@ export function App() {
         <button
           className="interruptor mono"
           onClick={asistente.cambiarModo}
-          aria-pressed={modo === "manos_libres"}
+          aria-pressed={modo === "hands_free"}
           title="Cambiar el Modo de escucha"
         >
           <span>Push-to-talk</span>
@@ -159,12 +159,12 @@ export function App() {
         <button
           className="boton mono callar"
           onClick={(evento) => asistente.callar(evento.timeStamp)}
-          disabled={!["hablando", "interrupcion_falsa", "pensando"].includes(visual)}
+          disabled={!["speaking", "interrupcion_falsa", "thinking"].includes(visual)}
           title="Callar (Esc)"
         >
           Callar
         </button>
-        <button className="boton mono dormir" onClick={asistente.dormir} disabled={!despierto && visual !== "despertando"}>
+        <button className="boton mono dormir" onClick={asistente.dormir} disabled={!despierto && visual !== "waking"}>
           Dormir
         </button>
         <button className="boton mono tema" onClick={cambiarTema} title="Cambiar tema (T)">
@@ -187,10 +187,10 @@ export function App() {
           ) : (
             <>
               {(manosLibres && INDICACION_MANOS_LIBRES[visual]) || INDICACION[visual]}
-              {!manosLibres && ["reposo", "pensando", "hablando"].includes(visual) && (
+              {!manosLibres && ["idle", "thinking", "speaking"].includes(visual) && (
                 <span className="solo-teclado"> · espacio</span>
               )}
-              {manosLibres && ["pensando", "hablando", "interrupcion_falsa"].includes(visual) && <span className="solo-teclado"> · esc</span>}
+              {manosLibres && ["thinking", "speaking", "interrupcion_falsa"].includes(visual) && <span className="solo-teclado"> · esc</span>}
             </>
           )}
         </div>
@@ -204,8 +204,8 @@ export function App() {
         </div>
         <Onda visual={visual} medidor={medidor} />
         <div className="frase">
-          {visual === "averia" ? (
-            <div className="averia">
+          {visual === "fault" ? (
+            <div className="fault">
               <p>{asistente.motivo}</p>
               <button className="boton mono" onClick={asistente.reintentar}>
                 Reintentar

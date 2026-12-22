@@ -276,7 +276,7 @@ button {
 
 .escenario:has(.indicador.desconectado) .onda,
 .escenario:has(.indicador.otro_dispositivo) .onda,
-.escenario:has(.indicador.dormido) .onda {
+.escenario:has(.indicador.asleep) .onda {
   color: var(--apagado);
 }
 
@@ -292,7 +292,7 @@ button {
   font-size: var(--font-size-body-s);
 }
 
-.averia p {
+.fault p {
   margin: 0 0 var(--space-2);
   color: var(--texto-2);
   font-size: var(--font-size-body);
@@ -345,11 +345,11 @@ button {
 }
 
 /* Escuchando: la luna se aparta y el sol late con la voz del usuario. */
-.indicador.escuchando .luna {
+.indicador.listening .luna {
   transform: translateX(150px);
 }
 
-.indicador.escuchando .borde {
+.indicador.listening .borde {
   opacity: 0;
 }
 
@@ -366,49 +366,49 @@ button {
 }
 
 /* Pensando: el indicador gira. */
-.indicador.pensando .giro {
+.indicador.thinking .giro {
   animation: giro 2.4s linear infinite;
 }
 
 /* Despertando (y conectando): la luna va y viene y el borde se enciende poco a poco. */
-.indicador.despertando .luna,
+.indicador.waking .luna,
 .indicador.conectando .luna {
   animation: despertar 2.4s ease-in-out infinite;
 }
 
-.indicador.despertando .borde,
+.indicador.waking .borde,
 .indicador.conectando .borde {
   animation: latir 2.4s ease-in-out infinite;
 }
 
 /* Dormido: eclipse total y apagado, sin borde. */
-.indicador.dormido .luna {
+.indicador.asleep .luna {
   transform: translateX(-33px);
   fill: var(--apagado);
 }
 
-.indicador.dormido .sol {
+.indicador.asleep .sol {
   stroke: var(--apagado);
 }
 
-.indicador.dormido .borde {
+.indicador.asleep .borde {
   opacity: 0;
 }
 
 /* Avería: el sol roto y la luna desplazada, solo en contorno. */
-.indicador.averia .sol {
+.indicador.fault .sol {
   stroke-dasharray: 3 11;
   stroke: var(--texto-2);
 }
 
-.indicador.averia .luna {
+.indicador.fault .luna {
   transform: translate(46px, 40px);
   fill: none;
   stroke: var(--texto-2);
   stroke-width: 2;
 }
 
-.indicador.averia .borde {
+.indicador.fault .borde {
   opacity: 0.35;
 }
 

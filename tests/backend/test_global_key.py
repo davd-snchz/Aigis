@@ -13,8 +13,8 @@ from tests.backend.cli import run_cli
 
 async def idle(backend):
     device = await backend.connect_device()
-    await backend.wait_for_state("despierto")
-    await wait_until(lambda: device.states()[-1:] == ["reposo"])
+    await backend.wait_for_state("awake")
+    await wait_until(lambda: device.states()[-1:] == ["idle"])
     return device
 
 
@@ -25,24 +25,24 @@ async def test_pressing_and_releasing_the_key_make_a_turn_on_the_active_device(i
         installation.create_file("control/parakeet-server.text", "qué hora es")
 
         (await backend.http.post("/api/press")).raise_for_status()
-        await wait_until(lambda: pc.states()[-1:] == ["escuchando"])
+        await wait_until(lambda: pc.states()[-1:] == ["listening"])
         (await backend.http.post("/api/release")).raise_for_status()
         await wait_until(
-            lambda: len(installation.log("chat")) == 1 and pc.states()[-1:] == ["reposo"]
+            lambda: len(installation.log("chat")) == 1 and pc.states()[-1:] == ["idle"]
         )
 
     request = installation.log("chat")[0]
     assert [(m["role"], m["content"].strip()) for m in request["messages"][1:]] == [
         ("user", "qué hora es")
     ]
-    assert pc.states()[-4:] == ["escuchando", "pensando", "hablando", "reposo"]
+    assert pc.states()[-4:] == ["listening", "thinking", "speaking", "idle"]
 
 
 def flush_notices(device) -> list:
     return [
         m
         for m in device.rtvi_messages("server-message")
-        if m.get("tipo") == "vaciar_reproduccion"
+        if m.get("type") == "flush_playback"
     ]
 
 
@@ -53,9 +53,9 @@ async def test_pressing_the_key_asks_the_client_to_flush_its_playback(installati
         (await backend.http.post("/api/press")).raise_for_status()
         await wait_until(lambda: flush_notices(pc))
         (await backend.http.post("/api/release")).raise_for_status()
-        await wait_until(lambda: pc.states()[-1:] == ["reposo"])
+        await wait_until(lambda: pc.states()[-1:] == ["idle"])
 
-    assert flush_notices(pc) == [{"tipo": "vaciar_reproduccion"}]
+    assert flush_notices(pc) == [{"type": "flush_playback"}]
 
 
 async def test_without_an_active_device_the_key_does_nothing_and_does_not_wake(installation):
@@ -65,7 +65,7 @@ async def test_without_an_active_device_the_key_does_nothing_and_does_not_wake(i
             assert response.status_code == 200
             assert response.json() == {"active_device": False}
 
-        assert (await backend.state())["state"] == "dormido"
+        assert (await backend.state())["state"] == "asleep"
         assert installation.log("start") == []
 
 
@@ -82,7 +82,7 @@ async def test_ptt_press_and_release_call_the_key_endpoints(installation):
         installation.create_file("control/parakeet-server.text", "qué hora es")
 
         press = await ptt(installation, "press")
-        await wait_until(lambda: pc.states()[-1:] == ["escuchando"])
+        await wait_until(lambda: pc.states()[-1:] == ["listening"])
         release = await ptt(installation, "release")
         await wait_until(lambda: len(installation.log("chat")) == 1)
 

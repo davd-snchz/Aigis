@@ -184,9 +184,9 @@ class Seam:
     def states(self) -> list[str]:
         """The assistant states the client has received, in order."""
         return [
-            data["estado"]
+            data["state"]
             for data in self.client_messages("server-message")
-            if data.get("tipo") == "estado"
+            if data.get("type") == "state"
         ]
 
     # What is done.
@@ -203,10 +203,10 @@ class Seam:
         )
 
     async def press(self):
-        await self.client_message("pulsar")
+        await self.client_message("press")
 
     async def release(self):
-        await self.client_message("soltar")
+        await self.client_message("release")
 
     async def start_speaking(self):
         """The mic starts sending voice (for hands-free)."""

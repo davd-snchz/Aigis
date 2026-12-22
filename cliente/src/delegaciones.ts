@@ -49,7 +49,7 @@ export function situacion(d: Delegacion): Situacion {
 }
 
 /** Cualquier `server-message` del gestor de Delegaciones: `alta`, `estado`, `anunciada`… (`src/eclipse/protocolo.py`). */
-type MensajeDeDelegacion = { tipo: "delegacion"; evento: string; delegacion: DelegacionDelServidor };
+type MensajeDeDelegacion = { type: "delegation"; event: string; delegation: DelegacionDelServidor };
 
 /**
  * La app recuerda lo que vio: el backend no guarda las Delegaciones y, si se
@@ -131,7 +131,7 @@ export function useDelegaciones(listo: boolean): Delegacion[] {
   }, [listo, recibir]);
 
   useRTVIClientEvent(RTVIEvent.ServerMessage, (datos: MensajeDeDelegacion) => {
-    if (datos?.tipo === "delegacion" && datos.delegacion) recibir(datos.delegacion.arranque, [datos.delegacion]);
+    if (datos?.type === "delegation" && datos.delegation) recibir(datos.delegation.arranque, [datos.delegation]);
   });
 
   return delegaciones;

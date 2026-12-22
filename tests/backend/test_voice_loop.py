@@ -16,10 +16,10 @@ from tests.backend.test_crashes import kill
 
 async def turn(installation, backend):
     device = await backend.connect_device()
-    await backend.wait_for_state("despierto")
-    await wait_until(lambda: device.states()[-1:] == ["reposo"])
+    await backend.wait_for_state("awake")
+    await wait_until(lambda: device.states()[-1:] == ["idle"])
     device.press()
-    await wait_until(lambda: device.states()[-1:] == ["escuchando"])
+    await wait_until(lambda: device.states()[-1:] == ["listening"])
     device.release()
     return device
 
@@ -43,7 +43,7 @@ async def test_the_llm_response_is_heard_in_the_persona_voice(installation):
     installation.create_file("control/llama-server.response", "Hola. Todo bien por aquí.")
     async with running_backend(installation) as backend:
         device = await turn(installation, backend)
-        await wait_until(lambda: device.states()[-1:] == ["reposo"] and len(installation.log("speech")) == 2)
+        await wait_until(lambda: device.states()[-1:] == ["idle"] and len(installation.log("speech")) == 2)
 
     [request] = installation.log("chat")
     assert request["messages"][0]["role"] == "system"
@@ -54,7 +54,7 @@ async def test_the_llm_response_is_heard_in_the_persona_voice(installation):
     speech = installation.log("speech")
     assert [s["input"] for s in speech] == ["Hola.", "Todo bien por aquí."]
     assert all(s["voice"] == PERSONA_VOICE and s["response_format"] == "pcm" for s in speech)
-    assert device.states()[-3:] == ["pensando", "hablando", "reposo"]
+    assert device.states()[-3:] == ["thinking", "speaking", "idle"]
     assert device.samples_with_sound > 0
 
 
@@ -63,7 +63,7 @@ async def test_while_waking_press_and_speak_do_nothing(installation):
     installation.control("llama-server", "loading")
     async with running_backend(installation) as backend:
         device = await backend.connect_device()
-        await wait_until(lambda: device.states()[-1:] == ["despertando"])
+        await wait_until(lambda: device.states()[-1:] == ["waking"])
         await wait_until(lambda: device._channel.readyState == "open")
         device.press()
         await asyncio.sleep(0.3)
@@ -71,19 +71,19 @@ async def test_while_waking_press_and_speak_do_nothing(installation):
         await asyncio.sleep(0.5)
 
         assert installation.log("transcription") == []
-        assert device.states()[-1:] == ["despertando"]
+        assert device.states()[-1:] == ["waking"]
 
 
 async def test_pressing_while_asleep_wakes(installation):
     async with running_backend(installation) as backend:
         device = await backend.connect_device()
-        await backend.wait_for_state("despierto")
+        await backend.wait_for_state("awake")
         await backend.http.post("/api/sleep")
-        await wait_until(lambda: device.states()[-1:] == ["dormido"])
+        await wait_until(lambda: device.states()[-1:] == ["asleep"])
 
         device.press()
 
-        await backend.wait_for_state("despierto")
+        await backend.wait_for_state("awake")
 
 
 async def test_if_a_server_crashes_while_it_speaks_the_turn_is_lost(installation):
@@ -92,12 +92,12 @@ async def test_if_a_server_crashes_while_it_speaks_the_turn_is_lost(installation
     installation.create_file("control/llama-server.response", phrase * 4)
     async with running_backend(installation) as backend:
         device = await turn(installation, backend)
-        await wait_until(lambda: device.states()[-1:] == ["hablando"])
+        await wait_until(lambda: device.states()[-1:] == ["speaking"])
 
         kill(installation, "parakeet-server")
-        await backend.wait_for_state("despertando")
+        await backend.wait_for_state("waking")
         # The whole response lasts more than 5 s; going quiet doesn't.
-        await wait_until(lambda: device.states()[-1:] == ["reposo"], timeout_s=1)
+        await wait_until(lambda: device.states()[-1:] == ["idle"], timeout_s=1)
         await asyncio.sleep(0.3)
         played = device.samples_with_sound
         await asyncio.sleep(1)
@@ -110,15 +110,15 @@ async def test_if_the_stt_does_not_answer_in_time_it_counts_as_a_crash(installat
     monkeypatch.setattr(deadline, "DEADLINE_S", 0.3)
     async with running_backend(installation) as backend:
         device = await backend.connect_device()
-        await backend.wait_for_state("despierto")
-        await wait_until(lambda: device.states()[-1:] == ["reposo"])
+        await backend.wait_for_state("awake")
+        await wait_until(lambda: device.states()[-1:] == ["idle"])
         installation.control("parakeet-server", "hangs")
 
         device.press()
-        await wait_until(lambda: device.states()[-1:] == ["escuchando"])
+        await wait_until(lambda: device.states()[-1:] == ["listening"])
         device.release()
 
-        await backend.wait_for_state("despertando")
+        await backend.wait_for_state("waking")
 
 
 async def test_if_the_tts_does_not_answer_in_time_it_counts_as_a_crash(installation, monkeypatch):
@@ -126,15 +126,15 @@ async def test_if_the_tts_does_not_answer_in_time_it_counts_as_a_crash(installat
     installation.create_file("control/parakeet-server.text", "hola")
     async with running_backend(installation) as backend:
         device = await backend.connect_device()
-        await backend.wait_for_state("despierto")
-        await wait_until(lambda: device.states()[-1:] == ["reposo"])
+        await backend.wait_for_state("awake")
+        await wait_until(lambda: device.states()[-1:] == ["idle"])
         installation.control("tts-server", "hangs")
 
         device.press()
-        await wait_until(lambda: device.states()[-1:] == ["escuchando"])
+        await wait_until(lambda: device.states()[-1:] == ["listening"])
         device.release()
 
-        await backend.wait_for_state("despertando")
+        await backend.wait_for_state("waking")
 
 
 async def test_if_the_llm_does_not_answer_in_time_it_counts_as_a_crash(installation, monkeypatch):
@@ -142,12 +142,12 @@ async def test_if_the_llm_does_not_answer_in_time_it_counts_as_a_crash(installat
     installation.create_file("control/parakeet-server.text", "hola")
     async with running_backend(installation) as backend:
         device = await backend.connect_device()
-        await backend.wait_for_state("despierto")
-        await wait_until(lambda: device.states()[-1:] == ["reposo"])
+        await backend.wait_for_state("awake")
+        await wait_until(lambda: device.states()[-1:] == ["idle"])
         installation.control("llama-server", "hangs")
 
         device.press()
-        await wait_until(lambda: device.states()[-1:] == ["escuchando"])
+        await wait_until(lambda: device.states()[-1:] == ["listening"])
         device.release()
 
-        await backend.wait_for_state("despertando")
+        await backend.wait_for_state("waking")

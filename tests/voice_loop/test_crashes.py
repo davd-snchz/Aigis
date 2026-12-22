@@ -11,11 +11,11 @@ async def test_the_turn_in_progress_does_not_resume_and_the_history_keeps_only_w
     voice.llm.script.append("Primera frase. Segunda frase, que ya no llega a decirse entera.")
     await voice.press()
     await voice.release()
-    await voice.wait_until(lambda: "hablando" in voice.states)
+    await voice.wait_until(lambda: "speaking" in voice.states)
     await voice.let_run(0.6)  # «Primera frase.» has already played (0.4 s)
 
     await voice.loop.lose_turn()
-    await voice.wait_until(lambda: voice.states[-1] == "reposo")
+    await voice.wait_until(lambda: voice.states[-1] == "idle")
     await voice.let_run(0.5)
 
     user, assistant = voice.history

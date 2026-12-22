@@ -16,10 +16,10 @@ Wait = Callable[[float], Awaitable[None]]
 
 
 class State(StrEnum):
-    ASLEEP = "dormido"
-    WAKING = "despertando"
-    AWAKE = "despierto"
-    FAULT = "averia"
+    ASLEEP = "asleep"
+    WAKING = "waking"
+    AWAKE = "awake"
+    FAULT = "fault"
 
 
 @dataclass(frozen=True)

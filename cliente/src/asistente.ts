@@ -21,12 +21,12 @@ const PROCESADO_DEL_MICRO: MediaTrackConstraints = {
 export type Conexion = "desconectado" | "conectando" | "conectado";
 
 /** El Modo de escucha. Se recuerda entre visitas y se le dice al backend al conectar y al cambiarlo. */
-export type Modo = "push_to_talk" | "manos_libres";
+export type Modo = "push_to_talk" | "hands_free";
 
 const CLAVE_DEL_MODO = "modo";
 
 /** Lo que manda el backend en un `server-message` con el estado del asistente. */
-type MensajeDeEstado = { tipo: "estado"; estado: string; motivo?: string };
+type MensajeDeEstado = { type: "state"; state: string; reason?: string };
 
 /**
  * Los otros `server-message` del backend (su forma está en `src/eclipse/protocolo.py`): el Turno del asistente interrumpido tal
@@ -36,30 +36,30 @@ type MensajeDeEstado = { tipo: "estado"; estado: string; motivo?: string };
  */
 type MensajeDelServidor =
   | MensajeDeEstado
-  | { tipo: "corte"; texto: string }
-  | { tipo: "union"; texto: string }
-  | { tipo: "posible_interrupcion"; ganancia: number }
-  | { tipo: "recuperar_volumen" }
+  | { type: "cut"; text: string }
+  | { type: "merge"; text: string }
+  | { type: "possible_interruption"; gain: number }
+  | { type: "restore_volume" }
   /** Otro dispositivo ha tomado la conversación: el backend cierra esta conexión. */
-  | { tipo: "otro_dispositivo" }
+  | { type: "other_device" }
   /** Se ha pulsado la tecla global de push-to-talk: la voz se calla aquí, como al pulsar en la app. */
-  | { tipo: "vaciar_reproduccion" };
+  | { type: "flush_playback" };
 
 /** Lo que muestran el indicador y la palabra del estado. */
 export type Visual =
   | "desconectado"
   | "otro_dispositivo"
   | "conectando"
-  | "dormido"
-  | "despertando"
-  | "averia"
-  | "reposo"
-  | "escuchando"
-  | "pensando"
-  | "hablando"
+  | "asleep"
+  | "waking"
+  | "fault"
+  | "idle"
+  | "listening"
+  | "thinking"
+  | "speaking"
   | "interrupcion_falsa";
 
-const VISUALES = new Set<string>(["dormido", "despertando", "averia", "reposo", "escuchando", "pensando", "hablando"]);
+const VISUALES = new Set<string>(["asleep", "waking", "fault", "idle", "listening", "thinking", "speaking"]);
 
 /**
  * Latencias de un Turno, medidas con el reloj del propio cliente: desde que se
@@ -121,7 +121,7 @@ export function useAsistente() {
   /** El backend ya atiende mensajes del cliente (`bot-ready`). */
   const [listo, setListo] = useState(false);
   const [modo, setModo] = useState<Modo>(() =>
-    localStorage.getItem(CLAVE_DEL_MODO) === "manos_libres" ? "manos_libres" : "push_to_talk",
+    localStorage.getItem(CLAVE_DEL_MODO) === "hands_free" ? "hands_free" : "push_to_talk",
   );
   const [servidor, setServidor] = useState<MensajeDeEstado | null>(null);
   const [pulsado, setPulsado] = useState(false);
@@ -237,13 +237,13 @@ export function useAsistente() {
   // El backend aplica el Modo en el acto, sin reconectar; cada conexión nueva empieza en push-to-talk.
   useEffect(() => {
     localStorage.setItem(CLAVE_DEL_MODO, modo);
-    if (cliente && listo) cliente.sendClientMessage("modo", { modo });
+    if (cliente && listo) cliente.sendClientMessage("mode", { mode: modo });
   }, [cliente, listo, modo]);
 
   const cambiarModo = useCallback(() => {
     if (pulsadoRef.current) return;
     activarAudio();
-    setModo((m) => (m === "manos_libres" ? "push_to_talk" : "manos_libres"));
+    setModo((m) => (m === "hands_free" ? "push_to_talk" : "hands_free"));
   }, [activarAudio]);
 
   // Abrir la app es conectarse: si el asistente estaba Dormido, Despierta.
@@ -270,62 +270,62 @@ export function useAsistente() {
     medidor.escuchar("voz", pista);
   });
   useRTVIClientEvent(RTVIEvent.ServerMessage, (datos: MensajeDelServidor) => {
-    if (datos?.tipo === "otro_dispositivo") {
+    if (datos?.type === "other_device") {
       setEnOtroDispositivo(true);
       return;
     }
-    if (datos?.tipo === "vaciar_reproduccion") {
+    if (datos?.type === "flush_playback") {
       // La tecla global abre un Turno nuevo: lo que llegue ya no es del anterior.
       interrumpirEnLocal(performance.now());
       marcas.current = {};
       usuarioActual.current = asistenteActual.current = null;
       return;
     }
-    if (datos?.tipo === "corte") {
+    if (datos?.type === "cut") {
       // La app mostraba las frases según se generaban: se quedan solo las dichas.
       setRegistro((r) => {
         const ultima = r[r.length - 1];
         if (ultima?.quien !== "asistente") return r;
-        return datos.texto ? [...r.slice(0, -1), { ...ultima, texto: datos.texto }] : r.slice(0, -1);
+        return datos.text ? [...r.slice(0, -1), { ...ultima, texto: datos.text }] : r.slice(0, -1);
       });
       return;
     }
-    if (datos?.tipo === "union") {
+    if (datos?.type === "merge") {
       setRegistro((r) => unirAlTurnoAnterior(r, (id) => (usuarioActual.current = id)));
       return;
     }
-    if (datos?.tipo === "posible_interrupcion") {
-      altavoz.atenuar(datos.ganancia);
+    if (datos?.type === "possible_interruption") {
+      altavoz.atenuar(datos.gain);
       setDecidiendo(true);
       const { inicioDeVoz } = medidor;
       if (inicioDeVoz !== undefined) apuntarEnLaRespuesta({ bajada: (performance.now() - inicioDeVoz) / 1000 });
       return;
     }
-    if (datos?.tipo === "recuperar_volumen") {
+    if (datos?.type === "restore_volume") {
       altavoz.recuperar();
       setDecidiendo(false);
       const { ultimaVoz } = medidor;
       if (ultimaVoz !== undefined) apuntarEnLaRespuesta({ recuperacion: (performance.now() - ultimaVoz) / 1000 });
       return;
     }
-    if (datos?.tipo !== "estado") return;
+    if (datos?.type !== "state") return;
     const anterior = estadoAnterior.current;
-    estadoAnterior.current = datos.estado;
+    estadoAnterior.current = datos.state;
     setServidor(datos);
     // Se ha decidido: o era una Interrupción (escuchando) o el asistente ha acabado.
-    if (datos.estado !== "hablando") setDecidiendo(false);
-    if (modoRef.current === "manos_libres") {
+    if (datos.state !== "speaking") setDecidiendo(false);
+    if (modoRef.current === "hands_free") {
       // Sin pulsar ni soltar: el Turno empieza al oír la voz y acaba al decidirlo el servidor.
-      if (datos.estado === "escuchando" && anterior !== "escuchando") {
+      if (datos.state === "listening" && anterior !== "listening") {
         // Hablar encima es una Interrupción, como pulsar.
-        if (anterior === "hablando" || anterior === "pensando") tachar();
+        if (anterior === "speaking" || anterior === "thinking") tachar();
         marcas.current = {};
         usuarioActual.current = asistenteActual.current = null;
-      } else if (anterior === "escuchando" && datos.estado === "pensando") {
+      } else if (anterior === "listening" && datos.state === "thinking") {
         marcas.current = { soltar: performance.now() };
       }
     }
-    if (datos.estado !== "escuchando" && datos.estado !== "pensando" && datos.estado !== "hablando") {
+    if (datos.state !== "listening" && datos.state !== "thinking" && datos.state !== "speaking") {
       // Fin del Turno (o pulsar y soltar sin decir nada): no hay más que esperar.
       setTranscribiendo(false);
       if (marcas.current.audio === undefined && marcas.current.aviso !== undefined) {
@@ -371,10 +371,10 @@ export function useAsistente() {
    */
   const interrumpirEnLocal = useCallback(
     (instante: number) => {
-      const estado = servidor?.estado;
+      const estado = servidor?.state;
       altavoz.reanudar();
-      altavoz.callar(instante, estado === "hablando");
-      if (estado === "hablando" || estado === "pensando") tachar();
+      altavoz.callar(instante, estado === "speaking");
+      if (estado === "speaking" || estado === "thinking") tachar();
     },
     [altavoz, servidor, tachar],
   );
@@ -387,7 +387,7 @@ export function useAsistente() {
     setPulsado(true);
     marcas.current = {};
     usuarioActual.current = asistenteActual.current = null;
-    cliente.sendClientMessage("pulsar");
+    cliente.sendClientMessage("press");
   }, [cliente, conexion, medidor, interrumpirEnLocal]);
 
   /** Callar: la misma Interrupción que pulsar, sin Turno del usuario. */
@@ -395,7 +395,7 @@ export function useAsistente() {
     (instante = performance.now()) => {
       if (!cliente || conexion !== "conectado") return;
       interrumpirEnLocal(instante);
-      cliente.sendClientMessage("callar");
+      cliente.sendClientMessage("hush");
     },
     [cliente, conexion, interrumpirEnLocal],
   );
@@ -405,25 +405,25 @@ export function useAsistente() {
     pulsadoRef.current = false;
     setPulsado(false);
     marcas.current = { soltar: performance.now() };
-    if (servidor?.estado === "reposo" || servidor?.estado === "escuchando" || servidor?.estado === "hablando" || servidor?.estado === "pensando") {
+    if (servidor?.state === "idle" || servidor?.state === "listening" || servidor?.state === "speaking" || servidor?.state === "thinking") {
       setTranscribiendo(true);
     }
-    cliente.sendClientMessage("soltar");
+    cliente.sendClientMessage("release");
   }, [cliente, servidor]);
 
   /** En manos libres no se pulsa para hablar, pero pulsar estando Dormido sigue despertándolo. */
   const despertar = useCallback(() => {
     if (!cliente || !listo) return;
-    cliente.sendClientMessage("pulsar");
-    cliente.sendClientMessage("soltar");
+    cliente.sendClientMessage("press");
+    cliente.sendClientMessage("release");
   }, [cliente, listo]);
 
   const dormir = useCallback(() => void fetch("/api/sleep", { method: "POST" }), []);
   const reintentar = useCallback(() => void fetch("/api/retry", { method: "POST" }), []);
 
   let visual: Visual = conexion === "conectado" ? "conectando" : conexion;
-  if (conexion === "conectado" && servidor && VISUALES.has(servidor.estado)) visual = servidor.estado as Visual;
-  if (visual === "hablando" && decidiendo) visual = "interrupcion_falsa";
+  if (conexion === "conectado" && servidor && VISUALES.has(servidor.state)) visual = servidor.state as Visual;
+  if (visual === "speaking" && decidiendo) visual = "interrupcion_falsa";
   if (enOtroDispositivo) visual = "otro_dispositivo";
 
   return {
@@ -433,7 +433,7 @@ export function useAsistente() {
     cambiarModo,
     visual,
     audioBloqueado,
-    motivo: servidor?.motivo,
+    motivo: servidor?.reason,
     pulsado,
     transcribiendo,
     tachado,

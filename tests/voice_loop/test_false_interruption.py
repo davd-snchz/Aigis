@@ -11,17 +11,17 @@ def _notices(voice, type: str) -> list[dict]:
     return [
         data
         for data in voice.client_messages("server-message")
-        if data.get("tipo") == type
+        if data.get("type") == type
     ]
 
 
 async def _speaking_in_hands_free(voice, response: str = RESPONSE):
     """The assistant has been speaking for a moment, in hands-free."""
-    await voice.client_message("modo", {"modo": "manos_libres"})
+    await voice.client_message("mode", {"mode": "hands_free"})
     voice.tts.seconds_per_word = 0.2
     voice.llm.script.append(response)
     await voice.say("cuéntame algo")
-    await voice.wait_until(lambda: "hablando" in voice.states)
+    await voice.wait_until(lambda: "speaking" in voice.states)
     await voice.let_run(0.2)
 
 
@@ -29,14 +29,14 @@ async def test_voice_while_it_speaks_warns_of_a_possible_interruption_and_the_as
     await _speaking_in_hands_free(voice)
 
     await voice.start_speaking()
-    await voice.wait_until(lambda: _notices(voice, "posible_interrupcion"))
+    await voice.wait_until(lambda: _notices(voice, "possible_interruption"))
     await voice.let_run(0.8)
 
-    assert _notices(voice, "posible_interrupcion") == [
-        {"tipo": "posible_interrupcion", "ganancia": 0.2}
+    assert _notices(voice, "possible_interruption") == [
+        {"type": "possible_interruption", "gain": 0.2}
     ]
-    assert voice.states[-1] == "hablando"
-    assert _notices(voice, "corte") == []
+    assert voice.states[-1] == "speaking"
+    assert _notices(voice, "cut") == []
 
 
 async def test_an_stt_word_confirms_the_interruption_and_the_turn_ends_with_the_cut_mark(voice):
@@ -58,12 +58,12 @@ async def test_speaking_on_past_the_continuous_voice_limit_confirms_the_interrup
     await _speaking_in_hands_free(voice)
 
     await voice.start_speaking()
-    await voice.wait_until(lambda: _notices(voice, "posible_interrupcion"))
+    await voice.wait_until(lambda: _notices(voice, "possible_interruption"))
     await voice.let_run(1.2)
-    assert _notices(voice, "corte") == []
+    assert _notices(voice, "cut") == []
 
-    await voice.wait_until(lambda: _notices(voice, "corte"), timeout=0.6)
-    assert voice.states[-1] == "escuchando"
+    await voice.wait_until(lambda: _notices(voice, "cut"), timeout=0.6)
+    assert voice.states[-1] == "listening"
     assert voice.history[1]["content"].endswith("—")
 
 
@@ -71,15 +71,15 @@ async def test_a_segment_without_words_restores_the_volume_and_the_assistant_fin
     await _speaking_in_hands_free(voice)
 
     await voice.say("")  # a cough
-    await voice.wait_until(lambda: _notices(voice, "recuperar_volumen"))
-    assert voice.states[-1] == "hablando"
+    await voice.wait_until(lambda: _notices(voice, "restore_volume"))
+    assert voice.states[-1] == "speaking"
 
-    await voice.wait_until(lambda: voice.states[-1] == "reposo", timeout=8)
+    await voice.wait_until(lambda: voice.states[-1] == "idle", timeout=8)
     assert voice.history == [
         {"role": "user", "content": "cuéntame algo"},
         {"role": "assistant", "content": RESPONSE},
     ]
-    assert _notices(voice, "corte") == []
+    assert _notices(voice, "cut") == []
     assert len(voice.llm_requests) == 1
 
 
@@ -98,5 +98,5 @@ async def test_if_the_assistant_finishes_while_deciding_its_turn_stays_whole_and
         {"role": "user", "content": "y otra cosa"},
         {"role": "assistant", "content": "Claro, dime."},
     ]
-    assert _notices(voice, "corte") == []
-    assert _notices(voice, "recuperar_volumen") == [{"tipo": "recuperar_volumen"}]
+    assert _notices(voice, "cut") == []
+    assert _notices(voice, "restore_volume") == [{"type": "restore_volume"}]

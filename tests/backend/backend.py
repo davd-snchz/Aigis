@@ -117,10 +117,10 @@ class Device:
         self._send("client-message", {"t": type, "d": data or {}})
 
     def press(self) -> None:
-        self.client_message("pulsar")
+        self.client_message("press")
 
     def release(self) -> None:
-        self.client_message("soltar")
+        self.client_message("release")
 
     def rtvi_messages(self, type: str) -> list:
         """The `data` field of the RTVI messages of one type."""
@@ -141,9 +141,9 @@ class Device:
     def states(self) -> list[str]:
         """The assistant states that have arrived over RTVI, in order."""
         return [
-            m["data"]["estado"]
+            m["data"]["state"]
             for m in self.messages
-            if m.get("type") == "server-message" and m["data"].get("tipo") == "estado"
+            if m.get("type") == "server-message" and m["data"].get("type") == "state"
         ]
 
 
