@@ -1,37 +1,37 @@
-# Marca
+# Brand
 
-La marca personal de David no se copia aquí: vive en la carpeta `brand/` del repo
-[davd-snchz/my-space-base](https://github.com/davd-snchz/my-space-base/tree/5fe4bc906656eaa32cc33bc1129dad1d5b4aee65/brand),
-que es la fuente de verdad. La página [davdsanchz.es/brand](https://davdsanchz.es/brand)
-se genera desde esa carpeta (sistema v0.4, dirección «D2 · Source × Eclipse, textured day»).
+David's personal brand isn't copied here: it lives in the `brand/` folder of the
+[davd-snchz/my-space-base](https://github.com/davd-snchz/my-space-base/tree/5fe4bc906656eaa32cc33bc1129dad1d5b4aee65/brand)
+repo, which is the source of truth. The [davdsanchz.es/brand](https://davdsanchz.es/brand) page
+is generated from that folder (system v0.4, direction «D2 · Source × Eclipse, textured day»).
 
-Enlace fijado al commit `5fe4bc9` (2026-12-16). El cliente la usa como submódulo
-(`vendor/my-space-base`), fijado al mismo commit. Si la marca cambia, mueve el
-submódulo y actualiza el enlace en el mismo commit; no copies ficheros a este repo. En local está en `~/codes/my-space-base/brand/`.
+Link pinned to commit `5fe4bc9` (2026-12-16). The client uses it as a submodule
+(`vendor/my-space-base`), pinned to the same commit. If the brand changes, move the
+submodule and update the link in the same commit; don't copy files into this repo. Locally it is at `~/codes/my-space-base/brand/`.
 
-## Qué hay en cada fichero
+## What is in each file
 
-| Fichero | Contenido | Para qué sirve en Eclipse |
+| File | Content | What it is for in Eclipse |
 |---|---|---|
-| `vision.md` | El mito (Luna = luz prestada, Sol = luz propia, eclipse), la audiencia, la dirección visual, la textura («textured day») y el movimiento del cursor «Orbit». | La app y la Persona |
-| `voice.md` | El tono: limpio, elevado y con perspectiva. Vocabulario que se usa y que se evita, con ejemplos. **Está escrito en inglés.** | La Persona |
-| `tokens.json` | Los tokens de diseño: `color`, `role`, `font`, `space`, `radius`, `border`, `texture`, `motion`, `mark`. | La app (el CSS sale de aquí) |
-| `specs.md` | Tamaños y reglas de cada pieza (avatar, banners, OG, favicon…). | El favicon y los iconos de la PWA |
-| `profiles.md` | Los textos de LinkedIn, X, etc. | El rebranding a Eclipse |
-| `assets/mark-eclipse-{light,dark,small}.svg` | La marca (el eclipse). `small` es para tamaños de 24 px o menos. | El icono de la app |
-| `templates/` | Scripts que generan las piezas en PNG. | El rebranding |
+| `vision.md` | The myth (Moon = borrowed light, Sun = own light, eclipse), the audience, the visual direction, the texture («textured day») and the «Orbit» cursor motion. | The app and the Persona |
+| `voice.md` | The tone: clean, elevated and with perspective. Vocabulary that is used and avoided, with examples. **It is written in English.** | The Persona |
+| `tokens.json` | The design tokens: `color`, `role`, `font`, `space`, `radius`, `border`, `texture`, `motion`, `mark`. | The app (the CSS comes from here) |
+| `specs.md` | Sizes and rules for each piece (avatar, banners, OG, favicon…). | The favicon and the PWA icons |
+| `profiles.md` | The texts for LinkedIn, X, etc. | The rebranding to Eclipse |
+| `assets/mark-eclipse-{light,dark,small}.svg` | The mark (the eclipse). `small` is for sizes of 24 px or less. | The app's icon |
+| `templates/` | Scripts that generate the pieces as PNG. | The rebranding |
 
-## Lo esencial, en resumen
+## The essentials, in short
 
-- Paleta: negro `#0A0A0A`, blanco `#FFFFFF` y un único acento, el rojo eclipse `#6B1F17`, solo para detalles (3–5 %). Nunca texto rojo sobre negro.
-- Tipografía: Geist (texto), Instrument Serif en cursiva (una palabra o frase por titular) y Geist Mono (metadatos).
-- Modo claro por defecto. El negro se reserva para las secciones «frías».
-- La textura nunca toca el texto.
+- Palette: black `#0A0A0A`, white `#FFFFFF` and a single accent, eclipse red `#6B1F17`, only for details (3–5 %). Never red text on black.
+- Typography: Geist (text), Instrument Serif in italics (one word or phrase per headline) and Geist Mono (metadata).
+- Light mode by default. Black is reserved for the «cold» sections.
+- The texture never touches the text.
 
-Los valores exactos están en `tokens.json`. Este resumen no los sustituye.
+The exact values are in `tokens.json`. This summary doesn't replace them.
 
-## Exploraciones en claude.ai
+## Explorations on claude.ai
 
-Los artefactos de diseño «Own light: visual directions», «Cursor: three directions»
-y «Section texture: alternatives to shards» fueron la exploración que llevó a la v0.4.
-Lo que se decidió en ellos ya está en `brand/`, así que no se archivan aquí.
+The design artifacts «Own light: visual directions», «Cursor: three directions»
+and «Section texture: alternatives to shards» were the exploration that led to v0.4.
+What was decided in them is already in `brand/`, so they aren't archived here.
