@@ -1,0 +1,58 @@
+# Aigis en un contenedor: `docker compose up -d`. Instrucciones en despliegue/README.md.
+#
+# Se interpola con el entorno de quien lanza `docker compose` (HOME) y con `.env`
+# (AIGIS_UID, AIGIS_GID, AIGIS_RENDER_GID, opcionales).
+
+services:
+  aigis:
+    build: .
+    image: aigis:local
+    container_name: aigis
+    # Arranca con el demonio de Docker tras reiniciar el PC (salvo que lo pararas tú).
+    restart: unless-stopped
+    # tini como PID 1: reenvía SIGTERM al backend y recoge huérfanos. Los servidores de
+    # modelos mueren con el backend por PR_SET_PDEATHSIG, y con él el contenedor.
+    init: true
+    # El tiempo de descargar los modelos al parar (SIGTERM y, a los 5 s, SIGKILL a cada servidor).
+    stop_grace_period: 30s
+    # Red del host: el backend sigue en 127.0.0.1:8000 (para `tailscale serve`) y el
+    # audio WebRTC (UDP en puertos efímeros) va directo por la IP 100.x de la tailnet,
+    # sin STUN ni TURN. Los servidores de modelos escuchan en 127.0.0.1:8081-8083 del host.
+    network_mode: host
+    # El usuario del host: los montajes son suyos.
+    user: "${AIGIS_UID:-1000}:${AIGIS_GID:-1000}"
+    # GPU por Vulkan (RADV). /dev/kfd no hace falta: es de ROCm.
+    devices:
+      - /dev/dri:/dev/dri
+    # El grupo `render` del host (`getent group render`), por si sus nodos no son 0666.
+    group_add:
+      - "${AIGIS_RENDER_GID:-987}"
+    # Secretos (ANTHROPIC_API_KEY): solo en tiempo de ejecución, nunca en la imagen.
+    env_file: .env
+    environment:
+      # El mismo HOME que en el host, para que los `~/...` de config.toml apunten a los montajes.
+      HOME: ${HOME}
+    # HOME escribible y efímero (lo usa Claude Code, el Agente delegado). Los montajes
+    # de abajo quedan encima.
+    tmpfs:
+      - ${HOME}:uid=${AIGIS_UID:-1000},gid=${AIGIS_GID:-1000},mode=0700
+    volumes:
+      # Configuración y Persona del repo: se editan sin reconstruir (pero sí reiniciando).
+      - ./config.toml:/app/config.toml:ro
+      - ./persona:/app/persona:ro
+      # Binarios y modelos de config.toml, en sus mismas rutas (los RUNPATH son absolutos).
+      # Si config.toml apunta a otra ruta (p. ej. el TTS 1.7B en ~/bench/tts), añádela aquí.
+      - ${HOME}/llama.cpp/build:${HOME}/llama.cpp/build:ro
+      - ${HOME}/bench/parakeet.cpp/build:${HOME}/bench/parakeet.cpp/build:ro
+      - ${HOME}/qwentts.cpp/build:${HOME}/qwentts.cpp/build:ro
+      - ${HOME}/models:${HOME}/models:ro
+    # Logs a journald: `journalctl -t aigis -f` (o `docker compose logs -f`).
+    logging:
+      driver: journald
+      options:
+        tag: aigis
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/estado"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
