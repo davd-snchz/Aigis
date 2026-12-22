@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 
-export type Tema = "oscuro" | "claro";
+export type Tema = "dark" | "light";
 
-const CLAVE = "tema";
+const CLAVE = "theme";
 
 /** El tema de la app: oscuro por defecto; el botón y la tecla T pasan al otro. Se recuerda. */
 export function useTema(): [Tema, () => void] {
   const [tema, setTema] = useState<Tema>(() =>
-    localStorage.getItem(CLAVE) === "claro" ? "claro" : "oscuro",
+    localStorage.getItem(CLAVE) === "light" ? "light" : "dark",
   );
-  const cambiar = useCallback(() => setTema((t) => (t === "oscuro" ? "claro" : "oscuro")), []);
+  const cambiar = useCallback(() => setTema((t) => (t === "dark" ? "light" : "dark")), []);
 
   useEffect(() => {
     localStorage.setItem(CLAVE, tema);
-    document.documentElement.dataset.tema = tema;
+    document.documentElement.dataset.theme = tema;
   }, [tema]);
 
   useEffect(() => {

@@ -168,8 +168,8 @@ export function App() {
           Dormir
         </button>
         <button className="boton mono tema" onClick={cambiarTema} title="Cambiar tema (T)">
-          {tema === "oscuro" ? <IconoSol /> : <IconoLuna />}
-          <span>{tema === "oscuro" ? "Claro" : "Oscuro"}</span>
+          {tema === "dark" ? <IconoSol /> : <IconoLuna />}
+          <span>{tema === "dark" ? "Claro" : "Oscuro"}</span>
         </button>
       </header>
 

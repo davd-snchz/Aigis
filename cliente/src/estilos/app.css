@@ -9,7 +9,7 @@
 
 /* Oscuro (por defecto): la sección «fría» de la marca. */
 :root,
-:root[data-tema="oscuro"] {
+:root[data-theme="dark"] {
   color-scheme: dark;
   --fondo: var(--role-bg-cold);
   --texto: var(--role-text-on-cold);
@@ -20,7 +20,7 @@
   --apagado: color-mix(in srgb, var(--color-paper) 22%, var(--color-ink));
 }
 
-:root[data-tema="claro"] {
+:root[data-theme="light"] {
   color-scheme: light;
   --fondo: var(--role-bg);
   --texto: var(--role-text);
@@ -88,7 +88,7 @@ button {
   grid-template-rows: auto 1fr;
 }
 
-:root[data-tema="claro"] .app::before {
+:root[data-theme="light"] .app::before {
   content: "";
   position: absolute;
   inset: 0;

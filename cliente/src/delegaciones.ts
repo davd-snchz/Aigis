@@ -55,7 +55,7 @@ type MensajeDeDelegacion = { type: "delegation"; event: string; delegation: Dele
  * La app recuerda lo que vio: el backend no guarda las Delegaciones y, si se
  * reinicia, las pierde. Así puede mostrar como canceladas las que estaban en curso.
  */
-const CLAVE = "delegaciones";
+const CLAVE = "delegations";
 
 /** Las terminadas más antiguas se olvidan: solo se guardan las últimas. */
 const MAXIMO = 30;

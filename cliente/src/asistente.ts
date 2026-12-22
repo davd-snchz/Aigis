@@ -23,7 +23,7 @@ export type Conexion = "desconectado" | "conectando" | "conectado";
 /** El Modo de escucha. Se recuerda entre visitas y se le dice al backend al conectar y al cambiarlo. */
 export type Modo = "push_to_talk" | "hands_free";
 
-const CLAVE_DEL_MODO = "modo";
+const CLAVE_DEL_MODO = "mode";
 
 /** Lo que manda el backend en un `server-message` con el estado del asistente. */
 type MensajeDeEstado = { type: "state"; state: string; reason?: string };
