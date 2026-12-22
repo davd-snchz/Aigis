@@ -1,4 +1,8 @@
-# Aigis
+# Eclipse
+
+## Language
+
+- Code, docs, commits (scopes included) and new issues in English; the product's language (persona, spoken and UI text) stays Spanish.
 
 ## Commits
 
