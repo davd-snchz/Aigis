@@ -30,13 +30,18 @@ y los binarios y modelos de `config.toml` ya en el host.
 
 ```bash
 git submodule update --init           # la marca, que necesita el build del cliente
-cp .env.example .env                  # y rellena ANTHROPIC_API_KEY
+claude setup-token                    # con la suscripción: imprime el token
+cp .env.example .env                  # y rellena CLAUDE_CODE_OAUTH_TOKEN (o ANTHROPIC_API_KEY)
 docker compose up -d --build
 curl -s http://127.0.0.1:8000/api/estado     # {"estado":"dormido",...}
 ```
 
-Si tu usuario no es el 1000:1000, o el grupo `render` no es el 987, ajústalo en `.env`
-(ver `.env.example`). `id` y `getent group render` te dan los números.
+Si tu usuario no es el 1000:1000, el grupo `render` no es el 987 o el grupo `systemd-journal` no es el
+981, ajústalo en `.env` (ver `.env.example`). `id`, `getent group render` y
+`getent group systemd-journal` te dan los números.
+
+El Agente delegado lee el journal del host con `journalctl` (montado de solo lectura): «pídele a Claude
+que revise los logs» funciona desde el contenedor. Cualquier otro comando de shell se le deniega.
 
 Arranca Dormido. Al abrir la app se lanzan los tres servidores en la GPU. Tras 10 minutos sin
 dispositivo, o con `uv run aigis dormir` desde el host, se descargan.
@@ -59,6 +64,7 @@ La app queda en `https://<máquina>.<tailnet>.ts.net:8443`. En el propio PC vale
 |---|---|
 | Ver los logs (van a journald) | `journalctl -t aigis -f` o `docker compose logs -f` |
 | Aplicar un cambio de `config.toml` o de `persona/` | `docker compose restart` |
+| Aplicar un cambio de `.env` (p. ej. un token nuevo) | `docker compose up -d` (recrea el contenedor; `restart` no relee `.env`) |
 | Aplicar un cambio de código o del cliente | `docker compose up -d --build` |
 | Pararlo (no vuelve a arrancar al reiniciar) | `docker compose stop`; para volver, `docker compose start` |
 | Quitarlo | `docker compose down` |

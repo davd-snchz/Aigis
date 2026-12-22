@@ -15,8 +15,15 @@ uv run pytest                                 # tests, sin GPU
 ```
 
 - La configuración vive en [`config.toml`](config.toml), en la raíz.
-- Los secretos (`ANTHROPIC_API_KEY`) van solo en variables de entorno; ver [`.env.example`](.env.example).
+- Los secretos van solo en variables de entorno; ver [`.env.example`](.env.example).
   Por ejemplo: `uv run --env-file .env aigis validar-config`.
+- El Agente delegado `claude` usa la credencial de `[agente_delegado] credencial`, y solo le llega esa:
+  - `"suscripcion"` (Pro/Max): `CLAUDE_CODE_OAUTH_TOKEN`. Se genera una vez con `claude setup-token`
+    (abre el navegador para iniciar sesión e imprime un token que vale un año).
+  - `"api_key"`: `ANTHROPIC_API_KEY`, de la Claude Console.
+
+  `max_turns` y `max_budget_usd` valen en los dos modos; con la suscripción, el presupuesto es un tope de
+  esfuerzo que protege el límite de uso. Si el límite se agota, la Delegación falla y se anuncia.
 - `uv run aigis servir` arranca el backend en `http://127.0.0.1:8000`, Dormido. Al conectar un dispositivo
   lanza los servidores de modelos de `config.toml` y los Despierta; `uv run aigis dormir` los descarga.
 - Cada alternativa de modelo es un único valor de `config.toml`: el `modelo` de `[llm.servidor]`
@@ -54,7 +61,7 @@ pulsar, la voz se calla en él y empieza tu Turno; al soltar, termina. Sin Dispo
 (no Despierta al asistente). Si el backend no está, el fallo solo queda en el log.
 
 El contrato son dos endpoints locales del backend, `POST /api/pulsar` y `POST /api/soltar`, envueltos en
-`aigis ptt press|release`. `ptt` solo lee `[web]` de `config.toml`: no necesita `ANTHROPIC_API_KEY`. En los
+`aigis ptt press|release`. `ptt` solo lee `[web]` de `config.toml`: no necesita la credencial de Claude. En los
 binds, usa la ruta absoluta del binario (`.venv/bin/aigis` tras `uv sync`) y `--config` con la ruta absoluta.
 
 ### Hyprland, KDE y GNOME (48 o posterior): portal GlobalShortcuts
