@@ -1,15 +1,15 @@
-"""El desglose de latencia de Pipecat queda en el log en cada Turno."""
+"""Pipecat's latency breakdown is left in the log at every Turn."""
 
 
-async def test_cada_turno_deja_en_el_log_su_desglose_de_latencia(voz, registro):
-    for frase in ("hola", "¿qué tal?"):
-        voz.stt.script.append(frase)
-        voz.llm.script.append("Bien.")
-        await voz.pulsar()
-        await voz.soltar()
-        await voz.esperar(lambda: voz.estados[-1:] == ["reposo"] and voz.tts.texts[-1:] == ["Bien."])
-        voz.tts.texts.clear()
+async def test_each_turn_leaves_its_latency_breakdown_in_the_log(voice, log):
+    for phrase in ("hola", "¿qué tal?"):
+        voice.stt.script.append(phrase)
+        voice.llm.script.append("Bien.")
+        await voice.press()
+        await voice.release()
+        await voice.wait_until(lambda: voice.states[-1:] == ["reposo"] and voice.tts.texts[-1:] == ["Bien."])
+        voice.tts.texts.clear()
 
-    desgloses = [m for m in registro if m.startswith("Latencia del Turno")]
-    assert len(desgloses) == 2
-    assert all("LLM" in d and "TOTAL" in d for d in desgloses)
+    breakdowns = [m for m in log if m.startswith("Latencia del Turno")]
+    assert len(breakdowns) == 2
+    assert all("LLM" in b and "TOTAL" in b for b in breakdowns)

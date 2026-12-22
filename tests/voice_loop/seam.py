@@ -1,10 +1,10 @@
-"""Utilidades de la costura 1, al estilo de las de Pipecat (`pipecat.tests.utils`).
+"""Seam 1 utilities, in the style of Pipecat's (`pipecat.tests.utils`).
 
-`Costura` arranca el Bucle de voz que monta la fábrica de producción sobre un
-transporte falso. Se actúa por el borde del transporte (mensajes RTVI del
-cliente, frames de entrada) y se observa lo que sale: el texto que llega al TTS
-falso, los mensajes RTVI hacia el cliente, las peticiones al LLM falso y el
-historial. Los guiones de los adaptadores falsos se fijan desde el test.
+`Seam` starts the Voice loop built by the production factory over a fake
+transport. It acts at the transport's edge (the client's RTVI messages, input
+frames) and observes what comes out: the text reaching the fake TTS, the RTVI
+messages to the client, the requests to the fake LLM and the history. The fake
+adapters' scripts are set from the test.
 """
 
 import asyncio
@@ -31,62 +31,62 @@ from pipecat.workers.runner import WorkerRunner
 
 from eclipse.adapters.fakes import (
     FakeDelegatedAgent,
-    FakeTurnAnalyzer,
     FakeLlm,
     FakeStt,
     FakeTts,
+    FakeTurnAnalyzer,
     FakeVad,
 )
-from eclipse.voice_loop import build_voice_loop
 from eclipse.config import Config
 from eclipse.delegation import DelegationManager, create_delegated_agent
+from eclipse.voice_loop import build_voice_loop
 
-TROZO_DE_MICRO_S = 0.02
-"""El micro falso manda silencio en trozos de 20 ms, como una pista WebRTC."""
+MIC_CHUNK_S = 0.02
+"""The fake mic sends silence in 20 ms chunks, like a WebRTC track."""
 
 
-class _EntradaFalsa(BaseInputTransport):
-    """Un micro siempre abierto a tiempo real, como el del navegador.
+class _FakeInput(BaseInputTransport):
+    """A mic that is always open, in real time, like the browser's.
 
-    Manda silencio, o voz (un tono) mientras `hablando`.
+    It sends silence, or voice (a tone) while `speaking`.
     """
 
-    hablando = False
+    speaking = False
 
     async def start(self, frame: StartFrame):
         await super().start(frame)
         await self.set_transport_ready(frame)
-        self._micro = self.create_task(self._mandar_silencio())
+        self._mic = self.create_task(self._send_silence())
 
     async def stop(self, frame: EndFrame):
-        await self.cancel_task(self._micro)
+        await self.cancel_task(self._mic)
         await super().stop(frame)
 
     async def cancel(self, frame: CancelFrame):
-        await self.cancel_task(self._micro)
+        await self.cancel_task(self._mic)
         await super().cancel(frame)
 
-    async def _mandar_silencio(self):
-        frecuencia = self.sample_rate
-        muestras = int(frecuencia * TROZO_DE_MICRO_S)
-        silencio = b"\0" * muestras * 2
-        voz = (np.sin(np.arange(muestras) * 2 * np.pi * 220 / frecuencia) * 8000).astype(np.int16).tobytes()
+    async def _send_silence(self):
+        rate = self.sample_rate
+        samples = int(rate * MIC_CHUNK_S)
+        silence = b"\0" * samples * 2
+        voice = (np.sin(np.arange(samples) * 2 * np.pi * 220 / rate) * 8000).astype(np.int16).tobytes()
         while True:
-            trozo = voz if self.hablando else silencio
-            await self.push_audio_frame(InputAudioRawFrame(trozo, frecuencia, 1))
-            await asyncio.sleep(TROZO_DE_MICRO_S)
+            chunk = voice if self.speaking else silence
+            await self.push_audio_frame(InputAudioRawFrame(chunk, rate, 1))
+            await asyncio.sleep(MIC_CHUNK_S)
 
-    async def mensaje_del_cliente(self, mensaje: dict):
-        # Igual que SmallWebRTCInputTransport.push_app_message.
-        await self.broadcast_frame(InputTransportMessageFrame, message=mensaje)
+    async def message_from_client(self, message: dict):
+        # Same as SmallWebRTCInputTransport.push_app_message.
+        await self.broadcast_frame(InputTransportMessageFrame, message=message)
 
 
-class _SalidaFalsa(BaseOutputTransport):
-    """Reproduce el audio a tiempo real (como `RawAudioTrack`) y guarda los mensajes al cliente."""
+class _FakeOutput(BaseOutputTransport):
+    """Plays the audio in real time (like `RawAudioTrack`) and keeps the messages to the client."""
 
     def __init__(self, params: TransportParams):
         super().__init__(params)
-        self.mensajes: list[dict] = []
+        self.messages: list[dict] = []
 
     async def start(self, frame: StartFrame):
         await super().start(frame)
@@ -97,161 +97,159 @@ class _SalidaFalsa(BaseOutputTransport):
             await asyncio.sleep(len(frame.audio) / (frame.sample_rate * 2 * frame.num_channels))
             return True
         if isinstance(frame, (OutputTransportMessageFrame, OutputTransportMessageUrgentFrame)):
-            self.mensajes.append(frame.message)
+            self.messages.append(frame.message)
             return True
         return False
 
 
-class TransporteFalso(BaseTransport):
+class FakeTransport(BaseTransport):
     def __init__(self):
         super().__init__()
         params = TransportParams(audio_in_enabled=True, audio_out_enabled=True)
-        self.entrada = _EntradaFalsa(params)
-        self.salida = _SalidaFalsa(params)
+        self.input_ = _FakeInput(params)
+        self.output_ = _FakeOutput(params)
 
     def input(self) -> BaseInputTransport:
-        return self.entrada
+        return self.input_
 
     def output(self) -> BaseOutputTransport:
-        return self.salida
+        return self.output_
 
 
-class Costura:
-    """El Bucle de voz arrancado y visto desde el borde del transporte.
+class Seam:
+    """The Voice loop, started and seen from the transport's edge.
 
-    Uso: `async with Costura(configuracion) as voz: ...`. Las Delegaciones viven
-    en el proceso, no en la conexión: para conectar otra vez con las mismas, se
-    pasa el `agente` y las `delegaciones` de una Costura anterior.
+    Usage: `async with Seam(config) as voice: ...`. The Delegations live in the
+    process, not in the connection: to connect again with the same ones, pass
+    the `agent` and the `delegations` of a previous Seam.
     """
 
     def __init__(
         self,
-        configuracion: Config,
+        config: Config,
         *,
-        agente: FakeDelegatedAgent | None = None,
-        delegaciones: DelegationManager | None = None,
+        agent: FakeDelegatedAgent | None = None,
+        delegations: DelegationManager | None = None,
     ):
-        self.transporte = TransporteFalso()
-        self.agente = agente or create_delegated_agent(configuracion.delegated_agent)
-        self.delegaciones = delegaciones or DelegationManager(self.agente)
-        self.bucle = build_voice_loop(
-            configuracion, self.transporte, delegations=self.delegaciones
-        )
+        self.transport = FakeTransport()
+        self.agent = agent or create_delegated_agent(config.delegated_agent)
+        self.delegations = delegations or DelegationManager(self.agent)
+        self.loop = build_voice_loop(config, self.transport, delegations=self.delegations)
         self._ids = itertools.count(1)
 
-    # Adaptadores falsos: su `guion` se fija desde el test.
+    # Fake adapters: their `script` is set from the test.
 
     @property
     def llm(self) -> FakeLlm:
-        return self.bucle.adapters.llm
+        return self.loop.adapters.llm
 
     @property
     def stt(self) -> FakeStt:
-        return self.bucle.adapters.stt
+        return self.loop.adapters.stt
 
     @property
     def tts(self) -> FakeTts:
-        return self.bucle.adapters.tts
+        return self.loop.adapters.tts
 
     @property
     def vad(self) -> FakeVad:
-        return self.bucle.adapters.vad
+        return self.loop.adapters.vad
 
     @property
-    def detector_de_turno(self) -> FakeTurnAnalyzer:
-        return self.bucle.adapters.turn_analyzer
+    def turn_analyzer(self) -> FakeTurnAnalyzer:
+        return self.loop.adapters.turn_analyzer
 
-    # Lo que se observa.
-
-    @property
-    def historial(self) -> list[dict]:
-        """Los mensajes de la conversación, tal como los guarda el contexto."""
-        return list(self.bucle.context.get_messages())
+    # What is observed.
 
     @property
-    def peticiones_llm(self) -> list[dict]:
-        """Cada petición que habría llegado al servidor del LLM (`messages`, `tools`…)."""
+    def history(self) -> list[dict]:
+        """The conversation's messages, as the context keeps them."""
+        return list(self.loop.context.get_messages())
+
+    @property
+    def llm_requests(self) -> list[dict]:
+        """Each request that would have reached the LLM server (`messages`, `tools`…)."""
         return self.llm.requests
 
     @property
-    def mensajes_rtvi(self) -> list[dict]:
-        """Todos los mensajes RTVI enviados al cliente, en orden."""
-        return [m for m in self.transporte.salida.mensajes if m.get("label") == "rtvi-ai"]
+    def rtvi_messages(self) -> list[dict]:
+        """All the RTVI messages sent to the client, in order."""
+        return [m for m in self.transport.output_.messages if m.get("label") == "rtvi-ai"]
 
-    def mensajes_al_cliente(self, tipo: str) -> list[Any]:
-        """El campo `data` de los mensajes RTVI de un tipo (`user-transcription`…)."""
-        return [m.get("data") for m in self.mensajes_rtvi if m.get("type") == tipo]
+    def client_messages(self, type: str) -> list[Any]:
+        """The `data` field of the RTVI messages of one type (`user-transcription`…)."""
+        return [m.get("data") for m in self.rtvi_messages if m.get("type") == type]
 
     @property
-    def estados(self) -> list[str]:
-        """Los estados del asistente que ha recibido el cliente, en orden."""
+    def states(self) -> list[str]:
+        """The assistant states the client has received, in order."""
         return [
-            datos["estado"]
-            for datos in self.mensajes_al_cliente("server-message")
-            if datos.get("tipo") == "estado"
+            data["estado"]
+            for data in self.client_messages("server-message")
+            if data.get("tipo") == "estado"
         ]
 
-    # Lo que se hace.
+    # What is done.
 
-    async def mensaje_cliente(self, tipo: str, datos: Any = None):
-        """Un `client-message` RTVI, como los que manda la app por el data channel."""
-        await self.transporte.entrada.mensaje_del_cliente(
+    async def client_message(self, type: str, data: Any = None):
+        """An RTVI `client-message`, like those the app sends over the data channel."""
+        await self.transport.input_.message_from_client(
             {
                 "label": "rtvi-ai",
                 "type": "client-message",
                 "id": str(next(self._ids)),
-                "data": {"t": tipo, "d": datos if datos is not None else {}},
+                "data": {"t": type, "d": data if data is not None else {}},
             }
         )
 
-    async def pulsar(self):
-        await self.mensaje_cliente("pulsar")
+    async def press(self):
+        await self.client_message("pulsar")
 
-    async def soltar(self):
-        await self.mensaje_cliente("soltar")
+    async def release(self):
+        await self.client_message("soltar")
 
-    async def empezar_a_hablar(self):
-        """El micro empieza a mandar voz (para manos libres)."""
-        self.transporte.entrada.hablando = True
+    async def start_speaking(self):
+        """The mic starts sending voice (for hands-free)."""
+        self.transport.input_.speaking = True
 
-    async def dejar_de_hablar(self):
-        self.transporte.entrada.hablando = False
+    async def stop_speaking(self):
+        self.transport.input_.speaking = False
 
-    async def decir(self, texto: str, segundos: float = 0.4):
-        """Habla `segundos` al micro y calla; el STT falso lo transcribe como `texto`."""
-        self.stt.script.append(texto)
-        await self.empezar_a_hablar()
-        await asyncio.sleep(segundos)
-        await self.dejar_de_hablar()
+    async def say(self, text: str, seconds: float = 0.4):
+        """Speaks into the mic for `seconds` and goes quiet; the fake STT transcribes it as `text`."""
+        self.stt.script.append(text)
+        await self.start_speaking()
+        await asyncio.sleep(seconds)
+        await self.stop_speaking()
 
-    async def esperar(self, condicion: Callable[[], object], timeout: float = 5.0):
-        """Espera a que se cumpla la condición; falla si no se cumple a tiempo."""
+    async def wait_until(self, condition: Callable[[], object], timeout: float = 5.0):
+        """Waits for the condition to hold; fails if it doesn't in time."""
         try:
             async with asyncio.timeout(timeout):
-                while not condicion():
+                while not condition():
                     await asyncio.sleep(0.01)
         except TimeoutError:
-            raise AssertionError(f"no se cumplió la condición en {timeout} s") from None
+            raise AssertionError(f"the condition did not hold within {timeout} s") from None
 
-    async def durante(self, segundos: float):
-        """Deja correr el Bucle de voz (para comprobar que algo *no* ocurre)."""
-        await asyncio.sleep(segundos)
+    async def let_run(self, seconds: float):
+        """Lets the Voice loop run (to check that something does *not* happen)."""
+        await asyncio.sleep(seconds)
 
-    # Arranque y parada.
+    # Start and stop.
 
-    async def __aenter__(self) -> "Costura":
-        arrancado = asyncio.Event()
+    async def __aenter__(self) -> "Seam":
+        started = asyncio.Event()
 
-        @self.bucle.worker.event_handler("on_pipeline_started")
-        async def _arrancado(worker, frame):
-            arrancado.set()
+        @self.loop.worker.event_handler("on_pipeline_started")
+        async def _started(worker, frame):
+            started.set()
 
         self._runner = WorkerRunner(handle_sigint=False)
-        await self._runner.add_workers(self.bucle.worker)
-        self._ejecucion = asyncio.create_task(self._runner.run())
-        await asyncio.wait_for(arrancado.wait(), timeout=5)
+        await self._runner.add_workers(self.loop.worker)
+        self._running = asyncio.create_task(self._runner.run())
+        await asyncio.wait_for(started.wait(), timeout=5)
         return self
 
-    async def __aexit__(self, *excepcion):
+    async def __aexit__(self, *exc):
         await self._runner.cancel()
-        await asyncio.wait_for(self._ejecucion, timeout=5)
+        await asyncio.wait_for(self._running, timeout=5)

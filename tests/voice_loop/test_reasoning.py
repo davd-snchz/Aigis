@@ -1,29 +1,29 @@
-"""El razonamiento del LLM nunca se dice en voz alta ni llega al historial."""
+"""The LLM's reasoning is never said out loud nor reaches the history."""
 
 from eclipse.adapters.fakes import WithReasoning
 
 
-async def test_el_reasoning_content_no_llega_al_tts_ni_al_historial(voz):
-    voz.stt.script.append("¿qué hora es?")
-    voz.llm.script.append(
+async def test_reasoning_content_reaches_neither_the_tts_nor_the_history(voice):
+    voice.stt.script.append("¿qué hora es?")
+    voice.llm.script.append(
         WithReasoning(reasoning="El usuario pregunta la hora. Miro el reloj.", text="Son las tres.")
     )
 
-    await voz.pulsar()
-    await voz.soltar()
-    await voz.esperar(lambda: len(voz.historial) == 2)
+    await voice.press()
+    await voice.release()
+    await voice.wait_until(lambda: len(voice.history) == 2)
 
-    assert voz.tts.texts == ["Son las tres."]
-    assert voz.historial[-1] == {"role": "assistant", "content": "Son las tres."}
+    assert voice.tts.texts == ["Son las tres."]
+    assert voice.history[-1] == {"role": "assistant", "content": "Son las tres."}
 
 
-async def test_un_think_inicial_no_llega_al_tts_ni_al_historial(voz):
-    voz.stt.script.append("¿qué hora es?")
-    voz.llm.script.append("<think>El usuario pregunta la hora. Miro el reloj.</think>Son las tres.")
+async def test_a_leading_think_reaches_neither_the_tts_nor_the_history(voice):
+    voice.stt.script.append("¿qué hora es?")
+    voice.llm.script.append("<think>El usuario pregunta la hora. Miro el reloj.</think>Son las tres.")
 
-    await voz.pulsar()
-    await voz.soltar()
-    await voz.esperar(lambda: len(voz.historial) == 2)
+    await voice.press()
+    await voice.release()
+    await voice.wait_until(lambda: len(voice.history) == 2)
 
-    assert voz.tts.texts == ["Son las tres."]
-    assert voz.historial[-1] == {"role": "assistant", "content": "Son las tres."}
+    assert voice.tts.texts == ["Son las tres."]
+    assert voice.history[-1] == {"role": "assistant", "content": "Son las tres."}

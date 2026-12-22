@@ -1,9 +1,10 @@
-"""Costura 1: el Bucle de voz con adaptadores falsos.
+"""Seam 1: the Voice loop with fake adapters.
 
-El Bucle de voz se monta con la misma fábrica que en producción, desde un
-`config.toml` de prueba con `tipo = "falso"` en el LLM, el STT, el TTS, el VAD,
-el detector de turnos y el Agente delegado. Los tests actúan por el borde del
-transporte y observan lo que sale: el texto que llega al TTS, los mensajes RTVI hacia el cliente y el historial.
+The Voice loop is built with the same factory as in production, from a test
+`config.toml` with `type = "fake"` in the LLM, the STT, the TTS, the VAD, the
+turn analyzer and the Delegated agent. The tests act at the transport's edge
+and observe what comes out: the text reaching the TTS, the RTVI messages to the
+client and the history.
 """
 
 from pathlib import Path
@@ -12,16 +13,16 @@ import pytest
 import tomli_w
 
 from eclipse.config import Config, load
-from tests.voice_loop.seam import Costura
+from tests.voice_loop.seam import Seam
 
 
-class ConfigDePrueba:
-    """Un `config.toml` con todos los puertos falsos y su carpeta de la Persona."""
+class ConfigForTests:
+    """A `config.toml` with every port fake, and its Persona folder."""
 
-    def __init__(self, raiz: Path):
-        self.raiz = raiz
+    def __init__(self, root: Path):
+        self.root = root
         self.prompt = "Eres {nombre}, una asistente de voz."
-        self.datos = {
+        self.data = {
             "product_name": "Producto",
             "persona": {"folder": "persona"},
             "llm": {"type": "fake"},
@@ -32,35 +33,35 @@ class ConfigDePrueba:
             "delegated_agent": {"type": "fake"},
         }
 
-    def cargar(self) -> Config:
-        persona = self.raiz / "persona"
+    def load(self) -> Config:
+        persona = self.root / "persona"
         persona.mkdir(exist_ok=True)
         (persona / "prompt.txt").write_text(self.prompt)
         (persona / "referencia.wav").write_bytes(b"RIFF")
         (persona / "referencia.txt").write_text("Hola, ¿qué tal?")
-        ruta = self.raiz / "config.toml"
-        ruta.write_bytes(tomli_w.dumps(self.datos).encode())
-        return load(ruta)
+        path = self.root / "config.toml"
+        path.write_bytes(tomli_w.dumps(self.data).encode())
+        return load(path)
 
 
 @pytest.fixture
-def config_de_prueba(tmp_path: Path) -> ConfigDePrueba:
-    return ConfigDePrueba(tmp_path)
+def test_config(tmp_path: Path) -> ConfigForTests:
+    return ConfigForTests(tmp_path)
 
 
 @pytest.fixture
-async def voz(config_de_prueba: ConfigDePrueba):
-    """El Bucle de voz arrancado con la configuración de prueba tal cual."""
-    async with Costura(config_de_prueba.cargar()) as costura:
-        yield costura
+async def voice(test_config: ConfigForTests):
+    """The Voice loop started with the test configuration as is."""
+    async with Seam(test_config.load()) as seam:
+        yield seam
 
 
 @pytest.fixture
-def registro():
-    """Los mensajes que el backend escribe en el log (loguru), en orden."""
+def log():
+    """The messages the backend writes to the log (loguru), in order."""
     from loguru import logger
 
-    mensajes: list[str] = []
-    sink = logger.add(lambda m: mensajes.append(m.record["message"]), level="INFO")
-    yield mensajes
+    messages: list[str] = []
+    sink = logger.add(lambda m: messages.append(m.record["message"]), level="INFO")
+    yield messages
     logger.remove(sink)

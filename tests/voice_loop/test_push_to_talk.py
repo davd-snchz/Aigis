@@ -1,39 +1,39 @@
-"""Un Turno en Modo push-to-talk: pulsar abre el Turno del usuario y soltar lo cierra."""
+"""A Turn in push-to-talk Mode: press opens the user's Turn and release closes it."""
 
 
-async def test_pulsar_hablar_y_soltar_lleva_la_respuesta_del_llm_al_tts(voz):
-    voz.stt.script.append("hola qué tal")
-    voz.llm.script.append("Hola. Todo bien por aquí.")
+async def test_press_speak_and_release_takes_the_llm_response_to_the_tts(voice):
+    voice.stt.script.append("hola qué tal")
+    voice.llm.script.append("Hola. Todo bien por aquí.")
 
-    await voz.pulsar()
-    await voz.soltar()
-    await voz.esperar(lambda: voz.tts.texts == ["Hola.", "Todo bien por aquí."])
+    await voice.press()
+    await voice.release()
+    await voice.wait_until(lambda: voice.tts.texts == ["Hola.", "Todo bien por aquí."])
 
-    assert voz.peticiones_llm[-1]["messages"][-1] == {"role": "user", "content": "hola qué tal"}
+    assert voice.llm_requests[-1]["messages"][-1] == {"role": "user", "content": "hola qué tal"}
 
 
-async def test_el_historial_guarda_el_turno_del_usuario_y_el_del_asistente(voz):
-    voz.stt.script.append("hola qué tal")
-    voz.llm.script.append("Hola. Todo bien por aquí.")
+async def test_the_history_keeps_the_user_turn_and_the_assistant_turn(voice):
+    voice.stt.script.append("hola qué tal")
+    voice.llm.script.append("Hola. Todo bien por aquí.")
 
-    await voz.pulsar()
-    await voz.soltar()
-    await voz.esperar(lambda: len(voz.historial) == 2)
+    await voice.press()
+    await voice.release()
+    await voice.wait_until(lambda: len(voice.history) == 2)
 
-    assert voz.historial == [
+    assert voice.history == [
         {"role": "user", "content": "hola qué tal"},
         {"role": "assistant", "content": "Hola. Todo bien por aquí."},
     ]
 
 
-async def test_pulsar_y_soltar_sin_voz_no_genera_turno_ni_respuesta(voz):
-    voz.stt.script.append("")
+async def test_press_and_release_without_voice_makes_no_turn_and_no_response(voice):
+    voice.stt.script.append("")
 
-    await voz.pulsar()
-    await voz.soltar()
-    await voz.esperar(lambda: voz.mensajes_al_cliente("user-stopped-speaking"))
-    await voz.durante(0.3)
+    await voice.press()
+    await voice.release()
+    await voice.wait_until(lambda: voice.client_messages("user-stopped-speaking"))
+    await voice.let_run(0.3)
 
-    assert voz.historial == []
-    assert voz.peticiones_llm == []
-    assert voz.tts.texts == []
+    assert voice.history == []
+    assert voice.llm_requests == []
+    assert voice.tts.texts == []

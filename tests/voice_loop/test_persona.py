@@ -1,44 +1,44 @@
-"""La Persona llega al LLM con el nombre del producto en el hueco `{nombre}`."""
+"""The Persona reaches the LLM with the product name in the `{nombre}` placeholder."""
 
 import tomllib
 from pathlib import Path
 
-from tests.voice_loop.seam import Costura
+from tests.voice_loop.seam import Seam
 
-RAIZ = Path(__file__).parents[2]
+ROOT = Path(__file__).parents[2]
 
 
-async def test_el_llm_recibe_el_prompt_de_la_persona_con_el_nombre_del_producto(config_de_prueba):
-    config_de_prueba.prompt = (
+async def test_the_llm_receives_the_persona_prompt_with_the_product_name(test_config):
+    test_config.prompt = (
         "Eres {nombre}. Si te preguntan quién eres, di que eres {nombre}.\n"
         'Nunca escribas JSON como {"clave": 1}.\n'
     )
-    config_de_prueba.datos["product_name"] = "Eclipse"
+    test_config.data["product_name"] = "Eclipse"
 
-    async with Costura(config_de_prueba.cargar()) as voz:
-        voz.stt.script.append("¿quién eres?")
-        await voz.pulsar()
-        await voz.soltar()
-        await voz.esperar(lambda: voz.peticiones_llm)
+    async with Seam(test_config.load()) as voice:
+        voice.stt.script.append("¿quién eres?")
+        await voice.press()
+        await voice.release()
+        await voice.wait_until(lambda: voice.llm_requests)
 
-    assert voz.peticiones_llm[0]["messages"][0] == {
+    assert voice.llm_requests[0]["messages"][0] == {
         "role": "system",
         "content": "Eres Eclipse. Si te preguntan quién eres, di que eres Eclipse.\n"
         'Nunca escribas JSON como {"clave": 1}.',
     }
 
 
-async def test_con_la_configuracion_versionada_se_presenta_como_eclipse(config_de_prueba):
-    config_de_prueba.prompt = (RAIZ / "persona" / "prompt.txt").read_text()
-    versionado = tomllib.loads((RAIZ / "config.toml").read_text())
-    config_de_prueba.datos["product_name"] = versionado["product_name"]
+async def test_with_the_versioned_config_it_introduces_itself_as_eclipse(test_config):
+    test_config.prompt = (ROOT / "persona" / "prompt.txt").read_text()
+    versioned = tomllib.loads((ROOT / "config.toml").read_text())
+    test_config.data["product_name"] = versioned["product_name"]
 
-    async with Costura(config_de_prueba.cargar()) as voz:
-        voz.stt.script.append("¿quién eres?")
-        await voz.pulsar()
-        await voz.soltar()
-        await voz.esperar(lambda: voz.peticiones_llm)
+    async with Seam(test_config.load()) as voice:
+        voice.stt.script.append("¿quién eres?")
+        await voice.press()
+        await voice.release()
+        await voice.wait_until(lambda: voice.llm_requests)
 
-    sistema = voz.peticiones_llm[0]["messages"][0]["content"]
-    assert sistema.startswith("Eres Eclipse, una asistente de voz")
-    assert "te presentas como Eclipse." in sistema
+    system = voice.llm_requests[0]["messages"][0]["content"]
+    assert system.startswith("Eres Eclipse, una asistente de voz")
+    assert "te presentas como Eclipse." in system

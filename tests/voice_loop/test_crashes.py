@@ -1,25 +1,25 @@
-"""Si se cae un servidor de modelos a mitad de un Turno, ese Turno se pierde.
+"""If a model server crashes in the middle of a Turn, that Turn is lost.
 
-Lo avisa la conexión, que ve al supervisor salir de despierto; aquí se avisa
-directamente al Bucle de voz.
+The connection reports it, when it sees the supervisor leave awake; here the
+Voice loop is told directly.
 """
 
 
-async def test_el_turno_en_curso_no_se_reanuda_y_el_historial_guarda_solo_lo_dicho(voz):
-    voz.tts.seconds_per_word = 0.2
-    voz.stt.script.append("cuéntame algo")
-    voz.llm.script.append("Primera frase. Segunda frase, que ya no llega a decirse entera.")
-    await voz.pulsar()
-    await voz.soltar()
-    await voz.esperar(lambda: "hablando" in voz.estados)
-    await voz.durante(0.6)  # «Primera frase.» ya ha sonado (0,4 s)
+async def test_the_turn_in_progress_does_not_resume_and_the_history_keeps_only_what_was_said(voice):
+    voice.tts.seconds_per_word = 0.2
+    voice.stt.script.append("cuéntame algo")
+    voice.llm.script.append("Primera frase. Segunda frase, que ya no llega a decirse entera.")
+    await voice.press()
+    await voice.release()
+    await voice.wait_until(lambda: "hablando" in voice.states)
+    await voice.let_run(0.6)  # «Primera frase.» has already played (0.4 s)
 
-    await voz.bucle.lose_turn()
-    await voz.esperar(lambda: voz.estados[-1] == "reposo")
-    await voz.durante(0.5)
+    await voice.loop.lose_turn()
+    await voice.wait_until(lambda: voice.states[-1] == "reposo")
+    await voice.let_run(0.5)
 
-    usuario, asistente = voz.historial
-    assert usuario == {"role": "user", "content": "cuéntame algo"}
-    assert asistente["content"].startswith("Primera frase.")
-    assert "Segunda" not in asistente["content"]
-    assert len(voz.peticiones_llm) == 1
+    user, assistant = voice.history
+    assert user == {"role": "user", "content": "cuéntame algo"}
+    assert assistant["content"].startswith("Primera frase.")
+    assert "Segunda" not in assistant["content"]
+    assert len(voice.llm_requests) == 1

@@ -1,4 +1,4 @@
-"""La Delegación: el usuario encarga una tarea de palabra y se entera del resultado en Reposo."""
+"""The Delegation: the user asks for a task out loud and hears about the result while Idle."""
 
 import asyncio
 import json
@@ -9,220 +9,220 @@ from eclipse.config import DEFAULT_CONTEXT_TOKENS
 from eclipse.context import estimated_tokens
 from eclipse.delegation import DelegationManager, Result, create_delegated_agent
 from eclipse.thresholds import CONTEXT_RESERVED_FOR_RESPONSE
-from tests.voice_loop.seam import Costura
+from tests.voice_loop.seam import Seam
 
-ENCARGO = "Revisa los logs del servidor de esta mañana y dime si hay errores."
-ACUSE = "Vale, le pido a Claude que revise los logs del servidor; te aviso."
-
-
-def _delegar(descripcion: str = "revisar los logs", encargo: str = ENCARGO) -> ToolCall:
-    return ToolCall("delegar_tarea", {"descripcion": descripcion, "encargo": encargo})
+BRIEF = "Revisa los logs del servidor de esta mañana y dime si hay errores."
+ACKNOWLEDGEMENT = "Vale, le pido a Claude que revise los logs del servidor; te aviso."
 
 
-async def _encargar(voz, *, acuse: str = ACUSE, **llamada):
-    """Un Turno del usuario que pide una tarea; el LLM la delega y la acusa."""
-    voz.stt.script.append("pídele a Claude que revise los logs")
-    voz.llm.script += [_delegar(**llamada), acuse]
-    await voz.pulsar()
-    await voz.soltar()
+def _delegate(description: str = "revisar los logs", brief: str = BRIEF) -> ToolCall:
+    return ToolCall("delegar_tarea", {"descripcion": description, "encargo": brief})
 
 
-async def test_pedir_una_tarea_la_delega_y_el_asistente_acusa_el_encargo(voz):
-    await _encargar(voz)
-    await voz.esperar(lambda: voz.tts.texts == [ACUSE])
-
-    assert voz.agente.briefs == [ENCARGO]
-    assert "delegar_tarea" in [t["function"]["name"] for t in voz.peticiones_llm[0]["tools"]]
-    assert len(voz.peticiones_llm) == 2
-
-
-RESULTADO = "En los logs hay tres errores de conexión con la base de datos, todos de las nueve."
-AVISO = "Claude ha revisado los logs: hay tres errores de conexión con la base de datos."
+async def _ask_for_task(voice, *, acknowledgement: str = ACKNOWLEDGEMENT, **call):
+    """A user Turn asking for a task; the LLM delegates it and acknowledges it."""
+    voice.stt.script.append("pídele a Claude que revise los logs")
+    voice.llm.script += [_delegate(**call), acknowledgement]
+    await voice.press()
+    await voice.release()
 
 
-def _peticiones_de_aviso(voz) -> list[dict]:
-    """Las peticiones al LLM que llevan un aviso de Delegación para anunciar."""
+async def test_asking_for_a_task_delegates_it_and_the_assistant_acknowledges_the_brief(voice):
+    await _ask_for_task(voice)
+    await voice.wait_until(lambda: voice.tts.texts == [ACKNOWLEDGEMENT])
+
+    assert voice.agent.briefs == [BRIEF]
+    assert "delegar_tarea" in [t["function"]["name"] for t in voice.llm_requests[0]["tools"]]
+    assert len(voice.llm_requests) == 2
+
+
+RESULT = "En los logs hay tres errores de conexión con la base de datos, todos de las nueve."
+NOTICE = "Claude ha revisado los logs: hay tres errores de conexión con la base de datos."
+
+
+def _notice_requests(voice) -> list[dict]:
+    """The requests to the LLM that carry a Delegation notice to announce."""
     return [
-        p for p in voz.peticiones_llm if "Delegación" in str(p["messages"][-1].get("content"))
+        r for r in voice.llm_requests if "Delegación" in str(r["messages"][-1].get("content"))
     ]
 
 
-async def test_el_resultado_se_anuncia_en_reposo_como_un_turno_del_asistente(voz):
-    voz.agente.script.append(Result(ok=True, text=RESULTADO))
-    await _encargar(voz)
-    voz.llm.script.append(AVISO)
+async def test_the_result_is_announced_while_idle_as_an_assistant_turn(voice):
+    voice.agent.script.append(Result(ok=True, text=RESULT))
+    await _ask_for_task(voice)
+    voice.llm.script.append(NOTICE)
 
-    await voz.esperar(lambda: voz.historial[-1:] == [{"role": "assistant", "content": AVISO}])
+    await voice.wait_until(lambda: voice.history[-1:] == [{"role": "assistant", "content": NOTICE}])
 
-    [peticion] = _peticiones_de_aviso(voz)
-    aviso = peticion["messages"][-1]["content"]
-    assert "revisar los logs" in aviso and RESULTADO in aviso
-    assert voz.tts.texts == [ACUSE, AVISO]
-
-
-async def test_el_aviso_no_suena_mientras_habla_el_asistente(voz):
-    voz.tts.seconds_per_word = 0.2  # el acuse suena ~2 s; la Delegación termina antes
-    voz.agente.script.append(Result(ok=True, text=RESULTADO))
-    await _encargar(voz)
-    voz.llm.script.append(AVISO)
-
-    await voz.esperar(lambda: voz.tts.texts[-1:] == [AVISO], timeout=8)
-    await voz.esperar(lambda: voz.estados[-1] == "reposo")
-
-    # El aviso es un Turno aparte, que empieza cuando el acuse ya ha terminado de sonar.
-    assert voz.estados[-5:] == ["hablando", "reposo", "pensando", "hablando", "reposo"]
-    assert voz.tts.texts == [ACUSE, AVISO]
+    [request] = _notice_requests(voice)
+    notice = request["messages"][-1]["content"]
+    assert "revisar los logs" in notice and RESULT in notice
+    assert voice.tts.texts == [ACKNOWLEDGEMENT, NOTICE]
 
 
-async def test_el_aviso_no_suena_mientras_el_usuario_tiene_el_control_pulsado(voz):
-    voz.agente.seconds = 0.5
-    await _encargar(voz)
-    await voz.esperar(lambda: voz.estados[-2:] == ["hablando", "reposo"])
-    voz.stt.script.append("")
-    voz.llm.script.append(AVISO)
+async def test_the_notice_does_not_play_while_the_assistant_speaks(voice):
+    voice.tts.seconds_per_word = 0.2  # the acknowledgement plays ~2 s; the Delegation ends sooner
+    voice.agent.script.append(Result(ok=True, text=RESULT))
+    await _ask_for_task(voice)
+    voice.llm.script.append(NOTICE)
 
-    await voz.pulsar()
-    await voz.durante(2.5)
-    assert _peticiones_de_aviso(voz) == []
+    await voice.wait_until(lambda: voice.tts.texts[-1:] == [NOTICE], timeout=8)
+    await voice.wait_until(lambda: voice.states[-1] == "reposo")
 
-    await voz.soltar()
-    await voz.esperar(lambda: voz.tts.texts[-1:] == [AVISO], timeout=5)
+    # The notice is a Turn of its own, which starts once the acknowledgement has finished playing.
+    assert voice.states[-5:] == ["hablando", "reposo", "pensando", "hablando", "reposo"]
+    assert voice.tts.texts == [ACKNOWLEDGEMENT, NOTICE]
 
 
-async def test_con_varios_avisos_pendientes_sale_uno_por_reposo_en_orden_de_llegada(voz):
-    voz.agente.script += [
+async def test_the_notice_does_not_play_while_the_user_holds_the_control(voice):
+    voice.agent.seconds = 0.5
+    await _ask_for_task(voice)
+    await voice.wait_until(lambda: voice.states[-2:] == ["hablando", "reposo"])
+    voice.stt.script.append("")
+    voice.llm.script.append(NOTICE)
+
+    await voice.press()
+    await voice.let_run(2.5)
+    assert _notice_requests(voice) == []
+
+    await voice.release()
+    await voice.wait_until(lambda: voice.tts.texts[-1:] == [NOTICE], timeout=5)
+
+
+async def test_with_several_pending_notices_one_comes_out_per_idle_in_order_of_arrival(voice):
+    voice.agent.script += [
         Result(ok=True, text="Logs revisados."),
         Result(ok=True, text="Tests en verde."),
     ]
-    voz.llm.script += [
-        _delegar("revisar los logs"),
+    voice.llm.script += [
+        _delegate("revisar los logs"),
         "Vale, le pido a Claude que revise los logs.",
-        _delegar("pasar los tests", "Pasa los tests del repositorio."),
+        _delegate("pasar los tests", "Pasa los tests del repositorio."),
         "Vale, le pido a Claude que pase los tests.",
         "Los logs están revisados.",
         "Los tests están en verde.",
     ]
-    voz.stt.script += ["revisa los logs", "y pasa los tests", ""]
-    for acuses in (1, 2):
-        await voz.pulsar()
-        await voz.soltar()
-        await voz.esperar(
-            lambda: voz.estados.count("hablando") == acuses and voz.estados[-1] == "reposo"
+    voice.stt.script += ["revisa los logs", "y pasa los tests", ""]
+    for acknowledgements in (1, 2):
+        await voice.press()
+        await voice.release()
+        await voice.wait_until(
+            lambda: voice.states.count("hablando") == acknowledgements and voice.states[-1] == "reposo"
         )
-    # Con el control pulsado no hay Reposo: los dos avisos se acumulan en la bandeja.
-    await voz.pulsar()
-    await voz.esperar(lambda: len(voz.agente.briefs) == 2)
-    await voz.durante(0.3)
-    await voz.soltar()
+    # With the control held there is no Idle: both notices pile up in the inbox.
+    await voice.press()
+    await voice.wait_until(lambda: len(voice.agent.briefs) == 2)
+    await voice.let_run(0.3)
+    await voice.release()
 
-    await voz.esperar(lambda: voz.tts.texts[-1:] == ["Los tests están en verde."], timeout=8)
+    await voice.wait_until(lambda: voice.tts.texts[-1:] == ["Los tests están en verde."], timeout=8)
 
-    primero, segundo = _peticiones_de_aviso(voz)
-    assert "revisar los logs" in primero["messages"][-1]["content"]
-    assert "pasar los tests" in segundo["messages"][-1]["content"]
-    # El segundo aviso es otro Turno: llega cuando el primero ya se ha dicho.
-    assert segundo["messages"][-2] == {"role": "assistant", "content": "Los logs están revisados."}
-    assert voz.tts.texts[-2:] == ["Los logs están revisados.", "Los tests están en verde."]
-
-
-async def _aviso_de_una_delegacion_que_falla(voz, fallo) -> str:
-    voz.agente.script.append(fallo)
-    await _encargar(voz)
-    voz.llm.script.append("Claude no ha podido revisar los logs.")
-    await voz.esperar(lambda: _peticiones_de_aviso(voz))
-    [peticion] = _peticiones_de_aviso(voz)
-    return peticion["messages"][-1]["content"]
+    first, second = _notice_requests(voice)
+    assert "revisar los logs" in first["messages"][-1]["content"]
+    assert "pasar los tests" in second["messages"][-1]["content"]
+    # The second notice is another Turn: it arrives once the first has been said.
+    assert second["messages"][-2] == {"role": "assistant", "content": "Los logs están revisados."}
+    assert voice.tts.texts[-2:] == ["Los logs están revisados.", "Los tests están en verde."]
 
 
-async def test_una_delegacion_fallida_se_anuncia_con_su_motivo(voz):
-    motivo = "no tengo permiso para leer /var/log"
-
-    aviso = await _aviso_de_una_delegacion_que_falla(voz, Result(ok=False, text=motivo))
-
-    assert "fallado" in aviso and motivo in aviso
-    assert "terminado" not in aviso
-
-
-async def test_si_el_agente_delegado_se_rompe_la_delegacion_se_anuncia_como_fallida(voz):
-    aviso = await _aviso_de_una_delegacion_que_falla(voz, ConnectionError("sin conexión con la API"))
-
-    assert "fallado" in aviso and "sin conexión con la API" in aviso
+async def _notice_of_a_failing_delegation(voice, failure) -> str:
+    voice.agent.script.append(failure)
+    await _ask_for_task(voice)
+    voice.llm.script.append("Claude no ha podido revisar los logs.")
+    await voice.wait_until(lambda: _notice_requests(voice))
+    [request] = _notice_requests(voice)
+    return request["messages"][-1]["content"]
 
 
-async def test_un_aviso_interrumpido_cuenta_como_entregado_y_no_se_repite(voz):
-    voz.agente.script.append(Result(ok=True, text=RESULTADO))
-    voz.tts.seconds_per_word = 0.2
-    await _encargar(voz)
-    voz.llm.script.append("Claude ha revisado los logs. Hay tres errores de conexión de las nueve.")
-    await voz.esperar(lambda: _peticiones_de_aviso(voz), timeout=6)
-    await voz.esperar(lambda: voz.estados[-1] == "hablando")
-    await voz.durante(1.4)  # ya ha dicho la primera frase, de cinco palabras
+async def test_a_failed_delegation_is_announced_with_its_reason(voice):
+    reason = "no tengo permiso para leer /var/log"
 
-    await voz.mensaje_cliente("callar")
-    await voz.durante(2.5)
+    notice = await _notice_of_a_failing_delegation(voice, Result(ok=False, text=reason))
 
-    assert len(_peticiones_de_aviso(voz)) == 1
-    assert voz.historial[-1] == {"role": "assistant", "content": "Claude ha revisado los logs.—"}
+    assert "fallado" in notice and reason in notice
+    assert "terminado" not in notice
 
 
-async def test_una_interrupcion_no_cancela_un_trabajo_ya_lanzado(voz):
-    voz.agente.seconds = 1.5
-    voz.agente.script.append(Result(ok=True, text=RESULTADO))
-    voz.tts.seconds_per_word = 0.2
-    await _encargar(voz)
-    await voz.esperar(lambda: voz.estados[-1:] == ["hablando"])
-    await voz.durante(0.5)
+async def test_if_the_delegated_agent_breaks_the_delegation_is_announced_as_failed(voice):
+    notice = await _notice_of_a_failing_delegation(voice, ConnectionError("sin conexión con la API"))
 
-    await voz.mensaje_cliente("callar")
-    voz.tts.seconds_per_word = 0.05
-    voz.llm.script.append(AVISO)
-
-    await voz.esperar(lambda: voz.tts.texts[-1:] == [AVISO], timeout=6)
-    [peticion] = _peticiones_de_aviso(voz)
-    assert RESULTADO in peticion["messages"][-1]["content"]
+    assert "fallado" in notice and "sin conexión con la API" in notice
 
 
-async def test_sin_dispositivo_activo_el_aviso_espera_y_suena_en_el_primer_reposo_al_reconectar(
-    config_de_prueba,
+async def test_an_interrupted_notice_counts_as_delivered_and_is_not_repeated(voice):
+    voice.agent.script.append(Result(ok=True, text=RESULT))
+    voice.tts.seconds_per_word = 0.2
+    await _ask_for_task(voice)
+    voice.llm.script.append("Claude ha revisado los logs. Hay tres errores de conexión de las nueve.")
+    await voice.wait_until(lambda: _notice_requests(voice), timeout=6)
+    await voice.wait_until(lambda: voice.states[-1] == "hablando")
+    await voice.let_run(1.4)  # it has already said the first sentence, of five words
+
+    await voice.client_message("callar")
+    await voice.let_run(2.5)
+
+    assert len(_notice_requests(voice)) == 1
+    assert voice.history[-1] == {"role": "assistant", "content": "Claude ha revisado los logs.—"}
+
+
+async def test_an_interruption_does_not_cancel_a_job_already_started(voice):
+    voice.agent.seconds = 1.5
+    voice.agent.script.append(Result(ok=True, text=RESULT))
+    voice.tts.seconds_per_word = 0.2
+    await _ask_for_task(voice)
+    await voice.wait_until(lambda: voice.states[-1:] == ["hablando"])
+    await voice.let_run(0.5)
+
+    await voice.client_message("callar")
+    voice.tts.seconds_per_word = 0.05
+    voice.llm.script.append(NOTICE)
+
+    await voice.wait_until(lambda: voice.tts.texts[-1:] == [NOTICE], timeout=6)
+    [request] = _notice_requests(voice)
+    assert RESULT in request["messages"][-1]["content"]
+
+
+async def test_without_an_active_device_the_notice_waits_and_plays_at_the_first_idle_after_reconnecting(
+    test_config,
 ):
-    configuracion = config_de_prueba.cargar()
-    async with Costura(configuracion) as primera:
-        primera.agente.seconds = 0.5
-        primera.agente.script.append(Result(ok=True, text=RESULTADO))
-        await _encargar(primera)
-        await primera.esperar(lambda: primera.tts.texts == [ACUSE])
-    agente, delegaciones = primera.agente, primera.delegaciones
+    config = test_config.load()
+    async with Seam(config) as first:
+        first.agent.seconds = 0.5
+        first.agent.script.append(Result(ok=True, text=RESULT))
+        await _ask_for_task(first)
+        await first.wait_until(lambda: first.tts.texts == [ACKNOWLEDGEMENT])
+    agent, delegations = first.agent, first.delegations
 
-    await asyncio.sleep(1.5)  # la Delegación termina sin nadie conectado
-    assert agente.briefs == [ENCARGO]
-    assert _peticiones_de_aviso(primera) == []
+    await asyncio.sleep(1.5)  # the Delegation finishes with nobody connected
+    assert agent.briefs == [BRIEF]
+    assert _notice_requests(first) == []
 
-    async with Costura(configuracion, agente=agente, delegaciones=delegaciones) as segunda:
-        segunda.llm.script.append(AVISO)
-        await segunda.esperar(lambda: segunda.tts.texts == [AVISO])
+    async with Seam(config, agent=agent, delegations=delegations) as second:
+        second.llm.script.append(NOTICE)
+        await second.wait_until(lambda: second.tts.texts == [NOTICE])
 
-    [peticion] = _peticiones_de_aviso(segunda)
-    assert RESULTADO in peticion["messages"][-1]["content"]
-
-
-def _eventos_de_delegacion(voz) -> list[dict]:
-    return [d for d in voz.mensajes_al_cliente("server-message") if d.get("tipo") == "delegacion"]
+    [request] = _notice_requests(second)
+    assert RESULT in request["messages"][-1]["content"]
 
 
-async def test_la_app_recibe_el_alta_el_cambio_de_estado_con_el_resultado_y_el_anuncio(voz):
-    voz.agente.seconds = 0.3
-    voz.agente.script.append(Result(ok=True, text=RESULTADO))
-    await _encargar(voz)
-    voz.llm.script.append(AVISO)
+def _delegation_events(voice) -> list[dict]:
+    return [d for d in voice.client_messages("server-message") if d.get("tipo") == "delegacion"]
 
-    await voz.esperar(lambda: len(_eventos_de_delegacion(voz)) == 3, timeout=6)
 
-    alta, cambio, anuncio = _eventos_de_delegacion(voz)
-    assert [e["evento"] for e in (alta, cambio, anuncio)] == ["alta", "estado", "anunciada"]
-    assert alta["delegacion"] | {"inicio": None, "segundos_en_curso": None} == {
+async def test_the_app_receives_the_creation_the_state_change_with_the_result_and_the_announcement(voice):
+    voice.agent.seconds = 0.3
+    voice.agent.script.append(Result(ok=True, text=RESULT))
+    await _ask_for_task(voice)
+    voice.llm.script.append(NOTICE)
+
+    await voice.wait_until(lambda: len(_delegation_events(voice)) == 3, timeout=6)
+
+    created, changed, announced = _delegation_events(voice)
+    assert [e["evento"] for e in (created, changed, announced)] == ["alta", "estado", "anunciada"]
+    assert created["delegacion"] | {"inicio": None, "segundos_en_curso": None} == {
         "id": "1",
         "descripcion": "revisar los logs",
-        "encargo": ENCARGO,
+        "encargo": BRIEF,
         "agente": "Agente falso",
         "estado": "en_curso",
         "inicio": None,
@@ -230,292 +230,292 @@ async def test_la_app_recibe_el_alta_el_cambio_de_estado_con_el_resultado_y_el_a
         "segundos_en_curso": None,
         "resultado": None,
         "anunciada": False,
-        "arranque": alta["delegacion"]["arranque"],
+        "arranque": created["delegacion"]["arranque"],
     }
-    assert datetime.fromisoformat(alta["delegacion"]["inicio"]).tzinfo is not None
-    assert 0 <= alta["delegacion"]["segundos_en_curso"] < 1
-    assert cambio["delegacion"]["estado"] == "terminada"
-    assert cambio["delegacion"]["resultado"] == {"ok": True, "texto": RESULTADO}
-    assert datetime.fromisoformat(cambio["delegacion"]["fin"]) >= datetime.fromisoformat(
-        alta["delegacion"]["inicio"]
+    assert datetime.fromisoformat(created["delegacion"]["inicio"]).tzinfo is not None
+    assert 0 <= created["delegacion"]["segundos_en_curso"] < 1
+    assert changed["delegacion"]["estado"] == "terminada"
+    assert changed["delegacion"]["resultado"] == {"ok": True, "texto": RESULT}
+    assert datetime.fromisoformat(changed["delegacion"]["fin"]) >= datetime.fromisoformat(
+        created["delegacion"]["inicio"]
     )
-    assert cambio["delegacion"]["anunciada"] is False
-    assert anuncio["delegacion"] == cambio["delegacion"] | {"anunciada": True}
+    assert changed["delegacion"]["anunciada"] is False
+    assert announced["delegacion"] == changed["delegacion"] | {"anunciada": True}
 
 
-async def test_la_app_puede_pedir_las_delegaciones_del_arranque_actual_del_backend(voz):
-    voz.agente.seconds = 5
-    await _encargar(voz)
-    await voz.esperar(lambda: _eventos_de_delegacion(voz))
-    [alta] = _eventos_de_delegacion(voz)
+async def test_the_app_can_ask_for_the_delegations_of_the_current_backend_boot(voice):
+    voice.agent.seconds = 5
+    await _ask_for_task(voice)
+    await voice.wait_until(lambda: _delegation_events(voice))
+    [created] = _delegation_events(voice)
 
-    vista = voz.delegaciones.for_the_app()
+    view = voice.delegations.for_the_app()
 
-    [delegacion] = vista["delegaciones"]
-    # Igual que en el alta, salvo lo que lleva en curso, que sigue contando.
-    assert delegacion | {"segundos_en_curso": None} == alta["delegacion"] | {"segundos_en_curso": None}
-    assert delegacion["segundos_en_curso"] >= alta["delegacion"]["segundos_en_curso"]
-    # Tras reiniciar el backend el arranque es otro: la app sabe que las que tenía se perdieron.
-    assert alta["delegacion"]["arranque"] == vista["arranque"]
-    otro_arranque = DelegationManager(voz.agente).for_the_app()
-    assert otro_arranque == {"arranque": otro_arranque["arranque"], "delegaciones": []}
-    assert otro_arranque["arranque"] != vista["arranque"]
-
-
-async def test_en_manos_libres_el_aviso_espera_a_que_el_usuario_deje_de_hablar(voz):
-    await voz.mensaje_cliente("modo", {"modo": "manos_libres"})
-    voz.agente.seconds = 0.5
-    voz.stt.script.append("pídele a Claude que revise los logs")
-    voz.llm.script += [_delegar(), ACUSE]
-    await voz.empezar_a_hablar()
-    await voz.durante(0.4)
-    await voz.dejar_de_hablar()
-    await voz.esperar(lambda: voz.estados[-2:] == ["hablando", "reposo"])
-    voz.detector_de_turno.verdicts.append(False)  # una pausa a mitad de frase: sigue su Turno
-    voz.llm.script.append(AVISO)
-
-    await voz.empezar_a_hablar()
-    await voz.durante(2.0)
-    assert _peticiones_de_aviso(voz) == []
-    await voz.dejar_de_hablar()
-    await voz.durante(1.5)
-    assert _peticiones_de_aviso(voz) == []
+    [delegation] = view["delegaciones"]
+    # The same as when created, except the time in progress, which keeps counting.
+    assert delegation | {"segundos_en_curso": None} == created["delegacion"] | {"segundos_en_curso": None}
+    assert delegation["segundos_en_curso"] >= created["delegacion"]["segundos_en_curso"]
+    # After restarting the backend the boot is another: the app knows the ones it had were lost.
+    assert created["delegacion"]["arranque"] == view["arranque"]
+    other_boot = DelegationManager(voice.agent).for_the_app()
+    assert other_boot == {"arranque": other_boot["arranque"], "delegaciones": []}
+    assert other_boot["arranque"] != view["arranque"]
 
 
-def _resultado_de_la_tool(voz, nombre: str) -> dict:
-    """Lo que devolvió al LLM la última llamada a la tool `nombre`, tal como lo leyó."""
-    for peticion in reversed(voz.peticiones_llm):
-        mensajes = peticion["messages"]
-        llamadas = {
-            llamada["id"]: llamada["function"]["name"]
-            for m in mensajes
-            for llamada in m.get("tool_calls") or []
+async def test_in_hands_free_the_notice_waits_for_the_user_to_stop_speaking(voice):
+    await voice.client_message("modo", {"modo": "manos_libres"})
+    voice.agent.seconds = 0.5
+    voice.stt.script.append("pídele a Claude que revise los logs")
+    voice.llm.script += [_delegate(), ACKNOWLEDGEMENT]
+    await voice.start_speaking()
+    await voice.let_run(0.4)
+    await voice.stop_speaking()
+    await voice.wait_until(lambda: voice.states[-2:] == ["hablando", "reposo"])
+    voice.turn_analyzer.verdicts.append(False)  # a pause mid-sentence: their Turn goes on
+    voice.llm.script.append(NOTICE)
+
+    await voice.start_speaking()
+    await voice.let_run(2.0)
+    assert _notice_requests(voice) == []
+    await voice.stop_speaking()
+    await voice.let_run(1.5)
+    assert _notice_requests(voice) == []
+
+
+def _tool_result(voice, name: str) -> dict:
+    """What the last call to the tool `name` returned to the LLM, as it read it."""
+    for request in reversed(voice.llm_requests):
+        messages = request["messages"]
+        calls = {
+            call["id"]: call["function"]["name"]
+            for m in messages
+            for call in m.get("tool_calls") or []
         }
-        for m in reversed(mensajes):
-            if m.get("role") == "tool" and llamadas.get(m["tool_call_id"]) == nombre:
+        for m in reversed(messages):
+            if m.get("role") == "tool" and calls.get(m["tool_call_id"]) == name:
                 return json.loads(m["content"])
-    raise AssertionError(f"el LLM no ha recibido el resultado de {nombre}")
+    raise AssertionError(f"the LLM has not received the result of {name}")
 
 
-async def _preguntar(voz, frase: str, *respuestas):
-    """Un Turno del usuario al que el LLM responde con `respuestas` (tools y texto)."""
-    voz.stt.script.append(frase)
-    voz.llm.script += list(respuestas)
-    await voz.pulsar()
-    await voz.soltar()
+async def _ask(voice, phrase: str, *responses):
+    """A user Turn that the LLM answers with `responses` (tools and text)."""
+    voice.stt.script.append(phrase)
+    voice.llm.script += list(responses)
+    await voice.press()
+    await voice.release()
 
 
-class _Reloj:
-    """La hora de las Delegaciones, que el test avanza a mano."""
+class _Clock:
+    """The Delegations' time, which the test moves forward by hand."""
 
-    def __init__(self, hora: datetime):
-        self.hora = hora
+    def __init__(self, time: datetime):
+        self.time = time
 
     def __call__(self) -> datetime:
-        return self.hora
+        return self.time
 
 
-async def test_estado_tareas_da_cada_delegacion_con_su_estado_y_su_hora_de_inicio_o_su_resultado(
-    config_de_prueba,
+async def test_task_status_gives_each_delegation_with_its_state_and_its_start_time_or_its_result(
+    test_config,
 ):
-    reloj = _Reloj(datetime(2026, 12, 21, 9, 41, tzinfo=timezone.utc))
-    configuracion = config_de_prueba.cargar()
-    agente = create_delegated_agent(configuracion.delegated_agent)
-    delegaciones = DelegationManager(agente, now=reloj)
-    async with Costura(configuracion, agente=agente, delegaciones=delegaciones) as voz:
-        voz.agente.script += [Result(ok=True, text=RESULTADO)]
-        await _encargar(voz)
-        await voz.esperar(lambda: voz.tts.texts == [ACUSE])
-        voz.agente.seconds = 60
-        reloj.hora = reloj.hora.replace(minute=50)
-        await _encargar(voz, descripcion="pasar los tests", acuse="Vale, pasa los tests.")
-        await voz.esperar(lambda: voz.tts.texts[-1:] == ["Vale, pasa los tests."])
-        reloj.hora = reloj.hora.replace(minute=53)
+    clock = _Clock(datetime(2026, 12, 21, 9, 41, tzinfo=timezone.utc))
+    config = test_config.load()
+    agent = create_delegated_agent(config.delegated_agent)
+    delegations = DelegationManager(agent, now=clock)
+    async with Seam(config, agent=agent, delegations=delegations) as voice:
+        voice.agent.script += [Result(ok=True, text=RESULT)]
+        await _ask_for_task(voice)
+        await voice.wait_until(lambda: voice.tts.texts == [ACKNOWLEDGEMENT])
+        voice.agent.seconds = 60
+        clock.time = clock.time.replace(minute=50)
+        await _ask_for_task(voice, description="pasar los tests", acknowledgement="Vale, pasa los tests.")
+        await voice.wait_until(lambda: voice.tts.texts[-1:] == ["Vale, pasa los tests."])
+        clock.time = clock.time.replace(minute=53)
 
-        await _preguntar(
-            voz,
+        await _ask(
+            voice,
             "¿cómo van mis encargos?",
             ToolCall("estado_tareas", {}),
             "Los logs están revisados y los tests siguen en curso.",
         )
-        await voz.esperar(
-            lambda: voz.tts.texts[-1:] == ["Los logs están revisados y los tests siguen en curso."]
+        await voice.wait_until(
+            lambda: voice.tts.texts[-1:] == ["Los logs están revisados y los tests siguen en curso."]
         )
-    await delegaciones.close()
+    await delegations.close()
 
-    logs, tests = _resultado_de_la_tool(voz, "estado_tareas")["tareas"]
+    logs, tests = _tool_result(voice, "estado_tareas")["tareas"]
     assert logs == {
         "id": "1",
         "descripcion": "revisar los logs",
         "estado": "terminada",
-        "resultado": RESULTADO,
+        "resultado": RESULT,
     }
     assert tests == {
         "id": "2",
         "descripcion": "pasar los tests",
         "estado": "en_curso",
-        "inicio": reloj.hora.replace(minute=50).astimezone().strftime("%H:%M"),
+        "inicio": clock.time.replace(minute=50).astimezone().strftime("%H:%M"),
         "minutos_en_curso": 3,
     }
 
 
-async def _dos_delegaciones_en_curso(voz):
-    voz.agente.seconds = 60
-    await _encargar(voz, descripcion="revisar los logs", acuse="Vale, reviso los logs.")
-    await voz.esperar(lambda: voz.tts.texts[-1:] == ["Vale, reviso los logs."])
-    await _encargar(
-        voz,
-        descripcion="pasar los tests",
-        encargo="Pasa los tests del repositorio.",
-        acuse="Vale, paso los tests.",
+async def _two_delegations_in_progress(voice):
+    voice.agent.seconds = 60
+    await _ask_for_task(voice, description="revisar los logs", acknowledgement="Vale, reviso los logs.")
+    await voice.wait_until(lambda: voice.tts.texts[-1:] == ["Vale, reviso los logs."])
+    await _ask_for_task(
+        voice,
+        description="pasar los tests",
+        brief="Pasa los tests del repositorio.",
+        acknowledgement="Vale, paso los tests.",
     )
-    await voz.esperar(lambda: voz.tts.texts[-1:] == ["Vale, paso los tests."])
+    await voice.wait_until(lambda: voice.tts.texts[-1:] == ["Vale, paso los tests."])
 
 
-def _estados_de_las_delegaciones(voz) -> dict[str, str]:
-    """El último estado que la app conoce de cada Delegación, por descripción."""
+def _delegation_states(voice) -> dict[str, str]:
+    """The last state the app knows of each Delegation, by description."""
     return {
         e["delegacion"]["descripcion"]: e["delegacion"]["estado"]
-        for e in _eventos_de_delegacion(voz)
+        for e in _delegation_events(voice)
     }
 
 
-async def test_cancelar_tarea_por_descripcion_cancela_la_delegacion_correcta_entre_varias(voz):
-    await _dos_delegaciones_en_curso(voz)
+async def test_cancel_task_by_description_cancels_the_right_delegation_among_several(voice):
+    await _two_delegations_in_progress(voice)
 
-    await _preguntar(
-        voz,
+    await _ask(
+        voice,
         "olvida lo de los logs",
         ToolCall("cancelar_tarea", {"tarea": "lo de los logs"}),
         "Vale, olvido lo de los logs.",
     )
-    await voz.esperar(lambda: voz.tts.texts[-1:] == ["Vale, olvido lo de los logs."])
+    await voice.wait_until(lambda: voice.tts.texts[-1:] == ["Vale, olvido lo de los logs."])
 
-    assert _estados_de_las_delegaciones(voz) == {
+    assert _delegation_states(voice) == {
         "revisar los logs": "cancelada",
         "pasar los tests": "en_curso",
     }
-    assert _resultado_de_la_tool(voz, "cancelar_tarea") == {
+    assert _tool_result(voice, "cancelar_tarea") == {
         "id": "1",
         "descripcion": "revisar los logs",
         "estado": "cancelada",
     }
-    await voz.delegaciones.close()
+    await voice.delegations.close()
 
 
-async def test_cancelar_tarea_por_id(voz):
-    await _dos_delegaciones_en_curso(voz)
+async def test_cancel_task_by_id(voice):
+    await _two_delegations_in_progress(voice)
 
-    await _preguntar(
-        voz,
+    await _ask(
+        voice,
         "cancela la tarea dos",
         ToolCall("cancelar_tarea", {"tarea": "2"}),
         "Hecho, cancelada.",
     )
-    await voz.esperar(lambda: voz.tts.texts[-1:] == ["Hecho, cancelada."])
+    await voice.wait_until(lambda: voice.tts.texts[-1:] == ["Hecho, cancelada."])
 
-    assert _estados_de_las_delegaciones(voz) == {
+    assert _delegation_states(voice) == {
         "revisar los logs": "en_curso",
         "pasar los tests": "cancelada",
     }
-    await voz.delegaciones.close()
+    await voice.delegations.close()
 
 
-async def test_si_la_descripcion_encaja_con_varias_no_cancela_ninguna(voz):
-    await _dos_delegaciones_en_curso(voz)
+async def test_if_the_description_matches_several_it_cancels_none(voice):
+    await _two_delegations_in_progress(voice)
 
-    await _preguntar(
-        voz,
+    await _ask(
+        voice,
         "olvida lo de Claude",
         ToolCall("cancelar_tarea", {"tarea": "lo de Claude"}),
         "¿Cuál de las dos?",
     )
-    await voz.esperar(lambda: voz.tts.texts[-1:] == ["¿Cuál de las dos?"])
+    await voice.wait_until(lambda: voice.tts.texts[-1:] == ["¿Cuál de las dos?"])
 
-    assert set(_estados_de_las_delegaciones(voz).values()) == {"en_curso"}
-    resultado = _resultado_de_la_tool(voz, "cancelar_tarea")
-    assert "error" in resultado
-    assert [t["descripcion"] for t in resultado["en_curso"]] == [
+    assert set(_delegation_states(voice).values()) == {"en_curso"}
+    result = _tool_result(voice, "cancelar_tarea")
+    assert "error" in result
+    assert [t["descripcion"] for t in result["en_curso"]] == [
         "revisar los logs",
         "pasar los tests",
     ]
-    await voz.delegaciones.close()
+    await voice.delegations.close()
 
 
-async def test_dos_delegaciones_simultaneas_terminan_y_se_anuncian_por_separado(voz):
-    voz.agente.seconds = 1.5
-    voz.agente.script += [
+async def test_two_simultaneous_delegations_finish_and_are_announced_separately(voice):
+    voice.agent.seconds = 1.5
+    voice.agent.script += [
         Result(ok=True, text="Hay tres errores en los logs."),
         Result(ok=True, text="Todos los tests pasan."),
     ]
-    await _encargar(voz, descripcion="revisar los logs", acuse="Vale, reviso los logs.")
-    await voz.esperar(lambda: voz.tts.texts[-1:] == ["Vale, reviso los logs."])
-    await _encargar(
-        voz,
-        descripcion="pasar los tests",
-        encargo="Pasa los tests del repositorio.",
-        acuse="Vale, paso los tests.",
+    await _ask_for_task(voice, description="revisar los logs", acknowledgement="Vale, reviso los logs.")
+    await voice.wait_until(lambda: voice.tts.texts[-1:] == ["Vale, reviso los logs."])
+    await _ask_for_task(
+        voice,
+        description="pasar los tests",
+        brief="Pasa los tests del repositorio.",
+        acknowledgement="Vale, paso los tests.",
     )
-    # Las dos trabajan a la vez.
-    await voz.esperar(
-        lambda: _estados_de_las_delegaciones(voz)
+    # Both work at the same time.
+    await voice.wait_until(
+        lambda: _delegation_states(voice)
         == {"revisar los logs": "en_curso", "pasar los tests": "en_curso"}
     )
-    voz.llm.script += ["Los logs tienen tres errores.", "Los tests pasan."]
+    voice.llm.script += ["Los logs tienen tres errores.", "Los tests pasan."]
 
-    await voz.esperar(lambda: voz.tts.texts[-1:] == ["Los tests pasan."], timeout=8)
+    await voice.wait_until(lambda: voice.tts.texts[-1:] == ["Los tests pasan."], timeout=8)
 
-    logs, tests = _peticiones_de_aviso(voz)
+    logs, tests = _notice_requests(voice)
     assert "revisar los logs" in logs["messages"][-1]["content"]
     assert "Hay tres errores en los logs." in logs["messages"][-1]["content"]
     assert "pasar los tests" in tests["messages"][-1]["content"]
     assert "Todos los tests pasan." in tests["messages"][-1]["content"]
     assert tests["messages"][-2] == {"role": "assistant", "content": "Los logs tienen tres errores."}
-    assert [e["evento"] for e in _eventos_de_delegacion(voz)].count("anunciada") == 2
+    assert [e["evento"] for e in _delegation_events(voice)].count("anunciada") == 2
 
 
-async def test_un_resultado_muy_largo_no_hace_que_el_aviso_ni_estado_tareas_pasen_del_contexto(voz):
-    larguisimo = "En el log hay una línea de error más. " * 3000  # ~114 000 caracteres
-    voz.agente.script.append(Result(ok=True, text=larguisimo))
-    await _encargar(voz)
-    voz.llm.script.append(AVISO)
-    await voz.esperar(lambda: voz.tts.texts[-1:] == [AVISO], timeout=6)
-    await _preguntar(
-        voz,
+async def test_a_very_long_result_keeps_both_the_notice_and_task_status_within_the_context(voice):
+    very_long = "En el log hay una línea de error más. " * 3000  # ~114,000 characters
+    voice.agent.script.append(Result(ok=True, text=very_long))
+    await _ask_for_task(voice)
+    voice.llm.script.append(NOTICE)
+    await voice.wait_until(lambda: voice.tts.texts[-1:] == [NOTICE], timeout=6)
+    await _ask(
+        voice,
         "¿cómo va lo de los logs?",
         ToolCall("estado_tareas", {}),
         "Ya está: hay muchos errores.",
     )
-    await voz.esperar(lambda: voz.tts.texts[-1:] == ["Ya está: hay muchos errores."])
+    await voice.wait_until(lambda: voice.tts.texts[-1:] == ["Ya está: hay muchos errores."])
 
-    contexto = DEFAULT_CONTEXT_TOKENS
-    for peticion in voz.peticiones_llm:
-        ocupado = estimated_tokens(peticion["messages"]) + estimated_tokens(peticion["tools"])
-        assert ocupado + CONTEXT_RESERVED_FOR_RESPONSE <= contexto
-    # El LLM lee el principio del Result; el texto completo llega a la app.
-    [peticion] = _peticiones_de_aviso(voz)
-    assert larguisimo[:200] in peticion["messages"][-1]["content"]
-    [cambio] = [e for e in _eventos_de_delegacion(voz) if e["evento"] == "estado"]
-    assert cambio["delegacion"]["resultado"]["texto"] == larguisimo
+    context = DEFAULT_CONTEXT_TOKENS
+    for request in voice.llm_requests:
+        used = estimated_tokens(request["messages"]) + estimated_tokens(request["tools"])
+        assert used + CONTEXT_RESERVED_FOR_RESPONSE <= context
+    # The LLM reads the beginning of the Result; the full text reaches the app.
+    [request] = _notice_requests(voice)
+    assert very_long[:200] in request["messages"][-1]["content"]
+    [changed] = [e for e in _delegation_events(voice) if e["evento"] == "estado"]
+    assert changed["delegacion"]["resultado"]["texto"] == very_long
 
 
-async def test_la_app_recibe_cuanto_lleva_en_curso_medido_con_el_reloj_del_backend(config_de_prueba):
-    # La app no resta su reloj al del backend: cuenta desde lo que este le dice.
-    reloj = _Reloj(datetime(2026, 12, 21, 9, 41, tzinfo=timezone.utc))
-    configuracion = config_de_prueba.cargar()
-    agente = create_delegated_agent(configuracion.delegated_agent)
-    delegaciones = DelegationManager(agente, now=reloj)
-    async with Costura(configuracion, agente=agente, delegaciones=delegaciones) as voz:
-        voz.agente.seconds = 60
-        await _encargar(voz)
-        await voz.esperar(lambda: _eventos_de_delegacion(voz))
-        reloj.hora = reloj.hora.replace(minute=44, second=30)
+async def test_the_app_receives_how_long_it_has_been_in_progress_by_the_backend_clock(test_config):
+    # The app doesn't subtract its clock from the backend's: it counts from what the backend says.
+    clock = _Clock(datetime(2026, 12, 21, 9, 41, tzinfo=timezone.utc))
+    config = test_config.load()
+    agent = create_delegated_agent(config.delegated_agent)
+    delegations = DelegationManager(agent, now=clock)
+    async with Seam(config, agent=agent, delegations=delegations) as voice:
+        voice.agent.seconds = 60
+        await _ask_for_task(voice)
+        await voice.wait_until(lambda: _delegation_events(voice))
+        clock.time = clock.time.replace(minute=44, second=30)
 
-        [en_curso] = delegaciones.for_the_app()["delegaciones"]
-    await delegaciones.close()
-    [cancelada] = delegaciones.for_the_app()["delegaciones"]
+        [in_progress] = delegations.for_the_app()["delegaciones"]
+    await delegations.close()
+    [cancelled] = delegations.for_the_app()["delegaciones"]
 
-    [alta] = _eventos_de_delegacion(voz)
-    assert alta["delegacion"]["segundos_en_curso"] == 0
-    assert en_curso["segundos_en_curso"] == 210
-    assert cancelada["segundos_en_curso"] is None
+    [created] = _delegation_events(voice)
+    assert created["delegacion"]["segundos_en_curso"] == 0
+    assert in_progress["segundos_en_curso"] == 210
+    assert cancelled["segundos_en_curso"] is None

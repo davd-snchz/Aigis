@@ -1,54 +1,52 @@
-"""La Interrupción falsa: en manos libres, una tos o un eco no le cuestan la respuesta al usuario."""
+"""The False interruption: in hands-free, a cough or an echo doesn't cost the user the response."""
 
-RESPUESTA = (
+RESPONSE = (
     "Primera frase, que dura un rato. Segunda frase, que también dura. "
     "Tercera frase, algo más larga que las otras. Cuarta frase, y se acaba."
 )
-"""Unos cinco segundos de voz con el TTS falso a 0,2 s por palabra."""
+"""About five seconds of voice with the fake TTS at 0.2 s per word."""
 
 
-def _avisos(voz, tipo: str) -> list[dict]:
+def _notices(voice, type: str) -> list[dict]:
     return [
-        datos
-        for datos in voz.mensajes_al_cliente("server-message")
-        if datos.get("tipo") == tipo
+        data
+        for data in voice.client_messages("server-message")
+        if data.get("tipo") == type
     ]
 
 
-async def _hablando_en_manos_libres(voz, respuesta: str = RESPUESTA):
-    """El asistente lleva un momento hablando, en manos libres."""
-    await voz.mensaje_cliente("modo", {"modo": "manos_libres"})
-    voz.tts.seconds_per_word = 0.2
-    voz.llm.script.append(respuesta)
-    await voz.decir("cuéntame algo")
-    await voz.esperar(lambda: "hablando" in voz.estados)
-    await voz.durante(0.2)
+async def _speaking_in_hands_free(voice, response: str = RESPONSE):
+    """The assistant has been speaking for a moment, in hands-free."""
+    await voice.client_message("modo", {"modo": "manos_libres"})
+    voice.tts.seconds_per_word = 0.2
+    voice.llm.script.append(response)
+    await voice.say("cuéntame algo")
+    await voice.wait_until(lambda: "hablando" in voice.states)
+    await voice.let_run(0.2)
 
 
-async def test_voz_mientras_habla_avisa_de_una_posible_interrupcion_y_el_asistente_sigue(voz):
-    await _hablando_en_manos_libres(voz)
+async def test_voice_while_it_speaks_warns_of_a_possible_interruption_and_the_assistant_goes_on(voice):
+    await _speaking_in_hands_free(voice)
 
-    await voz.empezar_a_hablar()
-    await voz.esperar(lambda: _avisos(voz, "posible_interrupcion"))
-    await voz.durante(0.8)
+    await voice.start_speaking()
+    await voice.wait_until(lambda: _notices(voice, "posible_interrupcion"))
+    await voice.let_run(0.8)
 
-    assert _avisos(voz, "posible_interrupcion") == [
+    assert _notices(voice, "posible_interrupcion") == [
         {"tipo": "posible_interrupcion", "ganancia": 0.2}
     ]
-    assert voz.estados[-1] == "hablando"
-    assert _avisos(voz, "corte") == []
+    assert voice.states[-1] == "hablando"
+    assert _notices(voice, "corte") == []
 
 
-async def test_una_palabra_del_stt_confirma_la_interrupcion_y_el_turno_acaba_en_la_marca_de_corte(
-    voz,
-):
-    await _hablando_en_manos_libres(voz, "Primera frase. Segunda frase, que ya no llega a decirse.")
-    voz.llm.script.append("Vale, me callo.")
+async def test_an_stt_word_confirms_the_interruption_and_the_turn_ends_with_the_cut_mark(voice):
+    await _speaking_in_hands_free(voice, "Primera frase. Segunda frase, que ya no llega a decirse.")
+    voice.llm.script.append("Vale, me callo.")
 
-    await voz.decir("para")
-    await voz.esperar(lambda: len(voz.historial) == 4, timeout=3)
+    await voice.say("para")
+    await voice.wait_until(lambda: len(voice.history) == 4, timeout=3)
 
-    assert voz.historial == [
+    assert voice.history == [
         {"role": "user", "content": "cuéntame algo"},
         {"role": "assistant", "content": "Primera frase.—"},
         {"role": "user", "content": "para"},
@@ -56,49 +54,49 @@ async def test_una_palabra_del_stt_confirma_la_interrupcion_y_el_turno_acaba_en_
     ]
 
 
-async def test_hablar_seguido_el_tope_de_voz_continua_confirma_la_interrupcion_sin_palabras(voz):
-    await _hablando_en_manos_libres(voz)
+async def test_speaking_on_past_the_continuous_voice_limit_confirms_the_interruption_without_words(voice):
+    await _speaking_in_hands_free(voice)
 
-    await voz.empezar_a_hablar()
-    await voz.esperar(lambda: _avisos(voz, "posible_interrupcion"))
-    await voz.durante(1.2)
-    assert _avisos(voz, "corte") == []
+    await voice.start_speaking()
+    await voice.wait_until(lambda: _notices(voice, "posible_interrupcion"))
+    await voice.let_run(1.2)
+    assert _notices(voice, "corte") == []
 
-    await voz.esperar(lambda: _avisos(voz, "corte"), timeout=0.6)
-    assert voz.estados[-1] == "escuchando"
-    assert voz.historial[1]["content"].endswith("—")
+    await voice.wait_until(lambda: _notices(voice, "corte"), timeout=0.6)
+    assert voice.states[-1] == "escuchando"
+    assert voice.history[1]["content"].endswith("—")
 
 
-async def test_un_segmento_sin_palabras_recupera_el_volumen_y_el_asistente_acaba_su_respuesta(voz):
-    await _hablando_en_manos_libres(voz)
+async def test_a_segment_without_words_restores_the_volume_and_the_assistant_finishes_its_response(voice):
+    await _speaking_in_hands_free(voice)
 
-    await voz.decir("")  # una tos
-    await voz.esperar(lambda: _avisos(voz, "recuperar_volumen"))
-    assert voz.estados[-1] == "hablando"
+    await voice.say("")  # a cough
+    await voice.wait_until(lambda: _notices(voice, "recuperar_volumen"))
+    assert voice.states[-1] == "hablando"
 
-    await voz.esperar(lambda: voz.estados[-1] == "reposo", timeout=8)
-    assert voz.historial == [
+    await voice.wait_until(lambda: voice.states[-1] == "reposo", timeout=8)
+    assert voice.history == [
         {"role": "user", "content": "cuéntame algo"},
-        {"role": "assistant", "content": RESPUESTA},
+        {"role": "assistant", "content": RESPONSE},
     ]
-    assert _avisos(voz, "corte") == []
-    assert len(voz.peticiones_llm) == 1
+    assert _notices(voice, "corte") == []
+    assert len(voice.llm_requests) == 1
 
 
-async def test_si_el_asistente_acaba_mientras_se_decide_su_turno_queda_entero_y_lo_dicho_es_un_turno(
-    voz,
+async def test_if_the_assistant_finishes_while_deciding_its_turn_stays_whole_and_what_was_said_is_a_turn(
+    voice,
 ):
-    await _hablando_en_manos_libres(voz, "Vale, ya está hecho.")
-    voz.llm.script.append("Claro, dime.")
+    await _speaking_in_hands_free(voice, "Vale, ya está hecho.")
+    voice.llm.script.append("Claro, dime.")
 
-    await voz.decir("y otra cosa", segundos=0.8)
-    await voz.esperar(lambda: len(voz.historial) == 4)
+    await voice.say("y otra cosa", seconds=0.8)
+    await voice.wait_until(lambda: len(voice.history) == 4)
 
-    assert voz.historial == [
+    assert voice.history == [
         {"role": "user", "content": "cuéntame algo"},
         {"role": "assistant", "content": "Vale, ya está hecho."},
         {"role": "user", "content": "y otra cosa"},
         {"role": "assistant", "content": "Claro, dime."},
     ]
-    assert _avisos(voz, "corte") == []
-    assert _avisos(voz, "recuperar_volumen") == [{"tipo": "recuperar_volumen"}]
+    assert _notices(voice, "corte") == []
+    assert _notices(voice, "recuperar_volumen") == [{"tipo": "recuperar_volumen"}]

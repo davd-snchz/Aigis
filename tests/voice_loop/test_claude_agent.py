@@ -1,11 +1,11 @@
-"""El Agente delegado `claude` dentro del Bucle de voz, de punta a punta.
+"""The `claude` Delegated agent inside the Voice loop, end to end.
 
-El Bucle de voz se monta con `[delegated_agent] tipo = "claude"`, con la misma
-fábrica que en producción. Solo se sustituye el borde con el exterior: el `query`
-del Claude Agent SDK, por un guion que entrega los mismos mensajes y errores que
-el SDK real (sus tipos `ResultMessage` y `ResultError`). No se llama a la API de
-Anthropic. Se observa lo que ve el usuario: el aviso que el LLM anuncia y la
-Delegación que recibe la app.
+The Voice loop is built with `[delegated_agent] type = "claude"`, with the same
+factory as in production. Only the edge with the outside is replaced: the Claude
+Agent SDK's `query`, by a script that delivers the same messages and errors as
+the real SDK (its `ResultMessage` and `ResultError` types). Anthropic's API is
+not called. What the user sees is observed: the notice the LLM announces and the
+Delegation the app receives.
 """
 
 import asyncio
@@ -24,315 +24,315 @@ from claude_agent_sdk import (
 
 from eclipse.adapters import claude
 from eclipse.adapters.fakes import ToolCall
-from tests.voice_loop.seam import Costura
+from tests.voice_loop.seam import Seam
 
-ENCARGO = "Revisa los logs del servidor de esta mañana y dime si hay errores."
+BRIEF = "Revisa los logs del servidor de esta mañana y dime si hay errores."
 
 
-class SdkConGuion:
-    """Sustituye a `claude_agent_sdk.query`: entrega `mensajes` y luego lanza `error`, si lo hay.
+class ScriptedSdk:
+    """Replaces `claude_agent_sdk.query`: delivers `messages` and then raises `error`, if any.
 
-    Si `colgado`, tras los mensajes se queda trabajando hasta que lo cancelen.
+    If `hung`, after the messages it stays working until it is cancelled.
     """
 
     def __init__(self):
-        self.mensajes: tuple = ()
+        self.messages: tuple = ()
         self.error: Exception | None = None
-        self.colgado = False
-        self.llamadas: list[tuple[str, ClaudeAgentOptions]] = []
-        self.trabajando = asyncio.Event()
-        self.detenido = False
+        self.hung = False
+        self.calls: list[tuple[str, ClaudeAgentOptions]] = []
+        self.working = asyncio.Event()
+        self.stopped = False
 
-    def script(self, *mensajes, error: Exception | None = None, colgado: bool = False):
-        self.mensajes, self.error, self.colgado = mensajes, error, colgado
+    def script(self, *messages, error: Exception | None = None, hung: bool = False):
+        self.messages, self.error, self.hung = messages, error, hung
 
     async def __call__(self, *, prompt: str, options: ClaudeAgentOptions):
-        self.llamadas.append((prompt, options))
+        self.calls.append((prompt, options))
         try:
-            for mensaje in self.mensajes:
-                yield mensaje
+            for message in self.messages:
+                yield message
             if self.error:
                 raise self.error
-            if self.colgado:
-                self.trabajando.set()
+            if self.hung:
+                self.working.set()
                 await asyncio.Event().wait()
         finally:
-            self.detenido = True
+            self.stopped = True
 
     @property
-    def opciones(self) -> ClaudeAgentOptions:
-        [(_, opciones)] = self.llamadas
-        return opciones
+    def options(self) -> ClaudeAgentOptions:
+        [(_, options)] = self.calls
+        return options
 
 
 @pytest.fixture
-def sdk(monkeypatch) -> SdkConGuion:
-    guion = SdkConGuion()
-    monkeypatch.setattr(claude, "query", guion)
-    return guion
+def sdk(monkeypatch) -> ScriptedSdk:
+    scripted = ScriptedSdk()
+    monkeypatch.setattr(claude, "query", scripted)
+    return scripted
 
 
 @pytest.fixture
-async def voz(config_de_prueba, monkeypatch, sdk):
-    """El Bucle de voz con el Agente delegado `claude`, limitado a 7 turnos, 0,5 dólares y `journalctl`."""
+async def voice(test_config, monkeypatch, sdk):
+    """The Voice loop with the `claude` Delegated agent, limited to 7 turns, 0.5 dollars and `journalctl`."""
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-de-prueba")
-    config_de_prueba.datos["delegated_agent"] = {
+    test_config.data["delegated_agent"] = {
         "type": "claude",
         "credential": "subscription",
         "max_turns": 7,
         "max_budget_usd": 0.5,
         "allowed_tools": ["Read", "Grep", "Bash(journalctl:*)"],
     }
-    async with Costura(config_de_prueba.cargar()) as costura:
-        yield costura
-        await costura.delegaciones.close()
+    async with Seam(test_config.load()) as seam:
+        yield seam
+        await seam.delegations.close()
 
 
-def resultado(subtype: str = "success", *, is_error: bool = False, **campos) -> ResultMessage:
-    """Un `ResultMessage` como los que emite el CLI al acabar."""
+def result(subtype: str = "success", *, is_error: bool = False, **fields) -> ResultMessage:
+    """A `ResultMessage` like those the CLI emits when it finishes."""
     return ResultMessage(
         subtype=subtype,
         duration_ms=1000,
         duration_api_ms=800,
         is_error=is_error,
-        num_turns=campos.pop("num_turns", 1),
+        num_turns=fields.pop("num_turns", 1),
         session_id="sesion",
-        **campos,
+        **fields,
     )
 
 
-def fin_con_error(
-    subtype: str, *, errors: list[str], result: str | None = None
+def end_with_error(
+    subtype: str, *, errors: list[str], result_text: str | None = None
 ) -> tuple[ResultMessage, ResultError]:
-    """Cómo acaba el SDK una sesión fallida: entrega el `ResultMessage` y luego lanza `ResultError`."""
-    datos = {
+    """How the SDK ends a failed session: it delivers the `ResultMessage` and then raises `ResultError`."""
+    data = {
         "type": "result",
         "subtype": subtype,
         "is_error": True,
         "errors": errors,
-        "result": result,
+        "result": result_text,
         "session_id": "sesion",
     }
-    mensaje = resultado(subtype, is_error=True, errors=errors, result=result)
-    return mensaje, ResultError(
-        f"Claude Code returned an error result: {'; '.join(errors)}", data=datos, exit_code=1
+    message = result(subtype, is_error=True, errors=errors, result=result_text)
+    return message, ResultError(
+        f"Claude Code returned an error result: {'; '.join(errors)}", data=data, exit_code=1
     )
 
 
-async def _encargar(voz):
-    """El usuario pide una tarea; el LLM la delega en Claude y la acusa."""
-    voz.stt.script.append("pídele a Claude que revise los logs")
-    voz.llm.script += [
-        ToolCall("delegar_tarea", {"descripcion": "revisar los logs", "encargo": ENCARGO}),
+async def _ask_for_task(voice):
+    """The user asks for a task; the LLM delegates it to Claude and acknowledges it."""
+    voice.stt.script.append("pídele a Claude que revise los logs")
+    voice.llm.script += [
+        ToolCall("delegar_tarea", {"descripcion": "revisar los logs", "encargo": BRIEF}),
         "Vale, se lo pido a Claude.",
     ]
-    await voz.pulsar()
-    await voz.soltar()
+    await voice.press()
+    await voice.release()
 
 
-def _eventos_de_delegacion(voz) -> list[dict]:
-    return [d for d in voz.mensajes_al_cliente("server-message") if d.get("tipo") == "delegacion"]
+def _delegation_events(voice) -> list[dict]:
+    return [d for d in voice.client_messages("server-message") if d.get("tipo") == "delegacion"]
 
 
-async def _resultado_en_la_app(voz) -> dict:
-    """El Result de la Delegación tal como llega a la app al terminar."""
-    await voz.esperar(lambda: any(e["evento"] == "estado" for e in _eventos_de_delegacion(voz)))
-    [cambio] = [e for e in _eventos_de_delegacion(voz) if e["evento"] == "estado"]
-    return cambio["delegacion"]["resultado"]
+async def _result_in_the_app(voice) -> dict:
+    """The Delegation's Result as it reaches the app when it finishes."""
+    await voice.wait_until(lambda: any(e["evento"] == "estado" for e in _delegation_events(voice)))
+    [changed] = [e for e in _delegation_events(voice) if e["evento"] == "estado"]
+    return changed["delegacion"]["resultado"]
 
 
-async def test_un_encargo_terminado_se_anuncia_con_el_texto_final_de_claude(voz, sdk):
-    sdk.script(resultado(result="Los logs están limpios."))
+async def test_a_completed_brief_is_announced_with_claudes_final_text(voice, sdk):
+    sdk.script(result(result="Los logs están limpios."))
 
-    await _encargar(voz)
-    voz.llm.script.append("Claude dice que los logs están limpios.")
+    await _ask_for_task(voice)
+    voice.llm.script.append("Claude dice que los logs están limpios.")
 
-    assert await _resultado_en_la_app(voz) == {"ok": True, "texto": "Los logs están limpios."}
-    await voz.esperar(lambda: voz.tts.texts[-1:] == ["Claude dice que los logs están limpios."])
-    aviso = voz.peticiones_llm[-1]["messages"][-1]["content"]
-    assert "Los logs están limpios." in aviso
-    [(prompt, _)] = sdk.llamadas
-    assert prompt == ENCARGO
-    [alta, *_] = _eventos_de_delegacion(voz)
-    assert alta["delegacion"]["agente"] == "Claude"
-
-
-async def test_claude_trabaja_con_los_limites_y_las_herramientas_de_la_configuracion(voz, sdk):
-    sdk.script(resultado(result="hecho"))
-
-    await _encargar(voz)
-    await _resultado_en_la_app(voz)
-
-    assert sdk.opciones.max_turns == 7
-    assert sdk.opciones.max_budget_usd == 0.5
-    # `tools` (las que existen) lleva el nombre; `allowed_tools` (las aprobadas), la regla.
-    # En `dontAsk`, cualquier Bash que no case con `journalctl` se deniega.
-    assert sdk.opciones.tools == ["Read", "Grep", "Bash"]
-    assert sdk.opciones.allowed_tools == ["Read", "Grep", "Bash(journalctl:*)"]
+    assert await _result_in_the_app(voice) == {"ok": True, "texto": "Los logs están limpios."}
+    await voice.wait_until(lambda: voice.tts.texts[-1:] == ["Claude dice que los logs están limpios."])
+    notice = voice.llm_requests[-1]["messages"][-1]["content"]
+    assert "Los logs están limpios." in notice
+    [(prompt, _)] = sdk.calls
+    assert prompt == BRIEF
+    [created, *_] = _delegation_events(voice)
+    assert created["delegacion"]["agente"] == "Claude"
 
 
-def entorno_del_cli(opciones: ClaudeAgentOptions) -> dict[str, str]:
-    """El entorno con el que el SDK lanza su CLI: el del backend con `options.env` encima.
+async def test_claude_works_with_the_limits_and_tools_of_the_config(voice, sdk):
+    sdk.script(result(result="hecho"))
 
-    Así lo monta `SubprocessCLITransport.connect` (claude-agent-sdk 0.2.200). El CLI trata
-    una variable vacía como ausente (comprobado con `claude auth status`).
+    await _ask_for_task(voice)
+    await _result_in_the_app(voice)
+
+    assert sdk.options.max_turns == 7
+    assert sdk.options.max_budget_usd == 0.5
+    # `tools` (those that exist) carries the name; `allowed_tools` (the approved ones), the rule.
+    # In `dontAsk`, any Bash that doesn't match `journalctl` is denied.
+    assert sdk.options.tools == ["Read", "Grep", "Bash"]
+    assert sdk.options.allowed_tools == ["Read", "Grep", "Bash(journalctl:*)"]
+
+
+def cli_env(options: ClaudeAgentOptions) -> dict[str, str]:
+    """The environment the SDK launches its CLI with: the backend's with `options.env` on top.
+
+    That's how `SubprocessCLITransport.connect` builds it (claude-agent-sdk 0.2.200). The CLI
+    treats an empty variable as missing (checked with `claude auth status`).
     """
-    return {k: v for k, v in {**os.environ, **opciones.env}.items() if v}
+    return {k: v for k, v in {**os.environ, **options.env}.items() if v}
 
 
 @pytest.mark.parametrize(
-    ("credencial", "recibe", "no_recibe"),
+    ("credential", "receives", "does_not_receive"),
     [
         ("subscription", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"),
         ("api_key", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"),
     ],
 )
-async def test_claude_recibe_solo_la_credencial_elegida_aunque_el_entorno_tenga_las_dos(
-    config_de_prueba, monkeypatch, sdk, credencial, recibe, no_recibe
+async def test_claude_receives_only_the_chosen_credential_even_if_the_environment_has_both(
+    test_config, monkeypatch, sdk, credential, receives, does_not_receive
 ):
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-de-prueba")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-api03-de-prueba")
-    config_de_prueba.datos["delegated_agent"] = {
+    test_config.data["delegated_agent"] = {
         "type": "claude",
-        "credential": credencial,
+        "credential": credential,
         "max_turns": 7,
         "max_budget_usd": 0.5,
         "allowed_tools": ["Read"],
     }
-    sdk.script(resultado(result="hecho"))
+    sdk.script(result(result="hecho"))
 
-    async with Costura(config_de_prueba.cargar()) as voz:
-        await _encargar(voz)
-        await _resultado_en_la_app(voz)
-        await voz.delegaciones.close()
+    async with Seam(test_config.load()) as voice:
+        await _ask_for_task(voice)
+        await _result_in_the_app(voice)
+        await voice.delegations.close()
 
-    entorno = entorno_del_cli(sdk.opciones)
-    assert entorno[recibe] == os.environ[recibe]
-    assert no_recibe not in entorno
-
-
-async def test_claude_nunca_pide_permiso_ni_confirmacion_a_mitad_de_tarea(voz, sdk):
-    sdk.script(resultado(result="hecho"))
-
-    await _encargar(voz)
-    await _resultado_en_la_app(voz)
-
-    opciones = sdk.opciones
-    # Lo no aprobado se deniega sin preguntar, y no hay quien conteste.
-    assert opciones.permission_mode == "dontAsk"
-    assert opciones.can_use_tool is None
-    assert opciones.permission_prompt_tool_name is None
-    assert "AskUserQuestion" not in opciones.tools
-    # Ni los settings ni los MCP del usuario pueden volver a activar preguntas o hooks.
-    assert opciones.setting_sources == []
-    assert opciones.strict_mcp_config is True
+    env = cli_env(sdk.options)
+    assert env[receives] == os.environ[receives]
+    assert does_not_receive not in env
 
 
-async def test_claude_trabaja_desde_el_home_del_usuario(voz, sdk, monkeypatch, tmp_path):
-    # «Mi carpeta de código» se busca desde el home, no desde donde corre el backend.
+async def test_claude_never_asks_for_permission_or_confirmation_mid_task(voice, sdk):
+    sdk.script(result(result="hecho"))
+
+    await _ask_for_task(voice)
+    await _result_in_the_app(voice)
+
+    options = sdk.options
+    # What isn't approved is denied without asking, and there is nobody to answer.
+    assert options.permission_mode == "dontAsk"
+    assert options.can_use_tool is None
+    assert options.permission_prompt_tool_name is None
+    assert "AskUserQuestion" not in options.tools
+    # Neither the user's settings nor their MCPs can turn questions or hooks back on.
+    assert options.setting_sources == []
+    assert options.strict_mcp_config is True
+
+
+async def test_claude_works_from_the_users_home(voice, sdk, monkeypatch, tmp_path):
+    # «My code folder» is looked for from the home, not from where the backend runs.
     monkeypatch.setenv("HOME", str(tmp_path))
-    sdk.script(resultado(result="hecho"))
+    sdk.script(result(result="hecho"))
 
-    await _encargar(voz)
-    await _resultado_en_la_app(voz)
+    await _ask_for_task(voice)
+    await _result_in_the_app(voice)
 
-    assert sdk.opciones.cwd == tmp_path
+    assert sdk.options.cwd == tmp_path
 
 
-async def test_al_llegar_al_limite_de_turnos_la_delegacion_falla_y_lo_dice(voz, sdk):
-    mensaje, error = fin_con_error("error_max_turns", errors=["Reached maximum number of turns (7)"])
-    sdk.script(mensaje, error=error)
+async def test_reaching_the_turn_limit_fails_the_delegation_and_says_so(voice, sdk):
+    message, error = end_with_error("error_max_turns", errors=["Reached maximum number of turns (7)"])
+    sdk.script(message, error=error)
 
-    await _encargar(voz)
+    await _ask_for_task(voice)
 
-    assert await _resultado_en_la_app(voz) == {
+    assert await _result_in_the_app(voice) == {
         "ok": False,
         "texto": "Se ha quedado sin turnos: ha llegado al límite de 7 sin terminar.",
     }
 
 
-async def test_al_llegar_al_limite_de_presupuesto_la_delegacion_falla_y_lo_dice(voz, sdk):
-    mensaje, error = fin_con_error("error_max_budget_usd", errors=["Reached maximum budget ($0.5)"])
-    sdk.script(mensaje, error=error)
+async def test_reaching_the_budget_limit_fails_the_delegation_and_says_so(voice, sdk):
+    message, error = end_with_error("error_max_budget_usd", errors=["Reached maximum budget ($0.5)"])
+    sdk.script(message, error=error)
 
-    await _encargar(voz)
+    await _ask_for_task(voice)
 
-    assert await _resultado_en_la_app(voz) == {
+    assert await _result_in_the_app(voice) == {
         "ok": False,
         "texto": "Se ha quedado sin presupuesto: ha llegado al límite de 0,5 dólares sin terminar.",
     }
 
 
-LIMITE_AGOTADO = "You've hit your limit · resets 3pm (Europe/Madrid)"
+LIMIT_REACHED = "You've hit your limit · resets 3pm (Europe/Madrid)"
 
-LIMITE_RECHAZADO = RateLimitEvent(
+LIMIT_REJECTED = RateLimitEvent(
     rate_limit_info=RateLimitInfo(status="rejected", resets_at=1798000000, rate_limit_type="five_hour"),
     uuid="evento",
     session_id="sesion",
 )
-"""El CLI avisa con un `rate_limit_event` al cambiar el estado del límite de la suscripción."""
+"""The CLI reports a `rate_limit_event` when the subscription limit's state changes."""
 
-AVISO_DE_LIMITE = AssistantMessage(
-    content=[TextBlock(text=LIMITE_AGOTADO)], model="<synthetic>", error="rate_limit"
+LIMIT_NOTICE = AssistantMessage(
+    content=[TextBlock(text=LIMIT_REACHED)], model="<synthetic>", error="rate_limit"
 )
-"""El turno que el CLI escribe en lugar de la respuesta cuando la API lo rechaza por el límite."""
+"""The turn the CLI writes instead of the response when the API rejects it for the limit."""
 
 
-@pytest.mark.parametrize("senal", [LIMITE_RECHAZADO, AVISO_DE_LIMITE], ids=["evento", "mensaje"])
-async def test_al_agotar_el_limite_de_la_suscripcion_la_delegacion_falla_y_lo_dice(voz, sdk, senal):
-    mensaje, error = fin_con_error("success", errors=[], result=LIMITE_AGOTADO)
-    sdk.script(senal, mensaje, error=error)
+@pytest.mark.parametrize("signal", [LIMIT_REJECTED, LIMIT_NOTICE], ids=["event", "message"])
+async def test_running_out_of_the_subscription_limit_fails_the_delegation_and_says_so(voice, sdk, signal):
+    message, error = end_with_error("success", errors=[], result_text=LIMIT_REACHED)
+    sdk.script(signal, message, error=error)
 
-    await _encargar(voz)
+    await _ask_for_task(voice)
 
-    assert await _resultado_en_la_app(voz) == {
+    assert await _result_in_the_app(voice) == {
         "ok": False,
         "texto": "Se ha agotado el límite de tu suscripción de Claude.",
     }
 
 
 @pytest.mark.parametrize(
-    ("subtype", "errors", "result", "motivo"),
+    ("subtype", "errors", "result_text", "reason"),
     [
         ("error_during_execution", ["Tool Bash is not available"], None, "Tool Bash is not available"),
-        # Un fallo de la API llega como `success` con `is_error` y la explicación en `result`.
+        # An API failure arrives as `success` with `is_error` and the explanation in `result`.
         ("success", [], "API Error: 529 Overloaded", "API Error: 529 Overloaded"),
     ],
 )
-async def test_cualquier_otro_fallo_de_claude_es_una_delegacion_fallida_con_lo_que_dice_el_sdk(
-    voz, sdk, subtype, errors, result, motivo
+async def test_any_other_claude_failure_is_a_failed_delegation_with_what_the_sdk_says(
+    voice, sdk, subtype, errors, result_text, reason
 ):
-    mensaje, error = fin_con_error(subtype, errors=errors, result=result)
-    sdk.script(mensaje, error=error)
+    message, error = end_with_error(subtype, errors=errors, result_text=result_text)
+    sdk.script(message, error=error)
 
-    await _encargar(voz)
+    await _ask_for_task(voice)
 
-    assert await _resultado_en_la_app(voz) == {"ok": False, "texto": f"Ha fallado: {motivo}"}
+    assert await _result_in_the_app(voice) == {"ok": False, "texto": f"Ha fallado: {reason}"}
 
 
-async def test_si_la_sesion_de_claude_acaba_sin_resultado_la_delegacion_falla(voz, sdk):
+async def test_if_the_claude_session_ends_without_a_result_the_delegation_fails(voice, sdk):
     sdk.script()
 
-    await _encargar(voz)
+    await _ask_for_task(voice)
 
-    assert await _resultado_en_la_app(voz) == {
+    assert await _result_in_the_app(voice) == {
         "ok": False,
         "texto": "Ha fallado: la sesión de Claude terminó sin resultado",
     }
 
 
-async def test_cancelar_la_tarea_detiene_a_claude(voz, sdk):
-    sdk.script(colgado=True)
-    await _encargar(voz)
-    await asyncio.wait_for(sdk.trabajando.wait(), 5)
-    await voz.esperar(lambda: voz.tts.texts[-1:] == ["Vale, se lo pido a Claude."])
+async def test_cancelling_the_task_stops_claude(voice, sdk):
+    sdk.script(hung=True)
+    await _ask_for_task(voice)
+    await asyncio.wait_for(sdk.working.wait(), 5)
+    await voice.wait_until(lambda: voice.tts.texts[-1:] == ["Vale, se lo pido a Claude."])
 
-    voz.stt.script.append("cancela lo de los logs")
-    voz.llm.script += [ToolCall("cancelar_tarea", {"tarea": "los logs"}), "Cancelada."]
-    await voz.pulsar()
-    await voz.soltar()
+    voice.stt.script.append("cancela lo de los logs")
+    voice.llm.script += [ToolCall("cancelar_tarea", {"tarea": "los logs"}), "Cancelada."]
+    await voice.press()
+    await voice.release()
 
-    await voz.esperar(lambda: sdk.detenido)
-    await voz.esperar(
-        lambda: [e["delegacion"]["estado"] for e in _eventos_de_delegacion(voz)][-1:] == ["cancelada"]
+    await voice.wait_until(lambda: sdk.stopped)
+    await voice.wait_until(
+        lambda: [e["delegacion"]["estado"] for e in _delegation_events(voice)][-1:] == ["cancelada"]
     )
