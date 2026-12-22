@@ -1,4 +1,4 @@
-# Unidad de usuario de systemd para la tecla global de push-to-talk (`eclipse tecla-global`).
+# Unidad de usuario de systemd para la tecla global de push-to-talk (`eclipse global-key`).
 # Corre en el host, no en el contenedor: habla con el portal XDG de la sesión gráfica
 # por el D-Bus de sesión. Instalación en despliegue/README.md (sustituye /ruta/al/repo).
 
@@ -8,7 +8,7 @@ PartOf=graphical-session.target
 After=graphical-session.target
 
 [Service]
-ExecStart=/ruta/al/repo/.venv/bin/eclipse --config /ruta/al/repo/config.toml tecla-global
+ExecStart=/ruta/al/repo/.venv/bin/eclipse --config /ruta/al/repo/config.toml global-key
 Restart=on-failure
 RestartSec=5
 

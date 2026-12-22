@@ -1,4 +1,4 @@
-"""`validar-config`: validates the configuration without starting anything."""
+"""`validate-config`: validates the configuration without starting anything."""
 
 from tests.backend.cli import run_cli
 
@@ -193,7 +193,7 @@ def test_all_the_errors_come_out_together(installation):
 
 def test_a_config_file_that_does_not_exist_is_rejected(tmp_path):
 
-    output = run_cli("validar-config", "--config", str(tmp_path / "missing.toml"))
+    output = run_cli("validate-config", "--config", str(tmp_path / "missing.toml"))
 
     assert output.code != 0
     assert "missing.toml" in output.text
@@ -202,7 +202,7 @@ def test_a_config_file_that_does_not_exist_is_rejected(tmp_path):
 def test_a_malformed_toml_is_rejected(installation):
     path = installation.create_file("broken.toml", "[llm\ntype = 'fake'\n")
 
-    output = run_cli("validar-config", "--config", str(path))
+    output = run_cli("validate-config", "--config", str(path))
 
     assert output.code != 0
     assert "broken.toml" in output.text

@@ -47,7 +47,7 @@ También ve `~/codes` en solo lectura, para leer y revisar tus proyectos, y pued
 carpeta de código». Lo que lea, código o logs, se envía a Anthropic.
 
 Arranca Dormido. Al abrir la app se lanzan los tres servidores en la GPU. Tras 10 minutos sin
-dispositivo, o con `uv run eclipse dormir` desde el host, se descargan.
+dispositivo, o con `uv run eclipse sleep` desde el host, se descargan.
 
 ## Publicarlo en la tailnet
 
@@ -82,7 +82,7 @@ La app queda en `https://<máquina>.<tailnet>.ts.net:8443`. En el propio PC vale
 
 ## Tecla global en el host
 
-`eclipse tecla-global` habla con el portal XDG GlobalShortcuts por el D-Bus de la sesión gráfica, así que
+`eclipse global-key` habla con el portal XDG GlobalShortcuts por el D-Bus de la sesión gráfica, así que
 corre en el host con el `.venv` del repo. Llama al backend en `127.0.0.1:8000`, que es el
 contenedor. Se instala una sola vez:
 

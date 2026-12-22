@@ -22,17 +22,17 @@ def _parser() -> argparse.ArgumentParser:
     )
     commands = parser.add_subparsers(required=True, metavar="command")
     validate = commands.add_parser(
-        "validar-config", help="valida la configuración sin arrancar nada"
+        "validate-config", help="valida la configuración sin arrancar nada"
     )
     validate.add_argument("--config", type=Path, default=argparse.SUPPRESS)
     validate.set_defaults(command=_validate_config)
     serve = commands.add_parser(
-        "servir", help="arranca el backend (Dormido: lanza los modelos al conectar un dispositivo)"
+        "serve", help="arranca el backend (Dormido: lanza los modelos al conectar un dispositivo)"
     )
     serve.add_argument("--config", type=Path, default=argparse.SUPPRESS)
     serve.set_defaults(command=_serve)
     sleep = commands.add_parser(
-        "dormir", help="descarga los modelos del backend en marcha aunque haya un dispositivo"
+        "sleep", help="descarga los modelos del backend en marcha aunque haya un dispositivo"
     )
     sleep.add_argument("--config", type=Path, default=argparse.SUPPRESS)
     sleep.set_defaults(command=_sleep)
@@ -44,7 +44,7 @@ def _parser() -> argparse.ArgumentParser:
     ptt.add_argument("action", choices=("press", "release"))
     ptt.set_defaults(command=_ptt)
     key = commands.add_parser(
-        "tecla-global",
+        "global-key",
         help="demonio que registra la tecla de push-to-talk con el portal XDG GlobalShortcuts",
     )
     key.add_argument("--config", type=Path, default=argparse.SUPPRESS)

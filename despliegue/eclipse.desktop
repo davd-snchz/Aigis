@@ -2,5 +2,5 @@
 Type=Application
 Name=Eclipse
 Comment=Tecla global de push-to-talk
-Exec=/ruta/al/repo/.venv/bin/eclipse tecla-global
+Exec=/ruta/al/repo/.venv/bin/eclipse global-key
 NoDisplay=true

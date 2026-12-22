@@ -7,7 +7,7 @@ import { pwaDeLaMarca, tokensDeLaMarca } from "./marca";
 /** La marca: `brand/` de my-space-base, enlazada como submódulo fijado, sin copiarla. */
 const MARCA = fileURLToPath(new URL("../vendor/my-space-base/brand", import.meta.url));
 
-// En desarrollo, el servidor de Vite hace de proxy hacia el backend (`eclipse servir`),
+// En desarrollo, el servidor de Vite hace de proxy hacia el backend (`eclipse serve`),
 // así que la app ve la API en el mismo origen, igual que con el build servido por FastAPI.
 export default defineConfig({
   plugins: [

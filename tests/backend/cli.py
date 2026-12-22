@@ -34,7 +34,7 @@ def run_cli(*args: str, env: dict[str, str] | None = None) -> Output:
 
 
 def launch_cli(*args: str, env: dict[str, str] | None = None) -> subprocess.Popen:
-    """Launches the CLI without waiting for it to finish (for `servir`)."""
+    """Launches the CLI without waiting for it to finish (for `serve`)."""
     variables = env_without_secrets()
     variables.update(env or {})
     return subprocess.Popen(

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Instala la tecla global de push-to-talk en el host: el `.desktop` que pide el portal y la unidad
-# de usuario de systemd que arranca `eclipse tecla-global` con la sesión gráfica.
+# de usuario de systemd que arranca `eclipse global-key` con la sesión gráfica.
 # Se puede volver a ejecutar: sobrescribe los dos ficheros y reinicia la unidad. Si quedan la
 # unidad y el `.desktop` de cuando el producto se llamaba Aigis, los para y los borra.
 set -euo pipefail

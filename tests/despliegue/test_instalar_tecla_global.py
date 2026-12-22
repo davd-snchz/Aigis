@@ -58,8 +58,8 @@ def test_instala_el_desktop_y_la_unidad_de_eclipse_con_las_rutas_del_repo(host: 
     assert salida.returncode == 0, salida.stderr
     desktop = (host.aplicaciones / "eclipse.desktop").read_text()
     unidad = (host.unidades / "eclipse-tecla-global.service").read_text()
-    assert f"Exec={REPO}/.venv/bin/eclipse tecla-global" in desktop
-    assert f"ExecStart={REPO}/.venv/bin/eclipse --config {REPO}/config.toml tecla-global" in unidad
+    assert f"Exec={REPO}/.venv/bin/eclipse global-key" in desktop
+    assert f"ExecStart={REPO}/.venv/bin/eclipse --config {REPO}/config.toml global-key" in unidad
     assert "systemctl --user enable eclipse-tecla-global.service" in host.llamadas()
     assert "systemctl --user restart eclipse-tecla-global.service" in host.llamadas()
 

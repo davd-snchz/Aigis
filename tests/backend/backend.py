@@ -1,6 +1,6 @@
 """The backend running inside the test, with time in the test's hands.
 
-It is built with the same factory as `eclipse servir` (`eclipse.web.create_app`)
+It is built with the same factory as `eclipse serve` (`eclipse.web.create_app`)
 and spoken to as the client would: HTTP for the endpoints and WebRTC to connect
 a device. The model servers are the installation's fakes.
 """

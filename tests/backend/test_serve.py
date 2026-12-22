@@ -1,4 +1,4 @@
-"""The backend as a process: `eclipse servir`, `eclipse dormir` and that it leaves no orphans."""
+"""The backend as a process: `eclipse serve`, `eclipse sleep` and that it leaves no orphans."""
 
 import asyncio
 import signal
@@ -15,7 +15,7 @@ async def serve(installation):
     installation.with_free_ports()
     installation.config["delegated_agent"] = {"type": "fake"}
     config = installation.write_config()
-    process = launch_cli("--config", str(config), "servir", env=installation.env)
+    process = launch_cli("--config", str(config), "serve", env=installation.env)
     url = f"http://127.0.0.1:{installation.config['web']['port']}"
 
     async def state() -> str | None:
@@ -57,7 +57,7 @@ async def test_sleep_from_the_cli_unloads_the_servers_with_a_device(installation
         assert len(servers_alive(installation)) == 3
 
         output = await asyncio.to_thread(
-            run_cli, "--config", str(installation.root / "config.toml"), "dormir"
+            run_cli, "--config", str(installation.root / "config.toml"), "sleep"
         )
 
         assert output.code == 0, output.text

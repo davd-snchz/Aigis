@@ -1,7 +1,7 @@
 """The global key daemon: registers the key with the XDG GlobalShortcuts portal.
 
 Seam 2: the running backend, a connected device, a fake portal on a private
-session bus and the daemon as a process (`eclipse tecla-global`).
+session bus and the daemon as a process (`eclipse global-key`).
 """
 
 import asyncio
@@ -19,7 +19,7 @@ def launch_daemon(installation, address: str) -> subprocess.Popen:
     env = env_without_secrets()
     env["DBUS_SESSION_BUS_ADDRESS"] = address
     return subprocess.Popen(
-        [sys.executable, "-m", "eclipse", "--config", str(installation.root / "config.toml"), "tecla-global"],
+        [sys.executable, "-m", "eclipse", "--config", str(installation.root / "config.toml"), "global-key"],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,

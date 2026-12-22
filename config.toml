@@ -1,4 +1,4 @@
-# Backend configuration. Validate it with `uv run eclipse validar-config`.
+# Backend configuration. Validate it with `uv run eclipse validate-config`.
 #
 # - Paths are relative to this file and accept `~`. The models live outside the repo.
 # - Each port picks its adapter with `type`. `fake` (LLM, STT, TTS and Delegated agent)

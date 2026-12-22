@@ -127,7 +127,7 @@ class Installation:
 
     def validate_config(self, *args: str) -> Output:
         path = self.write_config()
-        return run_cli("validar-config", "--config", str(path), *args, env=self.env)
+        return run_cli("validate-config", "--config", str(path), *args, env=self.env)
 
 
 def _free_ports(count: int) -> list[int]:

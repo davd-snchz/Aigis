@@ -9,14 +9,14 @@ Requiere [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync
-uv run eclipse validar-config                 # valida config.toml sin arrancar nada
-uv run eclipse --config otra.toml validar-config
+uv run eclipse validate-config                 # valida config.toml sin arrancar nada
+uv run eclipse --config otra.toml validate-config
 uv run pytest                                 # tests, sin GPU
 ```
 
 - La configuración vive en [`config.toml`](config.toml), en la raíz.
 - Los secretos van solo en variables de entorno; ver [`.env.example`](.env.example).
-  Por ejemplo: `uv run --env-file .env eclipse validar-config`.
+  Por ejemplo: `uv run --env-file .env eclipse validate-config`.
 - El Agente delegado `claude` usa la credencial de `[agente_delegado] credencial`, y solo le llega esa:
   - `"suscripcion"` (Pro/Max): `CLAUDE_CODE_OAUTH_TOKEN`. Se genera una vez con `claude setup-token`
     (abre el navegador para iniciar sesión e imprime un token que vale un año).
@@ -24,8 +24,8 @@ uv run pytest                                 # tests, sin GPU
 
   `max_turns` y `max_budget_usd` valen en los dos modos; con la suscripción, el presupuesto es un tope de
   esfuerzo que protege el límite de uso. Si el límite se agota, la Delegación falla y se anuncia.
-- `uv run eclipse servir` arranca el backend en `http://127.0.0.1:8000`, Dormido. Al conectar un dispositivo
-  lanza los servidores de modelos de `config.toml` y los Despierta; `uv run eclipse dormir` los descarga.
+- `uv run eclipse serve` arranca el backend en `http://127.0.0.1:8000`, Dormido. Al conectar un dispositivo
+  lanza los servidores de modelos de `config.toml` y los Despierta; `uv run eclipse sleep` los descarga.
 - Cada alternativa de modelo es un único valor de `config.toml`: el `modelo` de `[llm.servidor]`
   (Qwen3.5-4B) o de `[tts.servidor]` (TTS 1.7B), o `dispositivo = "cpu"` en `[stt.servidor]`.
 - El log lleva el desglose de latencia de Pipecat de cada Turno («Latencia del Turno»).
@@ -66,7 +66,7 @@ binds, usa la ruta absoluta del binario (`.venv/bin/eclipse` tras `uv sync`) y `
 
 ### Hyprland, KDE y GNOME (48 o posterior): portal GlobalShortcuts
 
-`eclipse tecla-global` es un demonio que registra el atajo `push-to-talk` con el portal XDG GlobalShortcuts
+`eclipse global-key` es un demonio que registra el atajo `push-to-talk` con el portal XDG GlobalShortcuts
 y reenvía `Activated` (pulsar) y `Deactivated` (soltar) al backend. El portal solo acepta la app si
 existe su `.desktop` con un `Exec` que esté en disco, en `~/.local/share/applications/eclipse.desktop`:
 
@@ -75,7 +75,7 @@ existe su `.desktop` con un `Exec` que esté en disco, en `~/.local/share/applic
 Type=Application
 Name=Eclipse
 Comment=Tecla global de push-to-talk
-Exec=/ruta/al/repo/.venv/bin/eclipse tecla-global
+Exec=/ruta/al/repo/.venv/bin/eclipse global-key
 NoDisplay=true
 ```
 
