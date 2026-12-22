@@ -9,15 +9,15 @@ import "./styles/tokens.css";
 import "./styles/fonts.css";
 import "./styles/app.css";
 
-const cliente = new PipecatClient({
+const client = new PipecatClient({
   transport: new SmallWebRTCTransport(),
   enableMic: true,
   enableCam: false,
 });
 
-createRoot(document.getElementById("raiz")!).render(
+createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <PipecatClientProvider client={cliente}>
+    <PipecatClientProvider client={client}>
       <App />
     </PipecatClientProvider>
   </StrictMode>,

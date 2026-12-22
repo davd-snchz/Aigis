@@ -2,137 +2,137 @@ import { RTVIEvent } from "@pipecat-ai/client-js";
 import { useRTVIClientEvent } from "@pipecat-ai/client-react";
 import { useCallback, useEffect, useState } from "react";
 
-/** Una Delegación tal como la manda el backend (en los eventos y en `/api/delegations`). */
-export type DelegacionDelServidor = {
+/** A Delegation as the backend sends it (in the events and in `/api/delegations`). */
+export type ServerDelegation = {
   id: string;
   description: string;
   brief: string;
   agent: string;
   state: "in_progress" | "completed" | "failed" | "cancelled";
-  /** ISO con zona, del reloj del backend. */
+  /** ISO with time zone, from the backend's clock. */
   start: string;
   end: string | null;
-  /** Lo que llevaba en curso al mandarla el backend, medido con su reloj; `null` si ya no lo está. */
+  /** How long it had been in progress when the backend sent it, by its clock; `null` if it no longer is. */
   seconds_in_progress: number | null;
   result: { ok: boolean; text: string } | null;
-  /** Su aviso ya salió de la bandeja, aunque luego se interrumpiera. */
+  /** Its notice already left the inbox, even if it was interrupted afterwards. */
   announced: boolean;
-  /** El arranque del backend que la lleva. */
+  /** The backend boot running it. */
   boot: string;
 };
 
-/** La Delegación en la app: la que dio el backend o, si este se reinició, la que se perdió. */
-export type Delegacion = DelegacionDelServidor & {
-  /** Estaba en curso cuando el backend se reinició: se muestra cancelada. */
-  perdida?: boolean;
-  /** Cuándo llegó lo que se sabe de ella, con el reloj de este dispositivo (`Date.now()`). */
-  recibida?: number;
+/** The Delegation in the app: the one the backend gave or, if it restarted, the one that was lost. */
+export type Delegation = ServerDelegation & {
+  /** It was in progress when the backend restarted: it is shown as cancelled. */
+  lost?: boolean;
+  /** When what is known about it arrived, by this device's clock (`Date.now()`). */
+  received?: number;
 };
 
 /**
- * Segundos que lleva en curso en el instante `ahora` (`Date.now()`): lo que dijo el
- * backend más lo que ha pasado desde entonces en este dispositivo. Nunca se restan
- * los relojes de dos máquinas.
+ * Seconds it has been in progress at instant `now` (`Date.now()`): what the backend
+ * said plus what has passed on this device since. The clocks of two machines are
+ * never subtracted.
  */
-export function segundosEnCurso(d: Delegacion, ahora: number): number | undefined {
-  if (d.seconds_in_progress == null || d.recibida === undefined) return undefined;
-  return d.seconds_in_progress + (ahora - d.recibida) / 1000;
+export function secondsInProgress(d: Delegation, now: number): number | undefined {
+  if (d.seconds_in_progress == null || d.received === undefined) return undefined;
+  return d.seconds_in_progress + (now - d.received) / 1000;
 }
 
-/** Lo que dice la fila de una Delegación. */
-export type Situacion = "trabajando" | "esperando Reposo" | "anunciado" | "cancelada";
+/** What a Delegation's row says (UI text). */
+export type Situation = "trabajando" | "esperando Reposo" | "anunciado" | "cancelada";
 
-export function situacion(d: Delegacion): Situacion {
+export function situation(d: Delegation): Situation {
   if (d.state === "in_progress") return "trabajando";
   if (d.state === "cancelled") return "cancelada";
   return d.announced ? "anunciado" : "esperando Reposo";
 }
 
-/** Cualquier `server-message` del gestor de Delegaciones: `created`, `state`, `announced`… (`src/eclipse/protocolo.py`). */
-type MensajeDeDelegacion = { type: "delegation"; event: string; delegation: DelegacionDelServidor };
+/** Any `server-message` from the Delegation manager: `created`, `state`, `announced`… (`src/eclipse/protocol.py`). */
+type DelegationMessage = { type: "delegation"; event: string; delegation: ServerDelegation };
 
 /**
- * La app recuerda lo que vio: el backend no guarda las Delegaciones y, si se
- * reinicia, las pierde. Así puede mostrar como canceladas las que estaban en curso.
+ * The app remembers what it saw: the backend doesn't store the Delegations and loses
+ * them if it restarts. That way it can show those that were in progress as cancelled.
  */
-const CLAVE = "delegations";
+const KEY = "delegations";
 
-/** Las terminadas más antiguas se olvidan: solo se guardan las últimas. */
-const MAXIMO = 30;
+/** The oldest finished ones are forgotten: only the latest are kept. */
+const MAXIMUM = 30;
 
-const clave = (d: { boot: string; id: string }) => `${d.boot}:${d.id}`;
+const key = (d: { boot: string; id: string }) => `${d.boot}:${d.id}`;
 
-function leer(): Delegacion[] {
+function read(): Delegation[] {
   try {
-    const guardadas = JSON.parse(localStorage.getItem(CLAVE) ?? "[]");
-    return Array.isArray(guardadas) ? guardadas : [];
+    const stored = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+    return Array.isArray(stored) ? stored : [];
   } catch {
     return [];
   }
 }
 
 /**
- * Funde lo que llega del backend con lo que la app ya sabía de esa Delegación.
- * Los eventos y la lista pedida por HTTP pueden llegar desordenados: una
- * Delegación nunca vuelve a estar en curso ni deja de estar anunciada.
+ * Merges what arrives from the backend with what the app already knew of that
+ * Delegation. The events and the list asked for over HTTP can arrive out of order:
+ * a Delegation never goes back to in progress nor stops being announced.
  */
-function fundir(sabida: Delegacion | undefined, llega: DelegacionDelServidor, recibida: number): Delegacion {
-  if (!sabida) return { ...llega, recibida };
-  const atrasada = sabida.state !== "in_progress" && llega.state === "in_progress";
-  return { ...(atrasada ? sabida : { ...llega, recibida }), announced: sabida.announced || llega.announced };
+function merge(known: Delegation | undefined, arriving: ServerDelegation, received: number): Delegation {
+  if (!known) return { ...arriving, received };
+  const stale = known.state !== "in_progress" && arriving.state === "in_progress";
+  return { ...(stale ? known : { ...arriving, received }), announced: known.announced || arriving.announced };
 }
 
-/** Las que seguían en curso en un arranque anterior del backend se perdieron con él. */
-function marcarPerdidas(delegaciones: Delegacion[], arranque: string): Delegacion[] {
-  return delegaciones.map((d) =>
-    d.boot !== arranque && d.state === "in_progress" ? { ...d, state: "cancelled", perdida: true } : d,
+/** Those still in progress in an earlier backend boot were lost with it. */
+function markLost(delegations: Delegation[], boot: string): Delegation[] {
+  return delegations.map((d) =>
+    d.boot !== boot && d.state === "in_progress" ? { ...d, state: "cancelled", lost: true } : d,
   );
 }
 
-function recortar(delegaciones: Delegacion[]): Delegacion[] {
-  const ordenadas = [...delegaciones].sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
-  return ordenadas.filter((d, i) => i < MAXIMO || d.state === "in_progress");
+function trim(delegations: Delegation[]): Delegation[] {
+  const sorted = [...delegations].sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
+  return sorted.filter((d, i) => i < MAXIMUM || d.state === "in_progress");
 }
 
 /**
- * Las Delegaciones que muestra la app, de la más nueva a la más vieja. Se
- * alimentan de los eventos RTVI del gestor y, al conectar, de `/api/delegations`
- * (por si algo cambió sin conexión o el backend se reinició).
+ * The Delegations the app shows, from the newest to the oldest. They are fed by the
+ * manager's RTVI events and, on connecting, by `/api/delegations` (in case something
+ * changed without a connection or the backend restarted).
  */
-export function useDelegaciones(listo: boolean): Delegacion[] {
-  const [delegaciones, setDelegaciones] = useState<Delegacion[]>(leer);
+export function useDelegations(ready: boolean): Delegation[] {
+  const [delegations, setDelegations] = useState<Delegation[]>(read);
 
-  const recibir = useCallback((arranque: string, llegan: DelegacionDelServidor[]) => {
-    setDelegaciones((actuales) => {
-      const porClave = new Map(actuales.map((d) => [clave(d), d]));
-      const recibida = Date.now();
-      for (const d of llegan) porClave.set(clave(d), fundir(porClave.get(clave(d)), d, recibida));
-      return recortar(marcarPerdidas([...porClave.values()], arranque));
+  const receive = useCallback((boot: string, arriving: ServerDelegation[]) => {
+    setDelegations((current) => {
+      const byKey = new Map(current.map((d) => [key(d), d]));
+      const received = Date.now();
+      for (const d of arriving) byKey.set(key(d), merge(byKey.get(key(d)), d, received));
+      return trim(markLost([...byKey.values()], boot));
     });
   }, []);
 
   useEffect(() => {
-    localStorage.setItem(CLAVE, JSON.stringify(delegaciones));
-  }, [delegaciones]);
+    localStorage.setItem(KEY, JSON.stringify(delegations));
+  }, [delegations]);
 
-  // Al abrir la app y en cada conexión: lo que el backend lleva ahora.
+  // On opening the app and on every connection: what the backend has now.
   useEffect(() => {
-    if (!listo) return;
-    let vigente = true;
+    if (!ready) return;
+    let current = true;
     fetch("/api/delegations")
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((lista: { boot: string; delegations: DelegacionDelServidor[] }) => {
-        if (vigente) recibir(lista.boot, lista.delegations);
+      .then((list: { boot: string; delegations: ServerDelegation[] }) => {
+        if (current) receive(list.boot, list.delegations);
       })
       .catch((error) => console.warn("No se pudieron pedir las Delegaciones", error));
     return () => {
-      vigente = false;
+      current = false;
     };
-  }, [listo, recibir]);
+  }, [ready, receive]);
 
-  useRTVIClientEvent(RTVIEvent.ServerMessage, (datos: MensajeDeDelegacion) => {
-    if (datos?.type === "delegation" && datos.delegation) recibir(datos.delegation.boot, [datos.delegation]);
+  useRTVIClientEvent(RTVIEvent.ServerMessage, (data: DelegationMessage) => {
+    if (data?.type === "delegation" && data.delegation) receive(data.delegation.boot, [data.delegation]);
   });
 
-  return delegaciones;
+  return delegations;
 }

@@ -1,95 +1,95 @@
 /**
- * Nivel del micro y de la voz del asistente, medido en el propio navegador.
+ * The level of the mic and of the assistant's voice, measured in the browser itself.
  *
- * Da la amplitud que dibujan el indicador y la onda, y el instante en que empieza a
- * sonar la voz del asistente: la marca con la que el cliente mide la Latencia de
- * respuesta con su propio reloj. Del micro da también cuándo empieza y acaba de
- * hablar el usuario, para medir la Interrupción falsa.
+ * It gives the amplitude the indicator and the wave draw, and the instant the
+ * assistant's voice starts to play: the mark with which the client measures the
+ * Response latency with its own clock. For the mic it also gives when the user
+ * starts and stops speaking, to measure the False interruption.
  */
 
-export type Fuente = "micro" | "voz";
+export type Source = "mic" | "voice";
 
-/** RMS a partir del cual se considera que la voz del asistente ya suena. */
-const UMBRAL_DE_SONIDO = 0.005;
+/** RMS above which the assistant's voice is considered to be playing. */
+const SOUND_THRESHOLD = 0.005;
 
-/** RMS del micro a partir del cual se considera que el usuario habla (o tose). */
-const UMBRAL_DE_VOZ = 0.02;
+/** Mic RMS above which the user is considered to be speaking (or coughing). */
+const VOICE_THRESHOLD = 0.02;
 
-/** Silencio del micro tras el que la voz siguiente cuenta como un inicio nuevo. */
-const PAUSA_ENTRE_VOCES_MS = 200;
+/** Mic silence after which the next voice counts as a new start. */
+const PAUSE_BETWEEN_VOICES_MS = 200;
 
-export class Medidor {
-  private contexto: AudioContext | null = null;
-  private analizadores = new Map<Fuente, AnalyserNode>();
-  private niveles: Record<Fuente, number> = { micro: 0, voz: 0 };
-  private muestras = new Float32Array(1024);
-  private sonando = false;
-  private bucle = 0;
+export class Meter {
+  private context: AudioContext | null = null;
+  private analysers = new Map<Source, AnalyserNode>();
+  private levels: Record<Source, number> = { mic: 0, voice: 0 };
+  private samples = new Float32Array(1024);
+  private playing = false;
+  private loop = 0;
 
   /**
-   * Del micro, en `performance.now()`: cuándo empezó la última voz y cuándo se oyó por
-   * última vez. Son las marcas con las que se mide la Interrupción falsa.
+   * From the mic, in `performance.now()`: when the last voice started and when it was
+   * last heard. They are the marks with which the False interruption is measured.
    */
-  inicioDeVoz: number | undefined;
-  ultimaVoz: number | undefined;
+  voiceStart: number | undefined;
+  lastVoice: number | undefined;
 
-  /** Se llama cuando la voz del asistente pasa de silencio a sonar, con `performance.now()`. */
-  alEmpezarAOirse: ((instante: number) => void) | null = null;
+  /** Called when the assistant's voice goes from silence to playing, with `performance.now()`. */
+  onStartHeard: ((instant: number) => void) | null = null;
 
-  /** El navegador solo deja arrancar el audio tras un gesto: se llama al pulsar. */
-  reanudar(): void {
-    void this.asegurarContexto().resume();
+  /** The browser only lets audio start after a gesture: called on press. */
+  resume(): void {
+    void this.ensureContext().resume();
   }
 
-  escuchar(fuente: Fuente, pista: MediaStreamTrack): void {
-    const contexto = this.asegurarContexto();
-    const analizador = contexto.createAnalyser();
-    analizador.fftSize = this.muestras.length;
-    contexto.createMediaStreamSource(new MediaStream([pista])).connect(analizador);
-    this.analizadores.set(fuente, analizador);
+  listen(source: Source, track: MediaStreamTrack): void {
+    const context = this.ensureContext();
+    const analyser = context.createAnalyser();
+    analyser.fftSize = this.samples.length;
+    context.createMediaStreamSource(new MediaStream([track])).connect(analyser);
+    this.analysers.set(source, analyser);
   }
 
-  /** Nivel suavizado de 0 a 1. */
-  nivel(fuente: Fuente): number {
-    return this.niveles[fuente];
+  /** Smoothed level from 0 to 1. */
+  level(source: Source): number {
+    return this.levels[source];
   }
 
-  private asegurarContexto(): AudioContext {
-    if (!this.contexto) {
-      this.contexto = new AudioContext();
-      this.bucle = requestAnimationFrame(this.medir);
+  private ensureContext(): AudioContext {
+    if (!this.context) {
+      this.context = new AudioContext();
+      this.loop = requestAnimationFrame(this.measure);
     }
-    return this.contexto;
+    return this.context;
   }
 
-  private medir = () => {
-    for (const [fuente, analizador] of this.analizadores) {
-      analizador.getFloatTimeDomainData(this.muestras);
-      let suma = 0;
-      for (const m of this.muestras) suma += m * m;
-      const rms = Math.sqrt(suma / this.muestras.length);
-      const objetivo = Math.min(1, rms * 6);
-      const anterior = this.niveles[fuente];
-      this.niveles[fuente] = anterior + (objetivo - anterior) * (objetivo > anterior ? 0.5 : 0.15);
-      if (fuente === "micro" && rms > UMBRAL_DE_VOZ) {
-        const ahora = performance.now();
-        if (this.ultimaVoz === undefined || ahora - this.ultimaVoz > PAUSA_ENTRE_VOCES_MS) this.inicioDeVoz = ahora;
-        this.ultimaVoz = ahora;
+  private measure = () => {
+    for (const [source, analyser] of this.analysers) {
+      analyser.getFloatTimeDomainData(this.samples);
+      let sum = 0;
+      for (const s of this.samples) sum += s * s;
+      const rms = Math.sqrt(sum / this.samples.length);
+      const target = Math.min(1, rms * 6);
+      const previous = this.levels[source];
+      this.levels[source] = previous + (target - previous) * (target > previous ? 0.5 : 0.15);
+      if (source === "mic" && rms > VOICE_THRESHOLD) {
+        const now = performance.now();
+        if (this.lastVoice === undefined || now - this.lastVoice > PAUSE_BETWEEN_VOICES_MS) this.voiceStart = now;
+        this.lastVoice = now;
       }
-      if (fuente === "voz") {
-        const suena = rms > UMBRAL_DE_SONIDO;
-        if (suena && !this.sonando) this.alEmpezarAOirse?.(performance.now());
-        this.sonando = suena;
+      if (source === "voice") {
+        const sounds = rms > SOUND_THRESHOLD;
+        if (sounds && !this.playing) this.onStartHeard?.(performance.now());
+        this.playing = sounds;
       }
     }
-    this.bucle = requestAnimationFrame(this.medir);
+    this.loop = requestAnimationFrame(this.measure);
   };
 
-  /** Suelta el audio. Se puede volver a usar después (el doble montaje de StrictMode lo hace). */
-  cerrar(): void {
-    cancelAnimationFrame(this.bucle);
-    void this.contexto?.close();
-    this.contexto = null;
-    this.analizadores.clear();
+  /** Releases the audio. It can be used again afterwards (StrictMode's double mount does). */
+  close(): void {
+    cancelAnimationFrame(this.loop);
+    void this.context?.close();
+    this.context = null;
+    this.analysers.clear();
   }
 }

@@ -1,34 +1,34 @@
 import { useEffect } from "react";
 
-/** Un móvil o una tableta: el puntero principal es un dedo. */
-const esMovil = () => matchMedia("(pointer: coarse)").matches;
+/** A phone or a tablet: the primary pointer is a finger. */
+const isMobile = () => matchMedia("(pointer: coarse)").matches;
 
 /**
- * Mientras `activo`, en el móvil, pide al navegador que no apague la pantalla (Wake Lock):
- * en manos libres nadie toca la pantalla y la app solo funciona en primer plano. El
- * navegador suelta el bloqueo al ocultarse la app; se vuelve a pedir al volver.
+ * While `active`, on mobile, asks the browser not to turn the screen off (Wake Lock):
+ * in hands-free nobody touches the screen and the app only works in the foreground. The
+ * browser releases the lock when the app is hidden; it is asked for again on return.
  */
-export function useMantenerPantalla(activo: boolean) {
+export function useKeepScreenOn(active: boolean) {
   useEffect(() => {
-    if (!activo || !esMovil() || !("wakeLock" in navigator)) return;
-    let bloqueo: WakeLockSentinel | undefined;
-    let vigente = true;
-    const pedir = async () => {
-      if (document.visibilityState !== "visible" || (bloqueo && !bloqueo.released)) return;
+    if (!active || !isMobile() || !("wakeLock" in navigator)) return;
+    let lock: WakeLockSentinel | undefined;
+    let current = true;
+    const request = async () => {
+      if (document.visibilityState !== "visible" || (lock && !lock.released)) return;
       try {
-        const nuevo = await navigator.wakeLock.request("screen");
-        if (vigente) bloqueo = nuevo;
-        else void nuevo.release();
+        const fresh = await navigator.wakeLock.request("screen");
+        if (current) lock = fresh;
+        else void fresh.release();
       } catch (error) {
         console.warn("No se pudo mantener la pantalla encendida", error);
       }
     };
-    void pedir();
-    document.addEventListener("visibilitychange", pedir);
+    void request();
+    document.addEventListener("visibilitychange", request);
     return () => {
-      vigente = false;
-      document.removeEventListener("visibilitychange", pedir);
-      void bloqueo?.release();
+      current = false;
+      document.removeEventListener("visibilitychange", request);
+      void lock?.release();
     };
-  }, [activo]);
+  }, [active]);
 }

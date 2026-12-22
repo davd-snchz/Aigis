@@ -2,28 +2,28 @@ import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { defineConfig, searchForWorkspaceRoot } from "vite";
 
-import { pwaDeLaMarca, tokensDeLaMarca } from "./brand";
+import { brandPwa, brandTokens } from "./brand";
 
-/** La marca: `brand/` de my-space-base, enlazada como submódulo fijado, sin copiarla. */
-const MARCA = fileURLToPath(new URL("../vendor/my-space-base/brand", import.meta.url));
+/** The brand: my-space-base's `brand/`, linked as a pinned submodule, without copying it. */
+const BRAND = fileURLToPath(new URL("../vendor/my-space-base/brand", import.meta.url));
 
-// En desarrollo, el servidor de Vite hace de proxy hacia el backend (`eclipse serve`),
-// así que la app ve la API en el mismo origen, igual que con el build servido por FastAPI.
+// In development, Vite's server proxies to the backend (`eclipse serve`), so the
+// app sees the API on the same origin, as with the build served by FastAPI.
 export default defineConfig({
   plugins: [
     react(),
-    tokensDeLaMarca(MARCA, fileURLToPath(new URL("src/styles/tokens.css", import.meta.url))),
-    pwaDeLaMarca(MARCA),
+    brandTokens(BRAND, fileURLToPath(new URL("src/styles/tokens.css", import.meta.url))),
+    brandPwa(BRAND),
   ],
   resolve: {
-    alias: { "@marca": MARCA },
+    alias: { "@brand": BRAND },
   },
   server: {
     proxy: {
       "/api": "http://127.0.0.1:8000",
       "/manifest.webmanifest": "http://127.0.0.1:8000",
     },
-    // La marca queda fuera de la raíz de Vite; fijar `allow` sustituye el valor por defecto.
-    fs: { allow: [searchForWorkspaceRoot(process.cwd()), MARCA] },
+    // The brand lies outside Vite's root; setting `allow` replaces the default value.
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), BRAND] },
   },
 });

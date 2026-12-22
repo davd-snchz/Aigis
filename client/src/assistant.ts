@@ -2,54 +2,54 @@ import { RTVIEvent, type BotOutputData, type Participant, type TranscriptData } 
 import { usePipecatClient, useRTVIClientEvent } from "@pipecat-ai/client-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { Altavoz } from "./speaker";
-import { Medidor } from "./meter";
+import { Meter } from "./meter";
+import { Speaker } from "./speaker";
 
-/** Señalización WebRTC del backend, en el mismo origen (en desarrollo, vía el proxy de Vite). */
-const OFERTA = "/api/offer";
+/** The backend's WebRTC signalling, on the same origin (in development, through Vite's proxy). */
+const OFFER = "/api/offer";
 
 /**
- * El micro con el procesado del navegador: el VAD, el turno y el STT corren en el servidor,
- * que recibe la voz ya limpia (ADR 0001).
+ * The mic with the browser's processing: the VAD, the turn and the STT run on the
+ * server, which receives the voice already clean (ADR 0001).
  */
-const PROCESADO_DEL_MICRO: MediaTrackConstraints = {
+const MIC_PROCESSING: MediaTrackConstraints = {
   echoCancellation: true,
   noiseSuppression: true,
   autoGainControl: true,
 };
 
-export type Conexion = "desconectado" | "conectando" | "conectado";
+export type Connection = "disconnected" | "connecting" | "connected";
 
-/** El Modo de escucha. Se recuerda entre visitas y se le dice al backend al conectar y al cambiarlo. */
-export type Modo = "push_to_talk" | "hands_free";
+/** The Listening mode. It is remembered between visits and told to the backend on connecting and on changing it. */
+export type Mode = "push_to_talk" | "hands_free";
 
-const CLAVE_DEL_MODO = "mode";
+const MODE_KEY = "mode";
 
-/** Lo que manda el backend en un `server-message` con el estado del asistente. */
-type MensajeDeEstado = { type: "state"; state: string; reason?: string };
+/** What the backend sends in a `server-message` with the assistant's state. */
+type StateMessage = { type: "state"; state: string; reason?: string };
 
 /**
- * Los otros `server-message` del backend (su forma está en `src/eclipse/protocolo.py`): el Turno del asistente interrumpido tal
- * como queda (lo dicho y «—», o vacío si no llegó a decir nada), la Unión de Turnos
- * y, en manos libres, la posible Interrupción (bajar la voz a `ganancia`) y el aviso
- * de que era falsa (recuperar el volumen).
+ * The backend's other `server-message`s (their shape is in `src/eclipse/protocol.py`):
+ * the assistant's interrupted Turn as it is left (what was said and «—», or empty if
+ * nothing got said), the Turn merge and, in hands-free, the possible Interruption
+ * (lower the voice to `gain`) and the notice that it was false (restore the volume).
  */
-type MensajeDelServidor =
-  | MensajeDeEstado
+type ServerMessage =
+  | StateMessage
   | { type: "cut"; text: string }
   | { type: "merge"; text: string }
   | { type: "possible_interruption"; gain: number }
   | { type: "restore_volume" }
-  /** Otro dispositivo ha tomado la conversación: el backend cierra esta conexión. */
+  /** Another device has taken the conversation: the backend closes this connection. */
   | { type: "other_device" }
-  /** Se ha pulsado la tecla global de push-to-talk: la voz se calla aquí, como al pulsar en la app. */
+  /** The push-to-talk global key was pressed: the voice goes quiet here, as when pressing in the app. */
   | { type: "flush_playback" };
 
-/** Lo que muestran el indicador y la palabra del estado. */
+/** What the indicator and the state word show. */
 export type Visual =
-  | "desconectado"
-  | "otro_dispositivo"
-  | "conectando"
+  | "disconnected"
+  | "other_device"
+  | "connecting"
   | "asleep"
   | "waking"
   | "fault"
@@ -57,394 +57,394 @@ export type Visual =
   | "listening"
   | "thinking"
   | "speaking"
-  | "interrupcion_falsa";
+  | "false_interruption";
 
-const VISUALES = new Set<string>(["asleep", "waking", "fault", "idle", "listening", "thinking", "speaking"]);
+const SERVER_VISUALS = new Set<string>(["asleep", "waking", "fault", "idle", "listening", "thinking", "speaking"]);
 
 /**
- * Latencias de un Turno, medidas con el reloj del propio cliente: desde que se
- * suelta hasta que llega la transcripción y hasta que empieza a sonar la respuesta.
- * Nunca se restan marcas de dos máquinas.
+ * A Turn's latencies, measured with the client's own clock: from the release until
+ * the transcript arrives and until the response starts to play. Marks from two
+ * machines are never subtracted.
  */
-export type Latencias = {
-  transcripcion?: number;
-  respuesta?: number;
-  /** La respuesta se midió al llegar el aviso de que el asistente habla, no en el audio. */
-  respuestaPorAviso?: boolean;
-  /** Desde el gesto de interrumpir (pulsar o Callar) hasta que la voz queda en silencio. */
-  silencio?: number;
-  /** Manos libres: desde que el micro oye voz hasta que la del asistente baja. */
-  bajada?: number;
-  /** Interrupción falsa: desde que el micro deja de oír voz hasta que la del asistente recupera el volumen. */
-  recuperacion?: number;
+export type Latencies = {
+  transcript?: number;
+  response?: number;
+  /** The response was measured when the notice that the assistant speaks arrived, not on the audio. */
+  responseByNotice?: boolean;
+  /** From the gesture to interrupt (press or Hush) until the voice is silent. */
+  silence?: number;
+  /** Hands-free: from the mic hearing voice until the assistant's voice goes down. */
+  lowering?: number;
+  /** False interruption: from the mic no longer hearing voice until the assistant's voice gets its volume back. */
+  recovery?: number;
 };
 
-export type Entrada = {
+export type Entry = {
   id: number;
-  quien: "usuario" | "asistente";
-  hora: Date;
-  texto: string;
-  /** Lo que se le unió después (Unión de Turnos): se muestra tras un «+». */
-  unido?: string[];
-  latencias: Latencias;
+  who: "user" | "assistant";
+  time: Date;
+  text: string;
+  /** What was merged into it afterwards (Turn merge): shown after a «+». */
+  merged?: string[];
+  latencies: Latencies;
 };
 
-/** Cuánto se ve tachada la palabra del estado tras una Interrupción. */
-const TACHADO_MS = 1500;
+/** How long the state word stays struck through after an Interruption. */
+const STRIKE_MS = 1500;
 
 /**
- * Las marcas del Turno en curso, en `performance.now()` del cliente. En manos libres
- * no hay soltar: se toma el fin del Turno que decide el servidor, así que las latencias
- * no cuentan la espera de Smart Turn.
+ * The marks of the Turn in progress, in the client's `performance.now()`. In
+ * hands-free there is no release: the end of the Turn the server decides is used,
+ * so the latencies don't count Smart Turn's wait.
  */
-type Marcas = { soltar?: number; aviso?: number; audio?: number };
+type Marks = { release?: number; notice?: number; audio?: number };
 
-let siguienteId = 0;
+let nextId = 0;
 
-/** Funde el último Turno del usuario con el anterior; `alUnir` recibe el id del que queda. */
-function unirAlTurnoAnterior(registro: Entrada[], alUnir: (id: number) => void): Entrada[] {
-  const usuario = registro.flatMap((e, i) => (e.quien === "usuario" ? [i] : []));
-  if (usuario.length < 2) return registro;
-  const [anterior, ultimo] = [registro[usuario.at(-2)!], registro[usuario.at(-1)!]];
-  const unido = { ...anterior, unido: [...(anterior.unido ?? []), ultimo.texto, ...(ultimo.unido ?? [])], latencias: ultimo.latencias };
-  alUnir(unido.id);
-  return registro.filter((e) => e !== ultimo).map((e) => (e === anterior ? unido : e));
+/** Merges the user's last Turn into the previous one; `onMerge` receives the id of the one left. */
+function mergeIntoPreviousTurn(log: Entry[], onMerge: (id: number) => void): Entry[] {
+  const user = log.flatMap((e, i) => (e.who === "user" ? [i] : []));
+  if (user.length < 2) return log;
+  const [previous, last] = [log[user.at(-2)!], log[user.at(-1)!]];
+  const merged = { ...previous, merged: [...(previous.merged ?? []), last.text, ...(last.merged ?? [])], latencies: last.latencies };
+  onMerge(merged.id);
+  return log.filter((e) => e !== last).map((e) => (e === previous ? merged : e));
 }
 
-export function useAsistente() {
-  const cliente = usePipecatClient();
-  const medidor = useMemo(() => new Medidor(), []);
-  const altavoz = useMemo(() => new Altavoz(), []);
-  const [conexion, setConexion] = useState<Conexion>("desconectado");
-  /** Otro dispositivo es el Dispositivo activo: este no se reconecta solo, hasta que lo toquen. */
-  const [enOtroDispositivo, setEnOtroDispositivo] = useState(false);
-  /** El backend ya atiende mensajes del cliente (`bot-ready`). */
-  const [listo, setListo] = useState(false);
-  const [modo, setModo] = useState<Modo>(() =>
-    localStorage.getItem(CLAVE_DEL_MODO) === "hands_free" ? "hands_free" : "push_to_talk",
+export function useAssistant() {
+  const client = usePipecatClient();
+  const meter = useMemo(() => new Meter(), []);
+  const speaker = useMemo(() => new Speaker(), []);
+  const [connection, setConnection] = useState<Connection>("disconnected");
+  /** Another device is the Active device: this one doesn't reconnect on its own until it is touched. */
+  const [onOtherDevice, setOnOtherDevice] = useState(false);
+  /** The backend already handles the client's messages (`bot-ready`). */
+  const [ready, setReady] = useState(false);
+  const [mode, setMode] = useState<Mode>(() =>
+    localStorage.getItem(MODE_KEY) === "hands_free" ? "hands_free" : "push_to_talk",
   );
-  const [servidor, setServidor] = useState<MensajeDeEstado | null>(null);
-  const [pulsado, setPulsado] = useState(false);
-  const [transcribiendo, setTranscribiendo] = useState(false);
-  const [registro, setRegistro] = useState<Entrada[]>([]);
-  const [tachado, setTachado] = useState(false);
-  /** El navegador aún no deja sonar la voz: falta un gesto del usuario en la página. */
-  const [audioBloqueado, setAudioBloqueado] = useState(false);
-  /** El servidor decide si la voz oída mientras habla el asistente es una Interrupción. */
-  const [decidiendo, setDecidiendo] = useState(false);
-  const tachadoHasta = useRef<number | undefined>(undefined);
-  const pulsadoRef = useRef(false);
-  const conectandoRef = useRef(false);
-  const marcas = useRef<Marcas>({});
-  const estadoAnterior = useRef<string | undefined>(undefined);
-  const modoRef = useRef(modo);
-  modoRef.current = modo;
-  const usuarioActual = useRef<number | null>(null);
-  const asistenteActual = useRef<number | null>(null);
+  const [server, setServer] = useState<StateMessage | null>(null);
+  const [pressed, setPressed] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [log, setLog] = useState<Entry[]>([]);
+  const [struck, setStruck] = useState(false);
+  /** The browser doesn't let the voice play yet: a user gesture on the page is missing. */
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  /** The server is deciding whether the voice heard while the assistant speaks is an Interruption. */
+  const [deciding, setDeciding] = useState(false);
+  const strikeUntil = useRef<number | undefined>(undefined);
+  const pressedRef = useRef(false);
+  const connectingRef = useRef(false);
+  const marks = useRef<Marks>({});
+  const previousState = useRef<string | undefined>(undefined);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const currentUser = useRef<number | null>(null);
+  const currentAssistant = useRef<number | null>(null);
 
-  const actualizar = useCallback((id: number | null, cambio: (e: Entrada) => Entrada) => {
+  const update = useCallback((id: number | null, change: (e: Entry) => Entry) => {
     if (id === null) return;
-    setRegistro((r) => r.map((e) => (e.id === id ? cambio(e) : e)));
+    setLog((l) => l.map((e) => (e.id === id ? change(e) : e)));
   }, []);
 
-  /** La palabra del estado se tacha un momento: el asistente ha sido interrumpido. */
-  const tachar = useCallback(() => {
-    setTachado(true);
-    clearTimeout(tachadoHasta.current);
-    tachadoHasta.current = window.setTimeout(() => setTachado(false), TACHADO_MS);
+  /** The state word is struck through for a moment: the assistant has been interrupted. */
+  const strike = useCallback(() => {
+    setStruck(true);
+    clearTimeout(strikeUntil.current);
+    strikeUntil.current = window.setTimeout(() => setStruck(false), STRIKE_MS);
   }, []);
 
-  /** Apunta una latencia en la última respuesta del asistente, la que sonaba. */
-  const apuntarEnLaRespuesta = useCallback((latencias: Latencias) => {
-    setRegistro((r) => {
-      const respuesta = [...r].reverse().find((e) => e.quien === "asistente");
-      return r.map((e) => (e === respuesta ? { ...e, latencias: { ...e.latencias, ...latencias } } : e));
+  /** Writes down a latency on the assistant's last response, the one that was playing. */
+  const noteOnTheResponse = useCallback((latencies: Latencies) => {
+    setLog((l) => {
+      const response = [...l].reverse().find((e) => e.who === "assistant");
+      return l.map((e) => (e === response ? { ...e, latencies: { ...e.latencies, ...latencies } } : e));
     });
   }, []);
 
-  const anotar = useCallback((entrada: Omit<Entrada, "id">) => {
-    const id = ++siguienteId;
-    setRegistro((r) => [...r, { ...entrada, id }]);
+  const append = useCallback((entry: Omit<Entry, "id">) => {
+    const id = ++nextId;
+    setLog((l) => [...l, { ...entry, id }]);
     return id;
   }, []);
 
-  /** La respuesta empieza a sonar: se apunta una vez por Turno, en la entrada del asistente. */
-  const apuntarRespuesta = useCallback(
-    (instante: number, porAviso: boolean) => {
-      const { soltar } = marcas.current;
-      if (soltar === undefined) return;
-      const respuesta = (instante - soltar) / 1000;
-      actualizar(asistenteActual.current, (e) =>
-        e.latencias.respuesta !== undefined ? e : { ...e, latencias: { ...e.latencias, respuesta, respuestaPorAviso: porAviso } },
+  /** The response starts to play: written down once per Turn, on the assistant's entry. */
+  const noteResponse = useCallback(
+    (instant: number, byNotice: boolean) => {
+      const { release } = marks.current;
+      if (release === undefined) return;
+      const response = (instant - release) / 1000;
+      update(currentAssistant.current, (e) =>
+        e.latencies.response !== undefined ? e : { ...e, latencies: { ...e.latencies, response, responseByNotice: byNotice } },
       );
     },
-    [actualizar],
+    [update],
   );
 
   useEffect(() => {
-    altavoz.alCambiarBloqueo = setAudioBloqueado;
-  }, [altavoz]);
+    speaker.onBlockedChange = setAudioBlocked;
+  }, [speaker]);
 
-  /** El navegador solo deja sonar el audio tras un gesto: vale cualquiera en la página. */
-  const activarAudio = useCallback(() => {
-    altavoz.reanudar();
-    medidor.reanudar();
-  }, [altavoz, medidor]);
+  /** The browser only lets audio play after a gesture: any gesture on the page will do. */
+  const enableAudio = useCallback(() => {
+    speaker.resume();
+    meter.resume();
+  }, [speaker, meter]);
 
-  // La app se conecta sola al abrirse: en manos libres nadie pulsa, y sin este
-  // gesto la primera respuesta no sonaría.
+  // The app connects on its own when opened: in hands-free nobody presses, and
+  // without this gesture the first response wouldn't play.
   useEffect(() => {
-    window.addEventListener("pointerdown", activarAudio, true);
-    window.addEventListener("keydown", activarAudio, true);
+    window.addEventListener("pointerdown", enableAudio, true);
+    window.addEventListener("keydown", enableAudio, true);
     return () => {
-      window.removeEventListener("pointerdown", activarAudio, true);
-      window.removeEventListener("keydown", activarAudio, true);
+      window.removeEventListener("pointerdown", enableAudio, true);
+      window.removeEventListener("keydown", enableAudio, true);
     };
-  }, [activarAudio]);
+  }, [enableAudio]);
 
-  // La voz se calla en local: el registro apunta cuánto tardó, en la respuesta cortada.
+  // The voice goes quiet locally: the log writes down how long it took, on the cut response.
   useEffect(() => {
-    altavoz.alCallarse = (milisegundos) => apuntarEnLaRespuesta({ silencio: milisegundos / 1000 });
-  }, [altavoz, apuntarEnLaRespuesta]);
+    speaker.onSilenced = (milliseconds) => noteOnTheResponse({ silence: milliseconds / 1000 });
+  }, [speaker, noteOnTheResponse]);
 
   useEffect(() => {
-    medidor.alEmpezarAOirse = (instante) => {
-      if (marcas.current.soltar === undefined || marcas.current.audio !== undefined) return;
-      marcas.current.audio = instante;
-      apuntarRespuesta(instante, false);
+    meter.onStartHeard = (instant) => {
+      if (marks.current.release === undefined || marks.current.audio !== undefined) return;
+      marks.current.audio = instant;
+      noteResponse(instant, false);
     };
-  }, [medidor, apuntarRespuesta]);
+  }, [meter, noteResponse]);
 
-  const conectar = useCallback(async () => {
-    if (!cliente || conectandoRef.current) return;
-    conectandoRef.current = true;
-    // Conectarse es tomar la conversación: este pasa a ser el Dispositivo activo.
-    setEnOtroDispositivo(false);
-    setConexion("conectando");
+  const connect = useCallback(async () => {
+    if (!client || connectingRef.current) return;
+    connectingRef.current = true;
+    // Connecting is taking the conversation: this one becomes the Active device.
+    setOnOtherDevice(false);
+    setConnection("connecting");
     try {
-      await cliente.connect({ webrtcRequestParams: { endpoint: OFERTA } });
-      const micro = cliente.tracks().local.audio;
-      await micro?.applyConstraints(PROCESADO_DEL_MICRO);
-      if (micro) medidor.escuchar("micro", micro);
+      await client.connect({ webrtcRequestParams: { endpoint: OFFER } });
+      const mic = client.tracks().local.audio;
+      await mic?.applyConstraints(MIC_PROCESSING);
+      if (mic) meter.listen("mic", mic);
     } catch (error) {
       console.error("No se pudo conectar", error);
-      setConexion("desconectado");
+      setConnection("disconnected");
     } finally {
-      conectandoRef.current = false;
+      connectingRef.current = false;
     }
-  }, [cliente, medidor]);
+  }, [client, meter]);
 
-  // El backend aplica el Modo en el acto, sin reconectar; cada conexión nueva empieza en push-to-talk.
+  // The backend applies the Mode on the spot, without reconnecting; every new connection starts in push-to-talk.
   useEffect(() => {
-    localStorage.setItem(CLAVE_DEL_MODO, modo);
-    if (cliente && listo) cliente.sendClientMessage("mode", { mode: modo });
-  }, [cliente, listo, modo]);
+    localStorage.setItem(MODE_KEY, mode);
+    if (client && ready) client.sendClientMessage("mode", { mode });
+  }, [client, ready, mode]);
 
-  const cambiarModo = useCallback(() => {
-    if (pulsadoRef.current) return;
-    activarAudio();
-    setModo((m) => (m === "hands_free" ? "push_to_talk" : "hands_free"));
-  }, [activarAudio]);
+  const toggleMode = useCallback(() => {
+    if (pressedRef.current) return;
+    enableAudio();
+    setMode((m) => (m === "hands_free" ? "push_to_talk" : "hands_free"));
+  }, [enableAudio]);
 
-  // Abrir la app es conectarse: si el asistente estaba Dormido, Despierta.
+  // Opening the app is connecting: if the assistant was Asleep, it Wakes.
   useEffect(() => {
-    void conectar();
-  }, [conectar]);
+    void connect();
+  }, [connect]);
 
-  useEffect(() => () => medidor.cerrar(), [medidor]);
-  useEffect(() => () => altavoz.cerrar(), [altavoz]);
+  useEffect(() => () => meter.close(), [meter]);
+  useEffect(() => () => speaker.close(), [speaker]);
 
-  useRTVIClientEvent(RTVIEvent.Connected, () => setConexion("conectado"));
-  useRTVIClientEvent(RTVIEvent.BotReady, () => setListo(true));
+  useRTVIClientEvent(RTVIEvent.Connected, () => setConnection("connected"));
+  useRTVIClientEvent(RTVIEvent.BotReady, () => setReady(true));
   useRTVIClientEvent(RTVIEvent.Disconnected, () => {
-    setConexion("desconectado");
-    setListo(false);
-    estadoAnterior.current = undefined;
-    setServidor(null);
-    setTranscribiendo(false);
-    setDecidiendo(false);
+    setConnection("disconnected");
+    setReady(false);
+    previousState.current = undefined;
+    setServer(null);
+    setTranscribing(false);
+    setDeciding(false);
   });
-  useRTVIClientEvent(RTVIEvent.TrackStarted, (pista: MediaStreamTrack, participante?: Participant) => {
-    if (pista.kind !== "audio" || participante?.local) return;
-    altavoz.reproducir(pista);
-    medidor.escuchar("voz", pista);
+  useRTVIClientEvent(RTVIEvent.TrackStarted, (track: MediaStreamTrack, participant?: Participant) => {
+    if (track.kind !== "audio" || participant?.local) return;
+    speaker.play(track);
+    meter.listen("voice", track);
   });
-  useRTVIClientEvent(RTVIEvent.ServerMessage, (datos: MensajeDelServidor) => {
-    if (datos?.type === "other_device") {
-      setEnOtroDispositivo(true);
+  useRTVIClientEvent(RTVIEvent.ServerMessage, (data: ServerMessage) => {
+    if (data?.type === "other_device") {
+      setOnOtherDevice(true);
       return;
     }
-    if (datos?.type === "flush_playback") {
-      // La tecla global abre un Turno nuevo: lo que llegue ya no es del anterior.
-      interrumpirEnLocal(performance.now());
-      marcas.current = {};
-      usuarioActual.current = asistenteActual.current = null;
+    if (data?.type === "flush_playback") {
+      // The global key opens a new Turn: whatever arrives no longer belongs to the previous one.
+      interruptLocally(performance.now());
+      marks.current = {};
+      currentUser.current = currentAssistant.current = null;
       return;
     }
-    if (datos?.type === "cut") {
-      // La app mostraba las frases según se generaban: se quedan solo las dichas.
-      setRegistro((r) => {
-        const ultima = r[r.length - 1];
-        if (ultima?.quien !== "asistente") return r;
-        return datos.text ? [...r.slice(0, -1), { ...ultima, texto: datos.text }] : r.slice(0, -1);
+    if (data?.type === "cut") {
+      // The app showed the sentences as they were generated: only those said are kept.
+      setLog((l) => {
+        const last = l[l.length - 1];
+        if (last?.who !== "assistant") return l;
+        return data.text ? [...l.slice(0, -1), { ...last, text: data.text }] : l.slice(0, -1);
       });
       return;
     }
-    if (datos?.type === "merge") {
-      setRegistro((r) => unirAlTurnoAnterior(r, (id) => (usuarioActual.current = id)));
+    if (data?.type === "merge") {
+      setLog((l) => mergeIntoPreviousTurn(l, (id) => (currentUser.current = id)));
       return;
     }
-    if (datos?.type === "possible_interruption") {
-      altavoz.atenuar(datos.gain);
-      setDecidiendo(true);
-      const { inicioDeVoz } = medidor;
-      if (inicioDeVoz !== undefined) apuntarEnLaRespuesta({ bajada: (performance.now() - inicioDeVoz) / 1000 });
+    if (data?.type === "possible_interruption") {
+      speaker.lower(data.gain);
+      setDeciding(true);
+      const { voiceStart } = meter;
+      if (voiceStart !== undefined) noteOnTheResponse({ lowering: (performance.now() - voiceStart) / 1000 });
       return;
     }
-    if (datos?.type === "restore_volume") {
-      altavoz.recuperar();
-      setDecidiendo(false);
-      const { ultimaVoz } = medidor;
-      if (ultimaVoz !== undefined) apuntarEnLaRespuesta({ recuperacion: (performance.now() - ultimaVoz) / 1000 });
+    if (data?.type === "restore_volume") {
+      speaker.restore();
+      setDeciding(false);
+      const { lastVoice } = meter;
+      if (lastVoice !== undefined) noteOnTheResponse({ recovery: (performance.now() - lastVoice) / 1000 });
       return;
     }
-    if (datos?.type !== "state") return;
-    const anterior = estadoAnterior.current;
-    estadoAnterior.current = datos.state;
-    setServidor(datos);
-    // Se ha decidido: o era una Interrupción (escuchando) o el asistente ha acabado.
-    if (datos.state !== "speaking") setDecidiendo(false);
-    if (modoRef.current === "hands_free") {
-      // Sin pulsar ni soltar: el Turno empieza al oír la voz y acaba al decidirlo el servidor.
-      if (datos.state === "listening" && anterior !== "listening") {
-        // Hablar encima es una Interrupción, como pulsar.
-        if (anterior === "speaking" || anterior === "thinking") tachar();
-        marcas.current = {};
-        usuarioActual.current = asistenteActual.current = null;
-      } else if (anterior === "listening" && datos.state === "thinking") {
-        marcas.current = { soltar: performance.now() };
+    if (data?.type !== "state") return;
+    const previous = previousState.current;
+    previousState.current = data.state;
+    setServer(data);
+    // It has been decided: either it was an Interruption (listening) or the assistant has finished.
+    if (data.state !== "speaking") setDeciding(false);
+    if (modeRef.current === "hands_free") {
+      // Without press or release: the Turn starts on hearing the voice and ends when the server decides.
+      if (data.state === "listening" && previous !== "listening") {
+        // Speaking over it is an Interruption, like pressing.
+        if (previous === "speaking" || previous === "thinking") strike();
+        marks.current = {};
+        currentUser.current = currentAssistant.current = null;
+      } else if (previous === "listening" && data.state === "thinking") {
+        marks.current = { release: performance.now() };
       }
     }
-    if (datos.state !== "listening" && datos.state !== "thinking" && datos.state !== "speaking") {
-      // Fin del Turno (o pulsar y soltar sin decir nada): no hay más que esperar.
-      setTranscribiendo(false);
-      if (marcas.current.audio === undefined && marcas.current.aviso !== undefined) {
-        apuntarRespuesta(marcas.current.aviso, true);
+    if (data.state !== "listening" && data.state !== "thinking" && data.state !== "speaking") {
+      // End of the Turn (or press and release without saying anything): nothing more to wait for.
+      setTranscribing(false);
+      if (marks.current.audio === undefined && marks.current.notice !== undefined) {
+        noteResponse(marks.current.notice, true);
       }
-      marcas.current = {};
-      usuarioActual.current = asistenteActual.current = null;
+      marks.current = {};
+      currentUser.current = currentAssistant.current = null;
     }
   });
-  useRTVIClientEvent(RTVIEvent.UserTranscript, (datos: TranscriptData) => {
-    if (!datos.final) return;
-    const ahora = performance.now();
-    const { soltar } = marcas.current;
-    const transcripcion = soltar === undefined ? undefined : (ahora - soltar) / 1000;
-    setTranscribiendo(false);
-    if (usuarioActual.current !== null) {
-      actualizar(usuarioActual.current, (e) => ({ ...e, texto: `${e.texto} ${datos.text}` }));
+  useRTVIClientEvent(RTVIEvent.UserTranscript, (data: TranscriptData) => {
+    if (!data.final) return;
+    const now = performance.now();
+    const { release } = marks.current;
+    const transcript = release === undefined ? undefined : (now - release) / 1000;
+    setTranscribing(false);
+    if (currentUser.current !== null) {
+      update(currentUser.current, (e) => ({ ...e, text: `${e.text} ${data.text}` }));
     } else {
-      usuarioActual.current = anotar({ quien: "usuario", hora: new Date(), texto: datos.text, latencias: { transcripcion } });
+      currentUser.current = append({ who: "user", time: new Date(), text: data.text, latencies: { transcript } });
     }
   });
-  useRTVIClientEvent(RTVIEvent.BotOutput, (datos: BotOutputData) => {
-    // Cada frase llega dos veces: al generarse («new») y al terminar de sonar («completed»).
-    if (datos.output_type !== "sentence" || datos.spoken_status === "completed") return;
-    if (asistenteActual.current !== null) {
-      actualizar(asistenteActual.current, (e) => ({ ...e, texto: `${e.texto} ${datos.text}` }));
+  useRTVIClientEvent(RTVIEvent.BotOutput, (data: BotOutputData) => {
+    // Each sentence arrives twice: when generated («new») and when it finishes playing («completed»).
+    if (data.output_type !== "sentence" || data.spoken_status === "completed") return;
+    if (currentAssistant.current !== null) {
+      update(currentAssistant.current, (e) => ({ ...e, text: `${e.text} ${data.text}` }));
     } else {
-      asistenteActual.current = anotar({ quien: "asistente", hora: new Date(), texto: datos.text, latencias: {} });
-      // Si el audio sonó antes de que llegara el texto, se apunta ahora.
-      if (marcas.current.audio !== undefined) apuntarRespuesta(marcas.current.audio, false);
+      currentAssistant.current = append({ who: "assistant", time: new Date(), text: data.text, latencies: {} });
+      // If the audio played before the text arrived, it is written down now.
+      if (marks.current.audio !== undefined) noteResponse(marks.current.audio, false);
     }
   });
   useRTVIClientEvent(RTVIEvent.BotStartedSpeaking, () => {
-    altavoz.empiezaLaVoz();
-    // Por si la voz no se oye (un TTS falso manda silencio): la llegada del aviso.
-    marcas.current.aviso ??= performance.now();
+    speaker.voiceStarted();
+    // In case the voice can't be heard (a fake TTS sends silence): when the notice arrives.
+    marks.current.notice ??= performance.now();
   });
-  useRTVIClientEvent(RTVIEvent.BotStoppedSpeaking, () => altavoz.finDeLaVoz());
+  useRTVIClientEvent(RTVIEvent.BotStoppedSpeaking, () => speaker.voiceEnded());
 
   /**
-   * Interrumpir empieza en el cliente: la voz se calla en el acto, sin esperar a que
-   * el servidor descarte lo que no llegó a decirse. `instante` es el del gesto.
+   * Interrupting starts on the client: the voice goes quiet on the spot, without
+   * waiting for the server to discard what did not get said. `instant` is the gesture's.
    */
-  const interrumpirEnLocal = useCallback(
-    (instante: number) => {
-      const estado = servidor?.state;
-      altavoz.reanudar();
-      altavoz.callar(instante, estado === "speaking");
-      if (estado === "speaking" || estado === "thinking") tachar();
+  const interruptLocally = useCallback(
+    (instant: number) => {
+      const state = server?.state;
+      speaker.resume();
+      speaker.silence(instant, state === "speaking");
+      if (state === "speaking" || state === "thinking") strike();
     },
-    [altavoz, servidor, tachar],
+    [speaker, server, strike],
   );
 
-  const pulsar = useCallback((instante = performance.now()) => {
-    if (!cliente || conexion !== "conectado" || pulsadoRef.current) return;
-    medidor.reanudar();
-    interrumpirEnLocal(instante);
-    pulsadoRef.current = true;
-    setPulsado(true);
-    marcas.current = {};
-    usuarioActual.current = asistenteActual.current = null;
-    cliente.sendClientMessage("press");
-  }, [cliente, conexion, medidor, interrumpirEnLocal]);
+  const press = useCallback((instant = performance.now()) => {
+    if (!client || connection !== "connected" || pressedRef.current) return;
+    meter.resume();
+    interruptLocally(instant);
+    pressedRef.current = true;
+    setPressed(true);
+    marks.current = {};
+    currentUser.current = currentAssistant.current = null;
+    client.sendClientMessage("press");
+  }, [client, connection, meter, interruptLocally]);
 
-  /** Callar: la misma Interrupción que pulsar, sin Turno del usuario. */
-  const callar = useCallback(
-    (instante = performance.now()) => {
-      if (!cliente || conexion !== "conectado") return;
-      interrumpirEnLocal(instante);
-      cliente.sendClientMessage("hush");
+  /** Hush: the same Interruption as press, without a user Turn. */
+  const hush = useCallback(
+    (instant = performance.now()) => {
+      if (!client || connection !== "connected") return;
+      interruptLocally(instant);
+      client.sendClientMessage("hush");
     },
-    [cliente, conexion, interrumpirEnLocal],
+    [client, connection, interruptLocally],
   );
 
-  const soltar = useCallback(() => {
-    if (!cliente || !pulsadoRef.current) return;
-    pulsadoRef.current = false;
-    setPulsado(false);
-    marcas.current = { soltar: performance.now() };
-    if (servidor?.state === "idle" || servidor?.state === "listening" || servidor?.state === "speaking" || servidor?.state === "thinking") {
-      setTranscribiendo(true);
+  const release = useCallback(() => {
+    if (!client || !pressedRef.current) return;
+    pressedRef.current = false;
+    setPressed(false);
+    marks.current = { release: performance.now() };
+    if (server?.state === "idle" || server?.state === "listening" || server?.state === "speaking" || server?.state === "thinking") {
+      setTranscribing(true);
     }
-    cliente.sendClientMessage("release");
-  }, [cliente, servidor]);
+    client.sendClientMessage("release");
+  }, [client, server]);
 
-  /** En manos libres no se pulsa para hablar, pero pulsar estando Dormido sigue despertándolo. */
-  const despertar = useCallback(() => {
-    if (!cliente || !listo) return;
-    cliente.sendClientMessage("press");
-    cliente.sendClientMessage("release");
-  }, [cliente, listo]);
+  /** In hands-free nobody presses to talk, but pressing while Asleep still Wakes it. */
+  const wake = useCallback(() => {
+    if (!client || !ready) return;
+    client.sendClientMessage("press");
+    client.sendClientMessage("release");
+  }, [client, ready]);
 
-  const dormir = useCallback(() => void fetch("/api/sleep", { method: "POST" }), []);
-  const reintentar = useCallback(() => void fetch("/api/retry", { method: "POST" }), []);
+  const sleep = useCallback(() => void fetch("/api/sleep", { method: "POST" }), []);
+  const retry = useCallback(() => void fetch("/api/retry", { method: "POST" }), []);
 
-  let visual: Visual = conexion === "conectado" ? "conectando" : conexion;
-  if (conexion === "conectado" && servidor && VISUALES.has(servidor.state)) visual = servidor.state as Visual;
-  if (visual === "speaking" && decidiendo) visual = "interrupcion_falsa";
-  if (enOtroDispositivo) visual = "otro_dispositivo";
+  let visual: Visual = connection === "connected" ? "connecting" : connection;
+  if (connection === "connected" && server && SERVER_VISUALS.has(server.state)) visual = server.state as Visual;
+  if (visual === "speaking" && deciding) visual = "false_interruption";
+  if (onOtherDevice) visual = "other_device";
 
   return {
-    conexion,
-    listo,
-    modo,
-    cambiarModo,
+    connection,
+    ready,
+    mode,
+    toggleMode,
     visual,
-    audioBloqueado,
-    motivo: servidor?.reason,
-    pulsado,
-    transcribiendo,
-    tachado,
-    registro,
-    medidor,
-    conectar,
-    pulsar,
-    soltar,
-    callar,
-    despertar,
-    dormir,
-    reintentar,
+    audioBlocked,
+    reason: server?.reason,
+    pressed,
+    transcribing,
+    struck,
+    log,
+    meter,
+    connect,
+    press,
+    release,
+    hush,
+    wake,
+    sleep,
+    retry,
   };
 }

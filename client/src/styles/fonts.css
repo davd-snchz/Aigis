@@ -1,6 +1,6 @@
-/* Las fuentes de la marca, servidas desde la propia app (funciona sin red): los mismos
-   paquetes de @fontsource que la web de my-space-base, con los nombres de familia de
-   los tokens (`font.family.*`). Basta el subconjunto latino para el español. */
+/* The brand fonts, served by the app itself (it works offline): the same @fontsource
+   packages as the my-space-base website, with the family names of the tokens
+   (`font.family.*`). The Latin subset is enough for Spanish. */
 @font-face {
   font-family: "Geist";
   src: url("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2");

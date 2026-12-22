@@ -1,148 +1,149 @@
 /**
- * Reproduce la voz del asistente y la calla en local, sin esperar al servidor.
+ * Plays the assistant's voice and silences it locally, without waiting for the server.
  *
- * Al interrumpir (pulsar o Callar), lo que ya va de camino por la red y el jitter
- * buffer sonaría unos cientos de ms más: el altavoz baja la ganancia a cero en el
- * acto y no la recupera hasta que empieza la respuesta siguiente. El servidor, por
- * su parte, descarta lo que no llegó a decirse.
+ * On an Interruption (press or Hush), what is already on its way through the network
+ * and the jitter buffer would play a few hundred ms more: the speaker drops the gain
+ * to zero on the spot and doesn't restore it until the next response starts. The
+ * server, for its part, discards what did not get said.
  *
- * En manos libres, mientras el servidor decide si la voz del usuario es una
- * Interrupción o solo una tos (Interrupción falsa), la voz baja sin callarse.
+ * In hands-free, while the server decides whether the user's voice is an Interruption
+ * or just a cough (False interruption), the voice goes down without going quiet.
  *
- * La voz pasa por Web Audio (pista → ganancia → salida) para que callar sea
- * inmediato y medible: un analizador detrás de la ganancia dice cuándo la salida
- * queda en silencio, con el reloj del propio cliente.
+ * The voice goes through Web Audio (track → gain → output) so that silencing is
+ * immediate and measurable: an analyser behind the gain says when the output goes
+ * silent, with the client's own clock.
  */
 
-/** RMS por debajo del cual la salida se da por callada. */
-const UMBRAL_DE_SILENCIO = 0.005;
+/** RMS below which the output is taken as silent. */
+const SILENCE_THRESHOLD = 0.005;
 
-export class Altavoz {
-  private contexto: AudioContext | null = null;
-  private ganancia: GainNode | null = null;
-  private analizador: AnalyserNode | null = null;
-  private elemento: HTMLAudioElement | null = null;
-  private muestras = new Float32Array(512);
-  private callado = false;
-  private atenuado = false;
-  private esperandoFin = false;
-  private vigilancia = 0;
-
-  /**
-   * Se llama cuando el navegador bloquea o deja sonar el audio. Sin un gesto del
-   * usuario en la página, el audio queda bloqueado: en manos libres la voz no se oiría.
-   */
-  alCambiarBloqueo: ((bloqueado: boolean) => void) | null = null;
-
-  /** Se llama al quedar la salida en silencio tras callar, con los ms desde el gesto. */
-  alCallarse: ((milisegundos: number) => void) | null = null;
-
-  reproducir(pista: MediaStreamTrack): void {
-    const contexto = this.asegurarContexto();
-    const flujo = new MediaStream([pista]);
-    // Chromium no pasa el audio de una pista WebRTC remota a Web Audio si no la
-    // reproduce también un elemento de audio; va silenciado, suena por la ganancia.
-    this.elemento?.remove();
-    this.elemento = document.createElement("audio");
-    this.elemento.muted = true;
-    this.elemento.srcObject = flujo;
-    void this.elemento.play().catch(() => undefined);
-    contexto.createMediaStreamSource(flujo).connect(this.ganancia!);
-  }
-
-  /** El navegador solo deja arrancar el audio tras un gesto: se llama con cualquier gesto en la página. */
-  reanudar(): void {
-    void this.asegurarContexto().resume();
-  }
+export class Speaker {
+  private context: AudioContext | null = null;
+  private gain: GainNode | null = null;
+  private analyser: AnalyserNode | null = null;
+  private element: HTMLAudioElement | null = null;
+  private samples = new Float32Array(512);
+  private silenced = false;
+  private lowered = false;
+  private awaitingEnd = false;
+  private watch = 0;
 
   /**
-   * Calla la voz ya. `desde` es el instante del gesto (`performance.now()`); `hablando`,
-   * si el asistente estaba hablando: entonces hay que esperar a que el servidor diga
-   * que ha parado antes de dejar sonar la respuesta siguiente.
+   * Called when the browser blocks the audio or lets it play. Without a user gesture on
+   * the page, the audio stays blocked: in hands-free the voice wouldn't be heard.
    */
-  callar(desde: number, hablando: boolean): void {
-    const contexto = this.asegurarContexto();
-    this.ganancia!.gain.setValueAtTime(0, contexto.currentTime);
-    this.callado = true;
-    this.esperandoFin ||= hablando;
-    if (this.nivel() > UMBRAL_DE_SILENCIO) this.vigilarSilencio(desde);
+  onBlockedChange: ((blocked: boolean) => void) | null = null;
+
+  /** Called when the output goes silent after silencing, with the ms since the gesture. */
+  onSilenced: ((milliseconds: number) => void) | null = null;
+
+  play(track: MediaStreamTrack): void {
+    const context = this.ensureContext();
+    const stream = new MediaStream([track]);
+    // Chromium doesn't pass a remote WebRTC track's audio to Web Audio unless an
+    // audio element plays it too; it is muted, and plays through the gain.
+    this.element?.remove();
+    this.element = document.createElement("audio");
+    this.element.muted = true;
+    this.element.srcObject = stream;
+    void this.element.play().catch(() => undefined);
+    context.createMediaStreamSource(stream).connect(this.gain!);
+  }
+
+  /** The browser only lets audio start after a gesture: called with any gesture on the page. */
+  resume(): void {
+    void this.ensureContext().resume();
   }
 
   /**
-   * Interrupción falsa: el servidor ha oído voz mientras habla el asistente y aún no
-   * sabe si es una Interrupción. La voz baja a `ganancia` (≈20 %) sin callarse.
+   * Silences the voice now. `since` is the gesture's instant (`performance.now()`);
+   * `speaking`, whether the assistant was speaking: then it has to wait for the server
+   * to say it has stopped before letting the next response play.
    */
-  atenuar(ganancia: number): void {
-    this.atenuado = true;
-    if (!this.callado) this.fijarGanancia(ganancia);
+  silence(since: number, speaking: boolean): void {
+    const context = this.ensureContext();
+    this.gain!.gain.setValueAtTime(0, context.currentTime);
+    this.silenced = true;
+    this.awaitingEnd ||= speaking;
+    if (this.level() > SILENCE_THRESHOLD) this.watchSilence(since);
   }
 
-  /** La Interrupción era falsa: la voz vuelve a su volumen. */
-  recuperar(): void {
-    if (!this.atenuado) return;
-    this.atenuado = false;
-    if (!this.callado) this.fijarGanancia(1);
+  /**
+   * False interruption: the server heard voice while the assistant speaks and doesn't
+   * know yet whether it is an Interruption. The voice goes down to `gain` (≈20 %)
+   * without going quiet.
+   */
+  lower(gain: number): void {
+    this.lowered = true;
+    if (!this.silenced) this.setGain(gain);
   }
 
-  /** El servidor avisa de que el asistente ha dejado de hablar. */
-  finDeLaVoz(): void {
-    this.esperandoFin = false;
+  /** The Interruption was false: the voice goes back to its volume. */
+  restore(): void {
+    if (!this.lowered) return;
+    this.lowered = false;
+    if (!this.silenced) this.setGain(1);
   }
 
-  /** El servidor avisa de que el asistente empieza a hablar: si es la respuesta siguiente, suena. */
-  empiezaLaVoz(): void {
-    if (this.esperandoFin) return;
-    // Una Interrupción confirmada no recupera el volumen: la respuesta siguiente, sí.
-    if (!this.callado && !this.atenuado) return;
-    this.callado = this.atenuado = false;
-    this.fijarGanancia(1);
+  /** The server reports that the assistant has stopped speaking. */
+  voiceEnded(): void {
+    this.awaitingEnd = false;
   }
 
-  private fijarGanancia(valor: number): void {
-    const contexto = this.asegurarContexto();
-    this.ganancia!.gain.setValueAtTime(valor, contexto.currentTime);
+  /** The server reports that the assistant starts speaking: if it is the next response, it plays. */
+  voiceStarted(): void {
+    if (this.awaitingEnd) return;
+    // A confirmed Interruption doesn't restore the volume: the next response does.
+    if (!this.silenced && !this.lowered) return;
+    this.silenced = this.lowered = false;
+    this.setGain(1);
   }
 
-  cerrar(): void {
-    cancelAnimationFrame(this.vigilancia);
-    if (this.contexto) this.contexto.onstatechange = null;
-    this.elemento?.remove();
-    this.elemento = null;
-    void this.contexto?.close();
-    this.contexto = this.ganancia = this.analizador = null;
+  private setGain(value: number): void {
+    const context = this.ensureContext();
+    this.gain!.gain.setValueAtTime(value, context.currentTime);
   }
 
-  private vigilarSilencio(desde: number): void {
-    cancelAnimationFrame(this.vigilancia);
-    const comprobar = () => {
-      if (this.nivel() <= UMBRAL_DE_SILENCIO) {
-        this.alCallarse?.(performance.now() - desde);
+  close(): void {
+    cancelAnimationFrame(this.watch);
+    if (this.context) this.context.onstatechange = null;
+    this.element?.remove();
+    this.element = null;
+    void this.context?.close();
+    this.context = this.gain = this.analyser = null;
+  }
+
+  private watchSilence(since: number): void {
+    cancelAnimationFrame(this.watch);
+    const check = () => {
+      if (this.level() <= SILENCE_THRESHOLD) {
+        this.onSilenced?.(performance.now() - since);
         return;
       }
-      this.vigilancia = requestAnimationFrame(comprobar);
+      this.watch = requestAnimationFrame(check);
     };
-    this.vigilancia = requestAnimationFrame(comprobar);
+    this.watch = requestAnimationFrame(check);
   }
 
-  private nivel(): number {
-    if (!this.analizador) return 0;
-    this.analizador.getFloatTimeDomainData(this.muestras);
-    let suma = 0;
-    for (const m of this.muestras) suma += m * m;
-    return Math.sqrt(suma / this.muestras.length);
+  private level(): number {
+    if (!this.analyser) return 0;
+    this.analyser.getFloatTimeDomainData(this.samples);
+    let sum = 0;
+    for (const s of this.samples) sum += s * s;
+    return Math.sqrt(sum / this.samples.length);
   }
 
-  private asegurarContexto(): AudioContext {
-    if (!this.contexto) {
-      const contexto = (this.contexto = new AudioContext());
-      contexto.onstatechange = () => this.alCambiarBloqueo?.(contexto.state === "suspended");
-      this.alCambiarBloqueo?.(contexto.state === "suspended");
-      this.ganancia = this.contexto.createGain();
-      this.analizador = this.contexto.createAnalyser();
-      this.analizador.fftSize = this.muestras.length;
-      this.ganancia.connect(this.contexto.destination);
-      this.ganancia.connect(this.analizador);
+  private ensureContext(): AudioContext {
+    if (!this.context) {
+      const context = (this.context = new AudioContext());
+      context.onstatechange = () => this.onBlockedChange?.(context.state === "suspended");
+      this.onBlockedChange?.(context.state === "suspended");
+      this.gain = this.context.createGain();
+      this.analyser = this.context.createAnalyser();
+      this.analyser.fftSize = this.samples.length;
+      this.gain.connect(this.context.destination);
+      this.gain.connect(this.analyser);
     }
-    return this.contexto;
+    return this.context;
   }
 }

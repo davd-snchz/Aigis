@@ -1,122 +1,122 @@
 import { useEffect, useRef } from "react";
 
-import type { Medidor } from "./meter";
 import type { Visual } from "./assistant";
-import type { Delegacion } from "./delegations";
-import { Satelite } from "./Satellite";
+import type { Delegation } from "./delegations";
+import type { Meter } from "./meter";
+import { Satellite } from "./Satellite";
 
-const CENTRO = 200;
-const SOL = 110;
-const BORDE = 12;
-const RAYOS = 48;
-const RADIO_RAYOS = 126;
+const CENTER = 200;
+const SUN = 110;
+const RIM = 12;
+const RAYS = 48;
+const RAYS_RADIUS = 126;
 
 /**
- * Borde rojo como media luna rellena: grosor `w` en el centro y en punta en los
- * extremos, sobre la circunferencia del sol (radio `R`), en el mismo arco que la
- * marca (±113,6°).
+ * The red rim as a filled crescent: thickness `w` in the middle and pointed at the
+ * ends, on the sun's circumference (radius `R`), on the same arc as the brand mark
+ * (±113.6°).
  */
-export function mediaLuna(cx: number, cy: number, R: number, w: number): string {
+export function crescent(cx: number, cy: number, R: number, w: number): string {
   const Ro = R + w / 2;
-  const ex = cx - 0.4 * Ro; // cos 113,6° ≈ −0,4
-  const ey = 0.92 * Ro; //     sen 113,6° ≈ 0,92
-  const flecha = ex - (cx - Ro + w);
-  const ri = (ey * ey + flecha * flecha) / (2 * flecha);
+  const ex = cx - 0.4 * Ro; // cos 113.6° ≈ −0.4
+  const ey = 0.92 * Ro; //     sin 113.6° ≈ 0.92
+  const sagitta = ex - (cx - Ro + w);
+  const ri = (ey * ey + sagitta * sagitta) / (2 * sagitta);
   return `M ${ex} ${cy - ey} A ${Ro} ${Ro} 0 0 0 ${ex} ${cy + ey} A ${ri} ${ri} 0 0 1 ${ex} ${cy - ey} Z`;
 }
 
-const ORBITA = 182;
-const RADIO_SATELITE = 20;
-/** En la órbita caben tantos eclipses pequeños; los más viejos dejan sitio. */
-const TERMINADAS_A_LA_VISTA = 8;
+const ORBIT = 182;
+const SATELLITE_RADIUS = 20;
+/** So many small eclipses fit on the orbit; the oldest make room. */
+const FINISHED_IN_VIEW = 8;
 
-const enLaOrbita = (angulo: number) => ({
-  x: CENTRO + Math.cos(angulo) * ORBITA,
-  y: CENTRO + Math.sin(angulo) * ORBITA,
+const onTheOrbit = (angle: number) => ({
+  x: CENTER + Math.cos(angle) * ORBIT,
+  y: CENTER + Math.sin(angle) * ORBIT,
 });
 
-const ANGULOS = Array.from({ length: RAYOS }, (_, i) => (i / RAYOS) * Math.PI * 2);
+const ANGLES = Array.from({ length: RAYS }, (_, i) => (i / RAYS) * Math.PI * 2);
 
 /**
- * El indicador del escenario, dibujado como un eclipse: un estado visual para cada
- * estado del asistente.
+ * The stage's indicator, drawn as an eclipse: one visual state for each state of
+ * the assistant.
  */
-export function Indicador({
+export function Indicator({
   visual,
-  medidor,
-  delegaciones = [],
+  meter,
+  delegations = [],
 }: {
   visual: Visual;
-  medidor: Medidor;
-  /** De la más nueva a la más vieja. */
-  delegaciones?: Delegacion[];
+  meter: Meter;
+  /** From the newest to the oldest. */
+  delegations?: Delegation[];
 }) {
-  const sol = useRef<SVGCircleElement>(null);
-  const borde = useRef<SVGPathElement>(null);
-  const rayos = useRef<SVGGElement>(null);
+  const sun = useRef<SVGCircleElement>(null);
+  const rim = useRef<SVGPathElement>(null);
+  const rays = useRef<SVGGElement>(null);
   const visualRef = useRef(visual);
   visualRef.current = visual;
 
-  // La amplitud se dibuja fuera de React, a cada fotograma.
+  // The amplitude is drawn outside React, on every frame.
   useEffect(() => {
-    let fotograma = 0;
-    const dibujar = (t: number) => {
+    let frame = 0;
+    const draw = (t: number) => {
       const v = visualRef.current;
-      const micro = v === "listening" ? medidor.nivel("micro") : 0;
-      const habla = v === "speaking" || v === "interrupcion_falsa";
-      const voz = habla ? medidor.nivel("voz") : 0;
-      sol.current?.setAttribute("r", String(SOL + micro * 14));
-      borde.current?.setAttribute("d", mediaLuna(CENTRO, CENTRO, SOL, habla ? 10 + voz * 14 : BORDE));
-      rayos.current?.querySelectorAll("line").forEach((linea, i) => {
-        const a = ANGULOS[i];
-        const largo = habla ? 4 + voz * 30 * (0.4 + 0.6 * Math.abs(Math.sin(t / 140 + i * 1.7))) : 0;
-        linea.setAttribute("x2", String(CENTRO + Math.cos(a) * (RADIO_RAYOS + largo)));
-        linea.setAttribute("y2", String(CENTRO + Math.sin(a) * (RADIO_RAYOS + largo)));
+      const mic = v === "listening" ? meter.level("mic") : 0;
+      const speaks = v === "speaking" || v === "false_interruption";
+      const voice = speaks ? meter.level("voice") : 0;
+      sun.current?.setAttribute("r", String(SUN + mic * 14));
+      rim.current?.setAttribute("d", crescent(CENTER, CENTER, SUN, speaks ? 10 + voice * 14 : RIM));
+      rays.current?.querySelectorAll("line").forEach((line, i) => {
+        const a = ANGLES[i];
+        const length = speaks ? 4 + voice * 30 * (0.4 + 0.6 * Math.abs(Math.sin(t / 140 + i * 1.7))) : 0;
+        line.setAttribute("x2", String(CENTER + Math.cos(a) * (RAYS_RADIUS + length)));
+        line.setAttribute("y2", String(CENTER + Math.sin(a) * (RAYS_RADIUS + length)));
       });
-      fotograma = requestAnimationFrame(dibujar);
+      frame = requestAnimationFrame(draw);
     };
-    fotograma = requestAnimationFrame(dibujar);
-    return () => cancelAnimationFrame(fotograma);
-  }, [medidor]);
+    frame = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frame);
+  }, [meter]);
 
   return (
-    <svg className={`indicador ${visual}`} viewBox="0 0 400 400" aria-hidden="true">
-      <circle className="orbita" cx={CENTRO} cy={CENTRO} r={ORBITA} />
-      <Satelites delegaciones={delegaciones} />
-      <g className="rayos" ref={rayos}>
-        {ANGULOS.map((a) => {
-          const x = CENTRO + Math.cos(a) * RADIO_RAYOS;
-          const y = CENTRO + Math.sin(a) * RADIO_RAYOS;
+    <svg className={`indicator ${visual}`} viewBox="0 0 400 400" aria-hidden="true">
+      <circle className="orbit" cx={CENTER} cy={CENTER} r={ORBIT} />
+      <Satellites delegations={delegations} />
+      <g className="rays" ref={rays}>
+        {ANGLES.map((a) => {
+          const x = CENTER + Math.cos(a) * RAYS_RADIUS;
+          const y = CENTER + Math.sin(a) * RAYS_RADIUS;
           return <line key={a} x1={x} y1={y} x2={x} y2={y} />;
         })}
       </g>
-      <circle className="sol" ref={sol} cx={CENTRO} cy={CENTRO} r={SOL} />
-      <g className="giro">
-        <path className="borde" ref={borde} d={mediaLuna(CENTRO, CENTRO, SOL, BORDE)} />
-        <circle className="luna" cx={233} cy={CENTRO} r={104} />
+      <circle className="sun" ref={sun} cx={CENTER} cy={CENTER} r={SUN} />
+      <g className="spin">
+        <path className="rim" ref={rim} d={crescent(CENTER, CENTER, SUN, RIM)} />
+        <circle className="moon" cx={233} cy={CENTER} r={104} />
       </g>
     </svg>
   );
 }
 
 /**
- * Las Delegaciones alrededor del indicador: las en curso orbitan; las terminadas
- * se quedan quietas arriba como eclipses pequeños, la más nueva en lo alto.
+ * The Delegations around the indicator: those in progress orbit; finished ones stay
+ * still at the top as small eclipses, the newest highest.
  */
-function Satelites({ delegaciones }: { delegaciones: Delegacion[] }) {
-  const enCurso = delegaciones.filter((d) => d.state === "in_progress").reverse();
-  const terminadas = delegaciones.filter((d) => d.state !== "in_progress").slice(0, TERMINADAS_A_LA_VISTA);
+function Satellites({ delegations }: { delegations: Delegation[] }) {
+  const inProgress = delegations.filter((d) => d.state === "in_progress").reverse();
+  const finished = delegations.filter((d) => d.state !== "in_progress").slice(0, FINISHED_IN_VIEW);
   return (
-    <g className="satelites">
-      <g className="orbitando">
-        {enCurso.map((d, i) => {
-          const { x, y } = enLaOrbita(Math.PI / 2 + (i * 2 * Math.PI) / Math.max(enCurso.length, 3));
-          return <Satelite key={`${d.boot}:${d.id}`} delegacion={d} x={x} y={y} r={RADIO_SATELITE} />;
+    <g className="satellites">
+      <g className="orbiting">
+        {inProgress.map((d, i) => {
+          const { x, y } = onTheOrbit(Math.PI / 2 + (i * 2 * Math.PI) / Math.max(inProgress.length, 3));
+          return <Satellite key={`${d.boot}:${d.id}`} delegation={d} x={x} y={y} r={SATELLITE_RADIUS} />;
         })}
       </g>
-      {terminadas.map((d, i) => {
-        const { x, y } = enLaOrbita(-Math.PI / 2 - i * 0.42);
-        return <Satelite key={`${d.boot}:${d.id}`} delegacion={d} x={x} y={y} r={RADIO_SATELITE} />;
+      {finished.map((d, i) => {
+        const { x, y } = onTheOrbit(-Math.PI / 2 - i * 0.42);
+        return <Satellite key={`${d.boot}:${d.id}`} delegation={d} x={x} y={y} r={SATELLITE_RADIUS} />;
       })}
     </g>
   );

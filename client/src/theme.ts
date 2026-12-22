@@ -1,29 +1,27 @@
 import { useCallback, useEffect, useState } from "react";
 
-export type Tema = "dark" | "light";
+export type Theme = "dark" | "light";
 
-const CLAVE = "theme";
+const KEY = "theme";
 
-/** El tema de la app: oscuro por defecto; el botón y la tecla T pasan al otro. Se recuerda. */
-export function useTema(): [Tema, () => void] {
-  const [tema, setTema] = useState<Tema>(() =>
-    localStorage.getItem(CLAVE) === "light" ? "light" : "dark",
-  );
-  const cambiar = useCallback(() => setTema((t) => (t === "dark" ? "light" : "dark")), []);
+/** The app's theme: dark by default; the button and the T key switch to the other. It is remembered. */
+export function useTheme(): [Theme, () => void] {
+  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem(KEY) === "light" ? "light" : "dark"));
+  const toggle = useCallback(() => setTheme((t) => (t === "dark" ? "light" : "dark")), []);
 
   useEffect(() => {
-    localStorage.setItem(CLAVE, tema);
-    document.documentElement.dataset.theme = tema;
-  }, [tema]);
+    localStorage.setItem(KEY, theme);
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
 
   useEffect(() => {
-    const tecla = (evento: KeyboardEvent) => {
-      if (evento.repeat || evento.ctrlKey || evento.metaKey || evento.altKey) return;
-      if (evento.key === "t" || evento.key === "T") cambiar();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key === "t" || event.key === "T") toggle();
     };
-    window.addEventListener("keydown", tecla);
-    return () => window.removeEventListener("keydown", tecla);
-  }, [cambiar]);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggle]);
 
-  return [tema, cambiar];
+  return [theme, toggle];
 }

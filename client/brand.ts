@@ -1,27 +1,27 @@
-// La marca en el build: los tokens de `brand/tokens.json` pasan a variables CSS con
-// Style Dictionary (como hace la web de my-space-base). El JSON es la única fuente de
-// verdad: `src/styles/tokens.css` se genera en cada arranque de Vite y no se versiona.
+// The brand in the build: the tokens of `brand/tokens.json` become CSS variables with
+// Style Dictionary (as the my-space-base website does). The JSON is the single source
+// of truth: `src/styles/tokens.css` is generated on every Vite start and isn't versioned.
 import { Resvg } from "@resvg/resvg-js";
 import fs from "node:fs";
 import path from "node:path";
 import StyleDictionary from "style-dictionary";
 import type { Plugin } from "vite";
 
-export function tokensDeLaMarca(marca: string, destino: string): Plugin {
-  const generar = async () => {
+export function brandTokens(brand: string, target: string): Plugin {
+  const generate = async () => {
     const sd = new StyleDictionary({
-      source: [path.join(marca, "tokens.json")],
+      source: [path.join(brand, "tokens.json")],
       usesDtcg: true,
       log: { verbosity: "silent", warnings: "warn" },
       platforms: {
         css: {
           transformGroup: "css",
-          buildPath: path.dirname(destino) + "/",
+          buildPath: path.dirname(target) + "/",
           files: [
             {
-              destination: path.basename(destino),
+              destination: path.basename(target),
               format: "css/variables",
-              // Los tokens sin `$type` (p. ej. mark.clear-space) son prosa, no valores CSS.
+              // Tokens without `$type` (e.g. mark.clear-space) are prose, not CSS values.
               filter: (token) => Boolean(token.$type),
               options: { outputReferences: true },
             },
@@ -32,81 +32,80 @@ export function tokensDeLaMarca(marca: string, destino: string): Plugin {
     await sd.buildAllPlatforms();
   };
   return {
-    name: "tokens-de-la-marca",
+    name: "brand-tokens",
     async buildStart() {
-      await generar();
+      await generate();
     },
   };
 }
 
 /**
- * Lo que hace instalable la app, sacado de la marca: el favicon, los iconos PNG
- * (la marca sobre la tinta de los tokens) y el manifest. El backend sirve el manifest
- * poniéndole el nombre del producto (`nombre_producto`), así que aquí va sin nombre.
+ * What makes the app installable, taken from the brand: the favicon, the PNG icons
+ * (the mark on the tokens' ink) and the manifest. The backend serves the manifest
+ * filling in the product name (`product_name`), so here it goes without a name.
  */
-export function pwaDeLaMarca(marca: string): Plugin {
-  const ficheros = () => {
-    const tokens = JSON.parse(fs.readFileSync(path.join(marca, "tokens.json"), "utf8"));
-    const tinta: string = tokens.color.ink.$value;
-    const leer = (svg: string) => fs.readFileSync(path.join(marca, "assets", svg), "utf8");
-    const icono = (lado: number, ocupa: number) =>
-      png(conFondo(leer("mark-eclipse-dark.svg"), tinta, ocupa), lado);
+export function brandPwa(brand: string): Plugin {
+  const files = () => {
+    const tokens = JSON.parse(fs.readFileSync(path.join(brand, "tokens.json"), "utf8"));
+    const ink: string = tokens.color.ink.$value;
+    const read = (svg: string) => fs.readFileSync(path.join(brand, "assets", svg), "utf8");
+    const icon = (side: number, fill: number) => png(onBackground(read("mark-eclipse-dark.svg"), ink, fill), side);
     const manifest = {
       name: "",
       lang: "es",
       start_url: "/",
       scope: "/",
       display: "standalone",
-      background_color: tinta,
-      theme_color: tinta,
+      background_color: ink,
+      theme_color: ink,
       icons: [
-        { src: "/iconos/icono-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-        { src: "/iconos/icono-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-        { src: "/iconos/icono-mascara-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+        { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+        { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+        { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
       ],
     };
     return new Map<string, string | Uint8Array>([
-      ["favicon.svg", leer("mark-eclipse-small.svg")],
-      ["iconos/icono-192.png", icono(192, 1)],
-      ["iconos/icono-512.png", icono(512, 1)],
-      // Las máscaras recortan hasta un círculo del 80 %: la marca va más pequeña.
-      ["iconos/icono-mascara-512.png", icono(512, 0.7)],
-      ["iconos/apple-touch-icon.png", icono(180, 1)],
+      ["favicon.svg", read("mark-eclipse-small.svg")],
+      ["icons/icon-192.png", icon(192, 1)],
+      ["icons/icon-512.png", icon(512, 1)],
+      // Masks crop down to an 80 % circle: the mark goes smaller.
+      ["icons/icon-maskable-512.png", icon(512, 0.7)],
+      ["icons/apple-touch-icon.png", icon(180, 1)],
       ["manifest.webmanifest", JSON.stringify(manifest, null, 2)],
     ]);
   };
   return {
-    name: "pwa-de-la-marca",
-    configureServer(servidor) {
-      // En desarrollo, el manifest lo da el backend por el proxy; los iconos, aquí.
-      const generados = ficheros();
-      generados.delete("manifest.webmanifest");
-      servidor.middlewares.use((peticion, respuesta, siguiente) => {
-        const fichero = generados.get((peticion.url ?? "").slice(1));
-        if (fichero === undefined) return siguiente();
-        respuesta.setHeader("Content-Type", peticion.url!.endsWith(".svg") ? "image/svg+xml" : "image/png");
-        respuesta.end(fichero);
+    name: "brand-pwa",
+    configureServer(server) {
+      // In development, the backend gives the manifest through the proxy; the icons, here.
+      const generated = files();
+      generated.delete("manifest.webmanifest");
+      server.middlewares.use((request, response, next) => {
+        const file = generated.get((request.url ?? "").slice(1));
+        if (file === undefined) return next();
+        response.setHeader("Content-Type", request.url!.endsWith(".svg") ? "image/svg+xml" : "image/png");
+        response.end(file);
       });
     },
     generateBundle() {
-      for (const [fileName, source] of ficheros()) {
+      for (const [fileName, source] of files()) {
         this.emitFile({ type: "asset", fileName, source });
       }
     },
   };
 }
 
-/** La marca (viewBox 64×64, con su espacio libre) centrada sobre un cuadrado de `fondo`. */
-function conFondo(marca: string, fondo: string, ocupa: number): string {
-  const dentro = marca.slice(marca.indexOf(">") + 1, marca.lastIndexOf("</svg>"));
-  const lado = 64 * ocupa;
-  const margen = (64 - lado) / 2;
+/** The mark (viewBox 64×64, with its clear space) centred on a square of `background`. */
+function onBackground(mark: string, background: string, fill: number): string {
+  const inside = mark.slice(mark.indexOf(">") + 1, mark.lastIndexOf("</svg>"));
+  const side = 64 * fill;
+  const margin = (64 - side) / 2;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-    <rect width="64" height="64" fill="${fondo}"/>
-    <svg x="${margen}" y="${margen}" width="${lado}" height="${lado}" viewBox="0 0 64 64">${dentro}</svg>
+    <rect width="64" height="64" fill="${background}"/>
+    <svg x="${margin}" y="${margin}" width="${side}" height="${side}" viewBox="0 0 64 64">${inside}</svg>
   </svg>`;
 }
 
-function png(svg: string, lado: number): Uint8Array {
-  return new Resvg(svg, { fitTo: { mode: "width", value: lado } }).render().asPng();
+function png(svg: string, side: number): Uint8Array {
+  return new Resvg(svg, { fitTo: { mode: "width", value: side } }).render().asPng();
 }

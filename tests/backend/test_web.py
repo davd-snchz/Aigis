@@ -45,7 +45,7 @@ async def test_the_app_manifest_carries_the_product_name(installation, tmp_path)
     client.mkdir()
     (client / "manifest.webmanifest").write_text(
         '{"name": "", "display": "standalone",'
-        ' "icons": [{"src": "/iconos/icono-512.png", "sizes": "512x512", "type": "image/png"}]}'
+        ' "icons": [{"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png"}]}'
     )
     async with running_backend(installation, client=client) as backend:
         response = await backend.http.get("/manifest.webmanifest")
@@ -55,7 +55,7 @@ async def test_the_app_manifest_carries_the_product_name(installation, tmp_path)
     assert manifest["name"] == manifest["short_name"] == "Producto"
     assert manifest["display"] == "standalone"
     assert manifest["icons"] == [
-        {"src": "/iconos/icono-512.png", "sizes": "512x512", "type": "image/png"}
+        {"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png"}
     ]
 
 

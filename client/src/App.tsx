@@ -1,32 +1,34 @@
-import marcaPequena from "@marca/assets/mark-eclipse-small.svg?raw";
+import smallMark from "@brand/assets/mark-eclipse-small.svg?raw";
 import { useEffect, useState, type PointerEvent } from "react";
 
-import { useAsistente, type Entrada, type Latencias, type Visual } from "./assistant";
-import { segundosEnCurso, situacion, useDelegaciones, type Delegacion } from "./delegations";
-import { Indicador } from "./Indicator";
-import { Onda } from "./Wave";
-import { IconoDeDelegacion } from "./Satellite";
-import { useMantenerPantalla } from "./screen";
-import { useTema } from "./theme";
+import { useAssistant, type Entry, type Latencies, type Visual } from "./assistant";
+import { secondsInProgress, situation, useDelegations, type Delegation } from "./delegations";
+import { Indicator } from "./Indicator";
+import { DelegationIcon } from "./Satellite";
+import { useKeepScreenOn } from "./screen";
+import { useTheme } from "./theme";
+import { Wave } from "./Wave";
 
-const PALABRA: Record<Visual, string> = {
-  desconectado: "sin conexión",
-  otro_dispositivo: "en otro dispositivo",
-  conectando: "conectando",
-  asleep: "asleep",
-  waking: "waking",
+/** The state word (UI text). */
+const WORD: Record<Visual, string> = {
+  disconnected: "sin conexión",
+  other_device: "en otro dispositivo",
+  connecting: "conectando",
+  asleep: "dormido",
+  waking: "despertando",
   fault: "avería",
   idle: "en reposo",
-  listening: "listening",
-  thinking: "thinking",
-  speaking: "speaking",
-  interrupcion_falsa: "¿decías?",
+  listening: "escuchando",
+  thinking: "pensando",
+  speaking: "hablando",
+  false_interruption: "¿decías?",
 };
 
-const INDICACION: Record<Visual, string> = {
-  desconectado: "toca para conectar",
-  otro_dispositivo: "la conversación sigue en otro dispositivo · toca para hablar desde aquí",
-  conectando: "conectando con el asistente…",
+/** The hint in the stage's corner (UI text). */
+const HINT: Record<Visual, string> = {
+  disconnected: "toca para conectar",
+  other_device: "la conversación sigue en otro dispositivo · toca para hablar desde aquí",
+  connecting: "conectando con el asistente…",
   asleep: "sin modelos cargados · pulsa para despertar",
   waking: "cargando los modelos · aún no escucha",
   fault: "los modelos no arrancan",
@@ -34,217 +36,226 @@ const INDICACION: Record<Visual, string> = {
   listening: "suelta para terminar tu Turno",
   thinking: "mantén pulsado para hablar",
   speaking: "mantén pulsado para hablar",
-  interrupcion_falsa: "baja la voz mientras decide si le has interrumpido",
+  false_interruption: "baja la voz mientras decide si le has interrumpido",
 };
 
-/** En manos libres el escenario no se mantiene pulsado: se habla sin más, y tocarlo calla. */
-const INDICACION_MANOS_LIBRES: Partial<Record<Visual, string>> = {
+/** In hands-free the stage isn't held down: you just speak, and touching it hushes. */
+const HANDS_FREE_HINT: Partial<Record<Visual, string>> = {
   idle: "habla cuando quieras",
   listening: "te escucho · termina la frase y espera",
   thinking: "habla o toca para callar",
   speaking: "habla o toca para callar",
-  interrupcion_falsa: "sigue hablando para interrumpir · si no, recupera el volumen",
+  false_interruption: "sigue hablando para interrumpir · si no, recupera el volumen",
 };
 
 /**
- * La marca pequeña (para ≤ 24 px, con el borde más grueso) en el color del texto del
- * tema: viene en tinta, y en el tema oscuro tiene que ir en papel.
+ * The small brand mark (for ≤ 24 px, with the thicker rim) in the theme's text
+ * colour: it comes in ink, and in the dark theme it has to be in paper.
  */
-const MARCA = marcaPequena.replaceAll("#0A0A0A", "currentColor");
+const MARK = smallMark.replaceAll("#0A0A0A", "currentColor");
 
-/** Las etapas del Bucle de voz, en orden. */
-const ETAPAS = ["escuchar", "transcribir", "pensar", "hablar"] as const;
+/** The Voice loop's stages, in order. */
+const STAGES = ["listen", "transcribe", "think", "speak"] as const;
+type Stage = (typeof STAGES)[number];
 
-/** El nombre del producto sale del manifest, que el backend rellena con `nombre_producto`. */
-function useNombreDelProducto(): string {
-  const [nombre, setNombre] = useState("");
+/** The stages' labels (UI text). */
+const STAGE_LABEL: Record<Stage, string> = {
+  listen: "escuchar",
+  transcribe: "transcribir",
+  think: "pensar",
+  speak: "hablar",
+};
+
+/** The product name comes from the manifest, which the backend fills in with `product_name`. */
+function useProductName(): string {
+  const [name, setName] = useState("");
   useEffect(() => {
     fetch("/manifest.webmanifest")
       .then((r) => r.json())
       .then((m: { name?: string }) => {
-        setNombre(m.name ?? "");
+        setName(m.name ?? "");
         document.title = m.name ?? "";
       })
       .catch(() => undefined);
   }, []);
-  return nombre;
+  return name;
 }
 
 export function App() {
-  const asistente = useAsistente();
-  const { visual, conexion, modo, pulsado, transcribiendo, tachado, registro, medidor } = asistente;
-  const [tema, cambiarTema] = useTema();
-  const nombre = useNombreDelProducto();
-  const delegaciones = useDelegaciones(asistente.listo);
+  const assistant = useAssistant();
+  const { visual, connection, mode, pressed, transcribing, struck, log, meter } = assistant;
+  const [theme, toggleTheme] = useTheme();
+  const name = useProductName();
+  const delegations = useDelegations(assistant.ready);
 
-  const manosLibres = modo === "hands_free";
-  const audioBloqueado = asistente.audioBloqueado && conexion === "conectado";
-  useMantenerPantalla(manosLibres);
+  const handsFree = mode === "hands_free";
+  const audioBlocked = assistant.audioBlocked && connection === "connected";
+  useKeepScreenOn(handsFree);
 
-  // Mantener pulsado el espacio, con la app enfocada (solo en push-to-talk); Esc calla.
+  // Hold the space bar down, with the app focused (push-to-talk only); Esc hushes.
   useEffect(() => {
-    const abajo = (evento: KeyboardEvent) => {
-      if (evento.code === "Escape") {
-        if (!evento.repeat) asistente.callar(evento.timeStamp);
+    const down = (event: KeyboardEvent) => {
+      if (event.code === "Escape") {
+        if (!event.repeat) assistant.hush(event.timeStamp);
         return;
       }
-      if (evento.code !== "Space") return;
-      if (visual === "otro_dispositivo") {
-        // Volver a tomar la conversación desde aquí.
-        evento.preventDefault();
-        if (!evento.repeat) void asistente.conectar();
+      if (event.code !== "Space") return;
+      if (visual === "other_device") {
+        // Take the conversation back from here.
+        event.preventDefault();
+        if (!event.repeat) void assistant.connect();
         return;
       }
-      if (manosLibres) return;
-      evento.preventDefault();
-      if (!evento.repeat) asistente.pulsar(evento.timeStamp);
+      if (handsFree) return;
+      event.preventDefault();
+      if (!event.repeat) assistant.press(event.timeStamp);
     };
-    const arriba = (evento: KeyboardEvent) => {
-      if (evento.code !== "Space" || manosLibres) return;
-      evento.preventDefault();
-      asistente.soltar();
+    const up = (event: KeyboardEvent) => {
+      if (event.code !== "Space" || handsFree) return;
+      event.preventDefault();
+      assistant.release();
     };
-    window.addEventListener("keydown", abajo);
-    window.addEventListener("keyup", arriba);
-    window.addEventListener("blur", asistente.soltar);
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", assistant.release);
     return () => {
-      window.removeEventListener("keydown", abajo);
-      window.removeEventListener("keyup", arriba);
-      window.removeEventListener("blur", asistente.soltar);
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", assistant.release);
     };
-  }, [asistente.pulsar, asistente.soltar, asistente.callar, asistente.conectar, manosLibres, visual]);
+  }, [assistant.press, assistant.release, assistant.hush, assistant.connect, handsFree, visual]);
 
-  // Todo el escenario sirve para pulsar y mantener; en manos libres, para callar (o Despertar).
-  const pulsarEscenario = (evento: PointerEvent<HTMLElement>) => {
-    if (evento.button !== 0 || (evento.target as HTMLElement).closest("button")) return;
-    if (conexion === "desconectado" || visual === "otro_dispositivo") {
-      // Sin conexión, o la conversación está en otro dispositivo: tocar la toma desde aquí.
-      void asistente.conectar();
+  // The whole stage can be pressed and held; in hands-free, it hushes (or Wakes).
+  const pressStage = (event: PointerEvent<HTMLElement>) => {
+    if (event.button !== 0 || (event.target as HTMLElement).closest("button")) return;
+    if (connection === "disconnected" || visual === "other_device") {
+      // Disconnected, or the conversation is on another device: touching takes it from here.
+      void assistant.connect();
       return;
     }
-    if (manosLibres) {
-      if (visual === "asleep") asistente.despertar();
-      else asistente.callar(evento.timeStamp);
+    if (handsFree) {
+      if (visual === "asleep") assistant.wake();
+      else assistant.hush(event.timeStamp);
       return;
     }
-    evento.currentTarget.setPointerCapture(evento.pointerId);
-    asistente.pulsar(evento.timeStamp);
+    event.currentTarget.setPointerCapture(event.pointerId);
+    assistant.press(event.timeStamp);
   };
 
-  const etapa = transcribiendo
-    ? "transcribir"
-    : ({ listening: "escuchar", thinking: "pensar", speaking: "hablar", interrupcion_falsa: "hablar" } as Partial<Record<Visual, string>>)[visual];
-  const ultimoUsuario = [...registro].reverse().find((e) => e.quien === "usuario");
-  const ultimoAsistente = [...registro].reverse().find((e) => e.quien === "asistente");
-  const respuestaVigente = ultimoAsistente && (!ultimoUsuario || ultimoAsistente.id > ultimoUsuario.id);
-  const despierto = ["idle", "listening", "thinking", "speaking", "interrupcion_falsa"].includes(visual);
+  const stage: Stage | undefined = transcribing
+    ? "transcribe"
+    : ({ listening: "listen", thinking: "think", speaking: "speak", false_interruption: "speak" } as Partial<Record<Visual, Stage>>)[visual];
+  const lastUser = [...log].reverse().find((e) => e.who === "user");
+  const lastAssistant = [...log].reverse().find((e) => e.who === "assistant");
+  const currentResponse = lastAssistant && (!lastUser || lastAssistant.id > lastUser.id);
+  const awake = ["idle", "listening", "thinking", "speaking", "false_interruption"].includes(visual);
 
   return (
     <div className="app">
-      <div className="regla-superior" />
-      <header className="barra">
-        <span className="marca" aria-hidden="true" dangerouslySetInnerHTML={{ __html: MARCA }} />
-        <span className="nombre">{nombre}</span>
-        <span className="hueco" />
+      <div className="top-rule" />
+      <header className="bar">
+        <span className="brand-mark" aria-hidden="true" dangerouslySetInnerHTML={{ __html: MARK }} />
+        <span className="name">{name}</span>
+        <span className="spacer" />
         <button
-          className="interruptor mono"
-          onClick={asistente.cambiarModo}
-          aria-pressed={modo === "hands_free"}
+          className="switch mono"
+          onClick={assistant.toggleMode}
+          aria-pressed={mode === "hands_free"}
           title="Cambiar el Modo de escucha"
         >
           <span>Push-to-talk</span>
-          <span className="pista" />
+          <span className="track" />
           <span>Manos libres</span>
         </button>
         <button
-          className="boton mono callar"
-          onClick={(evento) => asistente.callar(evento.timeStamp)}
-          disabled={!["speaking", "interrupcion_falsa", "thinking"].includes(visual)}
+          className="button mono hush"
+          onClick={(event) => assistant.hush(event.timeStamp)}
+          disabled={!["speaking", "false_interruption", "thinking"].includes(visual)}
           title="Callar (Esc)"
         >
           Callar
         </button>
-        <button className="boton mono dormir" onClick={asistente.dormir} disabled={!despierto && visual !== "waking"}>
+        <button className="button mono sleep" onClick={assistant.sleep} disabled={!awake && visual !== "waking"}>
           Dormir
         </button>
-        <button className="boton mono tema" onClick={cambiarTema} title="Cambiar tema (T)">
-          {tema === "dark" ? <IconoSol /> : <IconoLuna />}
-          <span>{tema === "dark" ? "Claro" : "Oscuro"}</span>
+        <button className="button mono theme" onClick={toggleTheme} title="Cambiar tema (T)">
+          {theme === "dark" ? <SunIcon /> : <MoonIcon />}
+          <span>{theme === "dark" ? "Claro" : "Oscuro"}</span>
         </button>
       </header>
 
       <main
-        className={pulsado ? "escenario sostenido" : "escenario"}
-        onPointerDown={pulsarEscenario}
-        onPointerUp={asistente.soltar}
-        onPointerCancel={asistente.soltar}
-        onContextMenu={(evento) => evento.preventDefault()}
+        className={pressed ? "stage held" : "stage"}
+        onPointerDown={pressStage}
+        onPointerUp={assistant.release}
+        onPointerCancel={assistant.release}
+        onContextMenu={(event) => event.preventDefault()}
       >
-        <div className="esquina mono">
-          {audioBloqueado ? (
-            // El navegador no deja sonar la voz hasta que se toque la página.
+        <div className="corner mono">
+          {audioBlocked ? (
+            // The browser doesn't let the voice play until the page is touched.
             "toca para activar el audio"
           ) : (
             <>
-              {(manosLibres && INDICACION_MANOS_LIBRES[visual]) || INDICACION[visual]}
-              {!manosLibres && ["idle", "thinking", "speaking"].includes(visual) && (
-                <span className="solo-teclado"> · espacio</span>
+              {(handsFree && HANDS_FREE_HINT[visual]) || HINT[visual]}
+              {!handsFree && ["idle", "thinking", "speaking"].includes(visual) && (
+                <span className="keyboard-only"> · espacio</span>
               )}
-              {manosLibres && ["thinking", "speaking", "interrupcion_falsa"].includes(visual) && <span className="solo-teclado"> · esc</span>}
+              {handsFree && ["thinking", "speaking", "false_interruption"].includes(visual) && <span className="keyboard-only"> · esc</span>}
             </>
           )}
         </div>
-        <div className="heroe">
-          <div className="contenedor-indicador">
-            <Indicador visual={visual} medidor={medidor} delegaciones={delegaciones} />
+        <div className="hero">
+          <div className="indicator-box">
+            <Indicator visual={visual} meter={meter} delegations={delegations} />
           </div>
-          <span className={tachado ? "palabra serif tachada" : "palabra serif"} aria-live="polite">
-            {PALABRA[visual]}
+          <span className={struck ? "word serif struck" : "word serif"} aria-live="polite">
+            {WORD[visual]}
           </span>
         </div>
-        <Onda visual={visual} medidor={medidor} />
-        <div className="frase">
+        <Wave visual={visual} meter={meter} />
+        <div className="phrase">
           {visual === "fault" ? (
             <div className="fault">
-              <p>{asistente.motivo}</p>
-              <button className="boton mono" onClick={asistente.reintentar}>
+              <p>{assistant.reason}</p>
+              <button className="button mono" onClick={assistant.retry}>
                 Reintentar
               </button>
             </div>
           ) : (
             <>
-              <div className="usuario">
-                {transcribiendo ? "transcribiendo…" : ultimoUsuario && <TextoDeLaEntrada entrada={ultimoUsuario} />}
+              <div className="user">
+                {transcribing ? "transcribiendo…" : lastUser && <EntryText entry={lastUser} />}
               </div>
-              {respuestaVigente && <div>{ultimoAsistente.texto}</div>}
+              {currentResponse && <div>{lastAssistant.text}</div>}
             </>
           )}
         </div>
-        <div className="primer-plano mono">la app solo funciona en primer plano</div>
+        <div className="foreground-only mono">la app solo funciona en primer plano</div>
       </main>
 
-      <aside className="columna">
-        <section className="seccion">
+      <aside className="column">
+        <section className="section">
           <h3 className="mono">Bucle de voz</h3>
-          <div className="bucle mono">
-            {ETAPAS.map((e) => (
-              <div key={e} className={e === etapa ? "activa" : undefined}>
-                {e}
+          <div className="loop mono">
+            {STAGES.map((s) => (
+              <div key={s} className={s === stage ? "active" : undefined}>
+                {STAGE_LABEL[s]}
               </div>
             ))}
           </div>
         </section>
-        <section className="seccion">
+        <section className="section">
           <h3 className="mono">Delegaciones</h3>
-          {delegaciones.length ? (
-            <ListaDeDelegaciones delegaciones={delegaciones} />
+          {delegations.length ? (
+            <DelegationList delegations={delegations} />
           ) : (
-            <div className="vacio">Nada delegado.</div>
+            <div className="empty">Nada delegado.</div>
           )}
         </section>
-        <section className="registro" aria-label="Registro de la conversación">
-          {[...registro].reverse().map((entrada) => (
-            <EntradaDelRegistro key={entrada.id} entrada={entrada} nombre={nombre} />
+        <section className="log" aria-label="Registro de la conversación">
+          {[...log].reverse().map((entry) => (
+            <LogEntry key={entry.id} entry={entry} name={name} />
           ))}
         </section>
       </aside>
@@ -252,67 +263,67 @@ export function App() {
   );
 }
 
-/** Un reloj que avanza cada segundo mientras haga falta (para el tiempo de las en curso). */
-function useAhora(activo: boolean): number {
-  const [ahora, setAhora] = useState(Date.now);
+/** A clock that ticks every second while needed (for the time of those in progress). */
+function useNow(active: boolean): number {
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    if (!activo) return;
-    const reloj = window.setInterval(() => setAhora(Date.now()), 1000);
-    return () => clearInterval(reloj);
-  }, [activo]);
-  return ahora;
+    if (!active) return;
+    const clock = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(clock);
+  }, [active]);
+  return now;
 }
 
-function duracion(segundosTotales: number): string {
-  const s = Math.max(0, Math.round(segundosTotales));
+function duration(totalSeconds: number): string {
+  const s = Math.max(0, Math.round(totalSeconds));
   return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
 }
 
 /**
- * Cuánto lleva (en curso, contado con el reloj de este dispositivo desde lo que dijo
- * el backend) o cuánto tardó (las dos marcas, del reloj del backend).
+ * How long it has been going (in progress, counted with this device's clock from what
+ * the backend said) or how long it took (the two marks, from the backend's clock).
  */
-function tiempo(d: Delegacion, ahora: number): string {
+function elapsed(d: Delegation, now: number): string {
   if (d.state === "in_progress") {
-    const segundos = segundosEnCurso(d, ahora);
-    return segundos === undefined ? "" : duracion(segundos);
+    const seconds = secondsInProgress(d, now);
+    return seconds === undefined ? "" : duration(seconds);
   }
-  if (d.end) return duracion((Date.parse(d.end) - Date.parse(d.start)) / 1000);
+  if (d.end) return duration((Date.parse(d.end) - Date.parse(d.start)) / 1000);
   return "";
 }
 
 /**
- * Una fila por Delegación; tocarla despliega o pliega el encargo y el resultado
- * completo. La más reciente con resultado sale desplegada: el aviso de voz dice
- * que el detalle está en la app, y ahí tiene que verse sin buscarlo.
+ * One row per Delegation; touching it expands or collapses the brief and the full
+ * result. The most recent one with a result comes expanded: the voice notice says the
+ * detail is in the app, and it has to be seen there without looking for it.
  */
-function ListaDeDelegaciones({ delegaciones }: { delegaciones: Delegacion[] }) {
-  // Lo que el usuario ha abierto o cerrado a mano; el resto sigue lo de por defecto.
-  const [elegidas, setElegidas] = useState<Map<string, boolean>>(() => new Map());
-  const ahora = useAhora(delegaciones.some((d) => d.state === "in_progress"));
-  const ultimaConResultado = delegaciones.find((d) => d.result);
-  const clave = (d: Delegacion) => `${d.boot}:${d.id}`;
-  const estaAbierta = (d: Delegacion) => elegidas.get(clave(d)) ?? d === ultimaConResultado;
-  const alternar = (d: Delegacion) => setElegidas((e) => new Map(e).set(clave(d), !estaAbierta(d)));
+function DelegationList({ delegations }: { delegations: Delegation[] }) {
+  // What the user has opened or closed by hand; the rest follows the default.
+  const [chosen, setChosen] = useState<Map<string, boolean>>(() => new Map());
+  const now = useNow(delegations.some((d) => d.state === "in_progress"));
+  const lastWithResult = delegations.find((d) => d.result);
+  const key = (d: Delegation) => `${d.boot}:${d.id}`;
+  const isOpen = (d: Delegation) => chosen.get(key(d)) ?? d === lastWithResult;
+  const toggle = (d: Delegation) => setChosen((c) => new Map(c).set(key(d), !isOpen(d)));
   return (
-    <ul className="delegaciones">
-      {delegaciones.map((d) => {
-        const abierta = estaAbierta(d);
+    <ul className="delegations">
+      {delegations.map((d) => {
+        const open = isOpen(d);
         return (
-          <li key={clave(d)} className={`delegacion ${d.state}`} data-situacion={situacion(d)}>
-            <button className="cabecera" onClick={() => alternar(d)} aria-expanded={abierta}>
-              <IconoDeDelegacion delegacion={d} />
-              <span className="descripcion">{d.description || d.brief}</span>
-              <span className="mono tiempo">{tiempo(d, ahora)}</span>
+          <li key={key(d)} className={`delegation ${d.state}`} data-situation={situation(d)}>
+            <button className="header" onClick={() => toggle(d)} aria-expanded={open}>
+              <DelegationIcon delegation={d} />
+              <span className="description">{d.description || d.brief}</span>
+              <span className="mono time">{elapsed(d, now)}</span>
               <span />
               <span className="mono meta">
-                {[d.agent, d.state === "failed" ? "fallida" : null, situacion(d)].filter(Boolean).join(" · ")}
+                {[d.agent, d.state === "failed" ? "fallida" : null, situation(d)].filter(Boolean).join(" · ")}
               </span>
-              <span className="mono meta desplegar" aria-hidden>
-                {abierta ? "ocultar" : d.result ? "ver resultado" : "detalle"}
+              <span className="mono meta expand" aria-hidden>
+                {open ? "ocultar" : d.result ? "ver resultado" : "detalle"}
               </span>
             </button>
-            {abierta && <DetalleDeDelegacion delegacion={d} />}
+            {open && <DelegationDetail delegation={d} />}
           </li>
         );
       })}
@@ -320,67 +331,68 @@ function ListaDeDelegaciones({ delegaciones }: { delegaciones: Delegacion[] }) {
   );
 }
 
-function DetalleDeDelegacion({ delegacion: d }: { delegacion: Delegacion }) {
+function DelegationDetail({ delegation: d }: { delegation: Delegation }) {
   return (
-    <div className="detalle">
-      <p className="mono meta">Encargo · {hora(new Date(d.start))}</p>
+    <div className="detail">
+      <p className="mono meta">Encargo · {clockTime(new Date(d.start))}</p>
       <p>{d.brief}</p>
       {d.result && (
         <>
           <p className="mono meta">
             {d.result.ok ? "Resultado" : "Motivo del fallo"}
-            {d.end && ` · ${hora(new Date(d.end))}`}
+            {d.end && ` · ${clockTime(new Date(d.end))}`}
           </p>
-          <p className="resultado">{d.result.text}</p>
+          <p className="result">{d.result.text}</p>
         </>
       )}
       {d.state === "cancelled" && (
-        <p className="mono meta">{d.perdida ? "Se perdió al reiniciarse el backend." : "Cancelada antes de terminar."}</p>
+        <p className="mono meta">{d.lost ? "Se perdió al reiniciarse el backend." : "Cancelada antes de terminar."}</p>
       )}
       {d.state === "in_progress" && <p className="mono meta">Aún trabajando.</p>}
     </div>
   );
 }
 
-const hora = (d: Date) => d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-const segundos = (s: number) => `${s.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} s`;
+const clockTime = (d: Date) => d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const seconds = (s: number) => `${s.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} s`;
 
-function latencias(l: Latencias): string[] {
-  const partes = [];
-  if (l.transcripcion !== undefined) partes.push(`transcrito en ${segundos(l.transcripcion)}`);
-  if (l.respuesta !== undefined) partes.push(`${l.respuestaPorAviso ? "aviso de voz" : "primer audio"} en ${segundos(l.respuesta)}`);
-  if (l.silencio !== undefined) partes.push(`callado en ${Math.round(l.silencio * 1000)} ms`);
-  if (l.bajada !== undefined) partes.push(`voz bajada en ${Math.round(l.bajada * 1000)} ms`);
-  if (l.recuperacion !== undefined) partes.push(`volumen recuperado en ${Math.round(l.recuperacion * 1000)} ms`);
-  return partes;
+/** A Turn's latencies, as the log shows them (UI text). */
+function latencies(l: Latencies): string[] {
+  const parts = [];
+  if (l.transcript !== undefined) parts.push(`transcrito en ${seconds(l.transcript)}`);
+  if (l.response !== undefined) parts.push(`${l.responseByNotice ? "aviso de voz" : "primer audio"} en ${seconds(l.response)}`);
+  if (l.silence !== undefined) parts.push(`callado en ${Math.round(l.silence * 1000)} ms`);
+  if (l.lowering !== undefined) parts.push(`voz bajada en ${Math.round(l.lowering * 1000)} ms`);
+  if (l.recovery !== undefined) parts.push(`volumen recuperado en ${Math.round(l.recovery * 1000)} ms`);
+  return parts;
 }
 
-function EntradaDelRegistro({ entrada, nombre }: { entrada: Entrada; nombre: string }) {
-  const quien = entrada.quien === "usuario" ? "Tú" : nombre;
+function LogEntry({ entry, name }: { entry: Entry; name: string }) {
+  const who = entry.who === "user" ? "Tú" : name;
   return (
-    <div className="entrada">
-      <div className="mono meta">{[quien, hora(entrada.hora), ...latencias(entrada.latencias)].join(" · ")}</div>
-      <TextoDeLaEntrada entrada={entrada} />
+    <div className="entry">
+      <div className="mono meta">{[who, clockTime(entry.time), ...latencies(entry.latencies)].join(" · ")}</div>
+      <EntryText entry={entry} />
     </div>
   );
 }
 
-/** El texto de una entrada, con «+» delante de lo que se le unió (Unión de Turnos). */
-function TextoDeLaEntrada({ entrada }: { entrada: Entrada }) {
+/** An entry's text, with «+» before what was merged into it (Turn merge). */
+function EntryText({ entry }: { entry: Entry }) {
   return (
     <>
-      {entrada.texto}
-      {entrada.unido?.map((parte, i) => (
+      {entry.text}
+      {entry.merged?.map((part, i) => (
         <span key={i}>
           {" "}
-          <span className="union">+</span> {parte}
+          <span className="merge-mark">+</span> {part}
         </span>
       ))}
     </>
   );
 }
 
-function IconoSol() {
+function SunIcon() {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true">
       <circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.2" />
@@ -394,7 +406,7 @@ function IconoSol() {
   );
 }
 
-function IconoLuna() {
+function MoonIcon() {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true">
       <path d="M13 10.2A5.6 5.6 0 0 1 5.8 3a5.6 5.6 0 1 0 7.2 7.2Z" fill="none" stroke="currentColor" strokeWidth="1.2" />
