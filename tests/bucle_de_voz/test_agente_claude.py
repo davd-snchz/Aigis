@@ -66,14 +66,14 @@ def sdk(monkeypatch) -> SdkConGuion:
 
 @pytest.fixture
 async def voz(config_de_prueba, monkeypatch, sdk):
-    """El Bucle de voz con el Agente delegado `claude`, limitado a 7 turnos y 0,5 dólares."""
+    """El Bucle de voz con el Agente delegado `claude`, limitado a 7 turnos, 0,5 dólares y `journalctl`."""
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-de-prueba")
     config_de_prueba.datos["agente_delegado"] = {
         "tipo": "claude",
         "credencial": "suscripcion",
         "max_turns": 7,
         "max_budget_usd": 0.5,
-        "herramientas_permitidas": ["Read", "Grep"],
+        "herramientas_permitidas": ["Read", "Grep", "Bash(journalctl:*)"],
     }
     async with Costura(config_de_prueba.cargar()) as costura:
         yield costura
@@ -157,8 +157,10 @@ async def test_claude_trabaja_con_los_limites_y_las_herramientas_de_la_configura
 
     assert sdk.opciones.max_turns == 7
     assert sdk.opciones.max_budget_usd == 0.5
-    assert sdk.opciones.tools == ["Read", "Grep"]
-    assert sdk.opciones.allowed_tools == ["Read", "Grep"]
+    # `tools` (las que existen) lleva el nombre; `allowed_tools` (las aprobadas), la regla.
+    # En `dontAsk`, cualquier Bash que no case con `journalctl` se deniega.
+    assert sdk.opciones.tools == ["Read", "Grep", "Bash"]
+    assert sdk.opciones.allowed_tools == ["Read", "Grep", "Bash(journalctl:*)"]
 
 
 def entorno_del_cli(opciones: ClaudeAgentOptions) -> dict[str, str]:

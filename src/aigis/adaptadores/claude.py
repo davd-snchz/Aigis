@@ -76,14 +76,15 @@ class AgenteClaude:
         }
 
     def _opciones(self) -> ClaudeAgentOptions:
-        herramientas = self._config.herramientas_permitidas
+        reglas = self._config.herramientas_permitidas
         return ClaudeAgentOptions(
             env=self._sin_la_otra_credencial(),
             max_turns=self._config.max_turns,
             max_budget_usd=self._config.max_budget_usd,
-            # `tools` son las que existen; `allowed_tools`, las que se usan sin pedir permiso.
-            tools=list(herramientas),
-            allowed_tools=list(herramientas),
+            # `tools` son las que existen, por su nombre; `allowed_tools`, las reglas de lo que
+            # se usa sin pedir permiso (p. ej. `Bash(journalctl:*)`: Bash solo para journalctl).
+            tools=_nombres_de_herramienta(reglas),
+            allowed_tools=list(reglas),
             # Sin nadie delante: lo no aprobado se deniega sin preguntar.
             permission_mode="dontAsk",
             # Aislado de los settings, hooks, CLAUDE.md y MCP del usuario, que podrían volver a preguntar.
@@ -91,3 +92,8 @@ class AgenteClaude:
             strict_mcp_config=True,
             system_prompt={"type": "preset", "preset": "claude_code", "append": INSTRUCCIONES},
         )
+
+
+def _nombres_de_herramienta(reglas: list[str]) -> list[str]:
+    """`["Read", "Bash(journalctl:*)"]` → `["Read", "Bash"]`, sin repetir y en orden."""
+    return list(dict.fromkeys(regla.split("(", 1)[0] for regla in reglas))
