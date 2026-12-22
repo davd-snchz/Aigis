@@ -1,11 +1,11 @@
-# La app solo se alcanza por la tailnet, con el dominio propio como nombre
+# The app is only reachable through the tailnet, with our own domain as its name
 
-> Sustituido en parte por [ADR 0004](0004-deploy-with-docker-and-tailscale-serve.md): el dominio propio con Caddy y Cloudflare deja paso a `tailscale serve` con el nombre `*.ts.net`.
+> Partly superseded by [ADR 0004](0004-deploy-with-docker-and-tailscale-serve.md): our own domain with Caddy and Cloudflare gives way to `tailscale serve` with the `*.ts.net` name.
 
-La app es una PWA servida por el backend del PC. Los demás dispositivos llegan a ella solo por Tailscale. Un subdominio propio, gestionado en Cloudflare DNS sin proxy, apunta a la IP de la tailnet del PC, y el certificado de Let's Encrypt se saca con el reto DNS-01 de Cloudflare. En el propio PC basta con `http://localhost`. El audio WebRTC va directo entre dispositivo y PC, cifrado por WireGuard, sin STUN ni TURN, en casa y fuera. Nada queda expuesto a internet. Un asistente personal con el micro abierto y la GPU de casa no tiene por qué estarlo, así que pertenecer a la tailnet hace de autenticación.
+The app is a PWA served by the PC's backend. The other devices reach it only through Tailscale. A subdomain of our own, managed in Cloudflare DNS without proxy, points at the PC's tailnet IP, and the Let's Encrypt certificate is obtained with Cloudflare's DNS-01 challenge. On the PC itself, `http://localhost` is enough. The WebRTC audio goes straight between device and PC, encrypted by WireGuard, without STUN or TURN, at home and away. Nothing is exposed to the internet. A personal assistant with the mic open and the home GPU has no reason to be, so belonging to the tailnet acts as authentication.
 
 ## Considered Options
 
-- **Cloudflare Tunnel con hostname público.** Se descarta porque el túnel no lleva UDP. Fuera de casa, el audio tendría que pasar por un TURN (Cloudflare Realtime TURN), es decir, por un relay externo y con un salto más de latencia. Además, exponerlo obliga a montar autenticación desde el primer día, y Cloudflare Access tiene problemas conocidos con las PWA cuando caduca la sesión.
-- **Demo pública para enseñar el proyecto.** Queda fuera de alcance: dejaría la GPU de casa a desconocidos y obligaría a controlar el abuso. Para enseñarlo se usará una página del proyecto en la web personal, con vídeo.
-- **`tailscale serve` con el nombre `*.ts.net`.** Funciona igual, pero se prefiere el dominio propio por la marca.
+- **Cloudflare Tunnel with a public hostname.** Rejected because the tunnel doesn't carry UDP. Away from home, the audio would have to go through a TURN (Cloudflare Realtime TURN), that is, through an external relay and with one more latency hop. Besides, exposing it forces setting up authentication from day one, and Cloudflare Access has known problems with PWAs when the session expires.
+- **A public demo to show the project.** Out of scope: it would leave the home GPU to strangers and force abuse control. To show it, a project page on the personal website will be used, with a video.
+- **`tailscale serve` with the `*.ts.net` name.** It works the same, but our own domain is preferred for the brand.
