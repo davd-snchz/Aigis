@@ -4,7 +4,14 @@ Cada encargo es una sesión nueva y aislada del SDK (`query`). La credencial lle
 al CLI del SDK desde el entorno del backend, que el CLI hereda.
 """
 
-from claude_agent_sdk import ClaudeAgentOptions, ResultError, ResultMessage, query
+from claude_agent_sdk import (
+    AssistantMessage,
+    ClaudeAgentOptions,
+    RateLimitEvent,
+    ResultError,
+    ResultMessage,
+    query,
+)
 
 from aigis import configuracion as cfg
 from aigis.delegacion import Resultado
@@ -21,8 +28,9 @@ INSTRUCCIONES = (
 class AgenteClaude:
     """El puerto `AgenteDelegado` sobre `claude_agent_sdk.query`.
 
-    Llegar al límite de turnos o de presupuesto, o cualquier error del SDK que
-    acabe en un `result` fallido, es un Resultado fallido con el motivo.
+    Llegar al límite de turnos o de presupuesto, agotar el límite de uso de la
+    suscripción, o cualquier error del SDK que acabe en un `result` fallido, es un
+    Resultado fallido con el motivo.
     Cancelar la tarea de asyncio cierra el CLI del SDK.
     """
 
@@ -33,11 +41,15 @@ class AgenteClaude:
 
     async def ejecutar(self, encargo: str) -> Resultado:
         final: ResultMessage | None = None
+        limite_agotado = False
         try:
             async for mensaje in query(prompt=encargo, options=self._opciones()):
                 if isinstance(mensaje, ResultMessage):
                     final = mensaje
+                limite_agotado |= _es_limite_agotado(mensaje)
         except ResultError as error:
+            if limite_agotado and self._config.credencial == "suscripcion":
+                return Resultado(ok=False, texto="Se ha agotado el límite de tu suscripción de Claude.")
             return self._fallo(error)
         if final is None:
             return Resultado(ok=False, texto="Ha fallado: la sesión de Claude terminó sin resultado")
@@ -92,6 +104,21 @@ class AgenteClaude:
             strict_mcp_config=True,
             system_prompt={"type": "preset", "preset": "claude_code", "append": INSTRUCCIONES},
         )
+
+
+def _es_limite_agotado(mensaje: object) -> bool:
+    """Si el CLI dice que el límite de uso rechaza la sesión.
+
+    Lo dice con un `rate_limit_event` en `rejected` o con un turno del asistente
+    con `error="rate_limit"`. Un `rejected` puede seguir con el uso extra, así que
+    solo cuenta si la sesión acaba fallando.
+    """
+    match mensaje:
+        case RateLimitEvent(rate_limit_info=info):
+            return info.status == "rejected"
+        case AssistantMessage(error=error):
+            return error == "rate_limit"
+    return False
 
 
 def _nombres_de_herramienta(reglas: list[str]) -> list[str]:

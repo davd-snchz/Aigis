@@ -12,7 +12,15 @@ import asyncio
 import os
 
 import pytest
-from claude_agent_sdk import ClaudeAgentOptions, ResultError, ResultMessage
+from claude_agent_sdk import (
+    AssistantMessage,
+    ClaudeAgentOptions,
+    RateLimitEvent,
+    RateLimitInfo,
+    ResultError,
+    ResultMessage,
+    TextBlock,
+)
 
 from aigis.adaptadores import claude
 from aigis.adaptadores.falsos import LlamadaATool
@@ -241,6 +249,34 @@ async def test_al_llegar_al_limite_de_presupuesto_la_delegacion_falla_y_lo_dice(
     assert await _resultado_en_la_app(voz) == {
         "ok": False,
         "texto": "Se ha quedado sin presupuesto: ha llegado al límite de 0,5 dólares sin terminar.",
+    }
+
+
+LIMITE_AGOTADO = "You've hit your limit · resets 3pm (Europe/Madrid)"
+
+LIMITE_RECHAZADO = RateLimitEvent(
+    rate_limit_info=RateLimitInfo(status="rejected", resets_at=1798000000, rate_limit_type="five_hour"),
+    uuid="evento",
+    session_id="sesion",
+)
+"""El CLI avisa con un `rate_limit_event` al cambiar el estado del límite de la suscripción."""
+
+AVISO_DE_LIMITE = AssistantMessage(
+    content=[TextBlock(text=LIMITE_AGOTADO)], model="<synthetic>", error="rate_limit"
+)
+"""El turno que el CLI escribe en lugar de la respuesta cuando la API lo rechaza por el límite."""
+
+
+@pytest.mark.parametrize("senal", [LIMITE_RECHAZADO, AVISO_DE_LIMITE], ids=["evento", "mensaje"])
+async def test_al_agotar_el_limite_de_la_suscripcion_la_delegacion_falla_y_lo_dice(voz, sdk, senal):
+    mensaje, error = fin_con_error("success", errors=[], result=LIMITE_AGOTADO)
+    sdk.guion(senal, mensaje, error=error)
+
+    await _encargar(voz)
+
+    assert await _resultado_en_la_app(voz) == {
+        "ok": False,
+        "texto": "Se ha agotado el límite de tu suscripción de Claude.",
     }
 
 
