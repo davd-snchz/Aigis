@@ -96,7 +96,7 @@ por ejemplo tras mover el repo. Si quedan la unidad y el `.desktop` de Aigis
 (`aigis-tecla-global.service`, `aigis.desktop`), los para y los borra.
 
 La unidad va con la sesión gráfica (`PartOf=graphical-session.target`) y se reinicia si falla.
-Sus logs: `journalctl --user -u eclipse-tecla-global -f`.
+Sus logs: `journalctl --user -u eclipse-global-key -f`.
 
 En Hyprland, el portal no elige la tecla: se asigna con un bind en `~/.config/hypr/hyprland.lua`. Con
 el demonio en marcha, `hyprctl globalshortcuts` lista el atajo `eclipse:push-to-talk`.
@@ -121,5 +121,5 @@ deploy/install-global-key.sh      # rehace el .venv y retira la unidad de Aigis
 
 Después, en `~/.config/hypr/hyprland.lua`, cambia el bind de `aigis:push-to-talk` a
 `eclipse:push-to-talk` (Hyprland lo recarga al guardar; si no, `hyprctl reload`). Los logs pasan a `journalctl -t eclipse -f` y
-`journalctl --user -u eclipse-tecla-global -f`. Si tenías `AIGIS_UID` u otras `AIGIS_*` en `.env`,
+`journalctl --user -u eclipse-global-key -f`. Si tenías `AIGIS_UID` u otras `AIGIS_*` en `.env`,
 renómbralas a `ECLIPSE_*`.
