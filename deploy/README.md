@@ -87,7 +87,7 @@ corre en el host con el `.venv` del repo. Llama al backend en `127.0.0.1:8000`, 
 contenedor. Se instala una sola vez:
 
 ```bash
-despliegue/instalar-tecla-global.sh
+deploy/install-global-key.sh
 ```
 
 El script prepara el `.venv`, copia el `.desktop` a `~/.local/share/applications` y la unidad a
@@ -116,7 +116,7 @@ El producto se llamaba Aigis mientras se construía. Para pasar una instalación
 docker rm -f aigis                       # el contenedor viejo (el nuevo se llama eclipse)
 docker compose up -d --build
 docker image rm aigis:local              # opcional: la imagen vieja
-despliegue/instalar-tecla-global.sh      # rehace el .venv y retira la unidad de Aigis
+deploy/install-global-key.sh      # rehace el .venv y retira la unidad de Aigis
 ```
 
 Después, en `~/.config/hypr/hyprland.lua`, cambia el bind de `aigis:push-to-talk` a

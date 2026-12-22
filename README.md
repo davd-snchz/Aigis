@@ -52,7 +52,7 @@ eclipse (o el espacio) mientras hablas y suelta al terminar. T cambia entre el t
 ## Despliegue
 
 Para tenerlo siempre en marcha y abrirlo desde cualquier dispositivo de la tailnet: `docker compose up -d`
-y `tailscale serve`. Todo lo necesario está en [`despliegue/README.md`](despliegue/README.md).
+y `tailscale serve`. Todo lo necesario está en [`deploy/README.md`](deploy/README.md).
 
 ## Tecla global de push-to-talk
 

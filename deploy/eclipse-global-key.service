@@ -1,6 +1,6 @@
 # Unidad de usuario de systemd para la tecla global de push-to-talk (`eclipse global-key`).
 # Corre en el host, no en el contenedor: habla con el portal XDG de la sesión gráfica
-# por el D-Bus de sesión. Instalación en despliegue/README.md (sustituye /ruta/al/repo).
+# por el D-Bus de sesión. Instalación en deploy/README.md (sustituye /ruta/al/repo).
 
 [Unit]
 Description=Eclipse: tecla global de push-to-talk

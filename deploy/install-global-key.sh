@@ -19,8 +19,8 @@ fi
 rm -f "$aplicaciones/aigis.desktop"
 
 mkdir -p "$aplicaciones" "$unidades"
-sed "s|/ruta/al/repo|$repo|g" despliegue/eclipse.desktop > "$aplicaciones/eclipse.desktop"
-sed "s|/ruta/al/repo|$repo|g" despliegue/eclipse-tecla-global.service > "$unidades/eclipse-tecla-global.service"
+sed "s|/ruta/al/repo|$repo|g" deploy/eclipse.desktop > "$aplicaciones/eclipse.desktop"
+sed "s|/ruta/al/repo|$repo|g" deploy/eclipse-global-key.service > "$unidades/eclipse-tecla-global.service"
 
 systemctl --user daemon-reload
 systemctl --user enable eclipse-tecla-global.service

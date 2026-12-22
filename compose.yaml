@@ -1,4 +1,4 @@
-# Eclipse en un contenedor: `docker compose up -d`. Instrucciones en despliegue/README.md.
+# Eclipse en un contenedor: `docker compose up -d`. Instrucciones en deploy/README.md.
 #
 # Se interpola con el entorno de quien lanza `docker compose` (HOME) y con `.env`
 # (ECLIPSE_UID, ECLIPSE_GID, ECLIPSE_RENDER_GID, ECLIPSE_JOURNAL_GID, opcionales).

@@ -1,4 +1,4 @@
-"""El instalador de la tecla global (`despliegue/instalar-tecla-global.sh`) como proceso.
+"""El instalador de la tecla global (`deploy/install-global-key.sh`) como proceso.
 
 Corre con un HOME de mentira y con `systemctl` y `uv` falsos en el PATH, que solo
 apuntan con qué argumentos se les llamó: nunca toca el systemd ni el ~/.local del usuario.
@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-SCRIPT = REPO / "despliegue" / "instalar-tecla-global.sh"
+SCRIPT = REPO / "deploy" / "install-global-key.sh"
 
 
 class Host:
