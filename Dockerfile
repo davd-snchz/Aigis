@@ -1,4 +1,4 @@
-# Imagen del backend de Aigis con el cliente web ya construido.
+# Imagen del backend de Eclipse con el cliente web ya construido.
 #
 # Los servidores de modelos (llama-server, parakeet-server, tts-server) y los modelos no
 # entran en la imagen: se montan de solo lectura desde el host en sus mismas rutas (ver
