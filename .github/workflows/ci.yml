@@ -15,12 +15,12 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
-      - name: Instalar dependencias
+      - name: Install dependencies
         run: uv sync --locked
-      - name: El backend no depende de torch ni de ROCm
+      - name: The backend does not depend on torch or ROCm
         run: |
           if grep -nE '^name = "(torch|torchaudio|torchvision|qwen-tts|llama-cpp-python)"$|download\.pytorch\.org' uv.lock; then
-            echo "uv.lock vuelve a traer torch, ROCm o llama-cpp-python" >&2
+            echo "uv.lock brings torch, ROCm or llama-cpp-python back" >&2
             exit 1
           fi
       - name: Tests
@@ -34,14 +34,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          # La marca (vendor/my-space-base) es un submódulo: de ella salen los estilos.
+          # The brand (vendor/my-space-base) is a submodule: the styles come from it.
           submodules: true
       - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: client/package-lock.json
-      - name: Instalar dependencias
+      - name: Install dependencies
         run: npm ci
-      - name: Compilar
+      - name: Build
         run: npm run build
