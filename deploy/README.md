@@ -1,125 +1,138 @@
-# Despliegue: Docker en el PC y `tailscale serve` en la tailnet
+# Deployment: Docker on the PC and `tailscale serve` on the tailnet
 
-El backend corre en un contenedor (`compose.yaml` y `Dockerfile`, en la raíz) que arranca con el
-demonio de Docker al encender el PC, sin sesión iniciada. Escucha en `127.0.0.1:8000`, y
-`tailscale serve` lo publica por HTTPS solo dentro de la tailnet. Nada queda expuesto a internet.
+The backend runs in a container (`compose.yaml` and `Dockerfile`, at the root) that starts with the
+Docker daemon when the PC boots, with no session logged in. It listens on `127.0.0.1:8000`, and
+`tailscale serve` publishes it over HTTPS only inside the tailnet. Nothing is exposed to the internet.
 
-La tecla global de push-to-talk no va en el contenedor. Corre en el host, dentro de la sesión
-gráfica, como unidad de usuario de systemd (ver [Tecla global](#tecla-global-en-el-host)).
+The push-to-talk global key doesn't go in the container. It runs on the host, inside the graphical
+session, as a systemd user unit (see [Global key](#global-key-on-the-host)).
 
-## Qué hay en el contenedor y qué viene del host
+## What is in the container and what comes from the host
 
-- **En la imagen:** el backend (Python 3.12 con uv y `uv.lock`, sin torch ni ROCm), el build del cliente,
-  Vulkan con RADV y las bibliotecas que piden los servidores de modelos. La base es Arch porque los
-  servidores están compilados en este Arch (piden `GLIBC_2.43`).
-- **Montado del host, de solo lectura y en las mismas rutas:** los builds de `llama.cpp`,
-  `parakeet.cpp` y `qwentts.cpp`, y `~/models`. Sus `RUNPATH` son absolutos, y así los `~/...` de
-  `config.toml` valen igual dentro. También se montan `config.toml` y `persona/` del repo.
-- **GPU:** `/dev/dri`. Los servidores usan `Vulkan0`, la dGPU, igual que en el host.
-- **Red del host** (`network_mode: host`): el audio WebRTC va directo por la IP 100.x de la tailnet,
-  por UDP en puertos efímeros y sin STUN ni TURN. Los servidores de modelos escuchan en
+- **In the image:** the backend (Python 3.12 with uv and `uv.lock`, without torch or ROCm), the client build,
+  Vulkan with RADV and the libraries the model servers ask for. The base is Arch because the
+  servers are built on this Arch (they ask for `GLIBC_2.43`).
+- **Mounted from the host, read-only and at the same paths:** the `llama.cpp`, `parakeet.cpp` and
+  `qwentts.cpp` builds, and `~/models`. Their `RUNPATH`s are absolute, and that way the `~/...` of
+  `config.toml` hold inside too. The repo's `config.toml` and `persona/` are mounted as well.
+- **GPU:** `/dev/dri`. The servers use `Vulkan0`, the dGPU, as on the host.
+- **Host network** (`network_mode: host`): the WebRTC audio goes straight over the tailnet's 100.x IP,
+  over UDP on ephemeral ports and without STUN or TURN. The model servers listen on
   `127.0.0.1:8081-8083`.
-- **Secretos:** `.env` (`env_file`), solo al ejecutar, nunca en la imagen.
-- **HOME del contenedor:** un tmpfs. Claude Code, el Agente delegado, guarda ahí su estado, que se pierde
-  al reiniciar.
+- **Secrets:** `.env` (`env_file`), only at runtime, never in the image.
+- **The container's HOME:** a tmpfs. Claude Code, the Delegated agent, keeps its state there, which is lost
+  on restart.
 
-## Puesta en marcha
+## Getting started
 
-Requisitos: Docker con el plugin compose, el servicio `docker` habilitado (`systemctl is-enabled docker`)
-y los binarios y modelos de `config.toml` ya en el host.
+Requirements: Docker with the compose plugin, the `docker` service enabled (`systemctl is-enabled docker`)
+and the binaries and models of `config.toml` already on the host.
 
 ```bash
-git submodule update --init           # la marca, que necesita el build del cliente
-claude setup-token                    # con la suscripción: imprime el token
-cp .env.example .env                  # y rellena CLAUDE_CODE_OAUTH_TOKEN (o ANTHROPIC_API_KEY)
+git submodule update --init           # the brand, which the client build needs
+claude setup-token                    # with the subscription: prints the token
+cp .env.example .env                  # and fill in CLAUDE_CODE_OAUTH_TOKEN (or ANTHROPIC_API_KEY)
 docker compose up -d --build
 curl -s http://127.0.0.1:8000/api/state     # {"state":"asleep",...}
 ```
 
-Si tu usuario no es el 1000:1000, el grupo `render` no es el 987 o el grupo `systemd-journal` no es el
-981, ajústalo en `.env` (ver `.env.example`). `id`, `getent group render` y
-`getent group systemd-journal` te dan los números.
+If your user isn't 1000:1000, the `render` group isn't 987 or the `systemd-journal` group isn't
+981, set them in `.env` (see `.env.example`). `id`, `getent group render` and
+`getent group systemd-journal` give you the numbers.
 
-El Agente delegado lee el journal del host con `journalctl` (montado de solo lectura): «pídele a Claude
-que revise los logs» funciona desde el contenedor. Cualquier otro comando de shell se le deniega.
-También ve `~/codes` en solo lectura, para leer y revisar tus proyectos, y puede listar carpetas con
-`ls`. Trabaja desde tu home, así que vale con «pídele a Claude que revise el supervisor de Eclipse en mi
-carpeta de código». Lo que lea, código o logs, se envía a Anthropic.
+The Delegated agent reads the host's journal with `journalctl` (mounted read-only): «pídele a Claude
+que revise los logs» works from the container. Any other shell command is denied to it.
+It also sees `~/codes` read-only, to read and review your projects, and it can list folders with
+`ls`. It works from your home, so «pídele a Claude que revise el supervisor de Eclipse en mi
+carpeta de código» is enough. Whatever it reads, code or logs, is sent to Anthropic.
 
-Arranca Dormido. Al abrir la app se lanzan los tres servidores en la GPU. Tras 10 minutos sin
-dispositivo, o con `uv run eclipse sleep` desde el host, se descargan.
+It starts Asleep. Opening the app launches the three servers on the GPU. After 10 minutes without a
+device, or with `uv run eclipse sleep` from the host, they are unloaded.
 
-## Publicarlo en la tailnet
+## Publishing it on the tailnet
 
-El 443 ya lo usa otro `serve` de esta máquina, así que va en otro puerto HTTPS, por ejemplo el 8443:
+Port 443 is already used by another `serve` on this machine, so it goes on another HTTPS port, for example 8443:
 
 ```bash
 tailscale serve --bg --https=8443 http://127.0.0.1:8000
-tailscale serve status                # https://<máquina>.<tailnet>.ts.net:8443 (tailnet only)
+tailscale serve status                # https://<machine>.<tailnet>.ts.net:8443 (tailnet only)
 ```
 
-La app queda en `https://<máquina>.<tailnet>.ts.net:8443`. En el propio PC vale `http://127.0.0.1:8000`.
-`--bg` hace que la configuración persista tras reiniciar.
+The app is at `https://<machine>.<tailnet>.ts.net:8443`. On the PC itself, `http://127.0.0.1:8000` works.
+`--bg` makes the configuration persist across reboots.
 
-## Día a día
+## Day to day
 
-| Quiero… | Comando |
+| I want to… | Command |
 |---|---|
-| Ver los logs (van a journald) | `journalctl -t eclipse -f` o `docker compose logs -f` |
-| Aplicar un cambio de `config.toml` o de `persona/` | `docker compose restart` |
-| Aplicar un cambio de `.env` (p. ej. un token nuevo) | `docker compose up -d` (recrea el contenedor; `restart` no relee `.env`) |
-| Aplicar un cambio de código o del cliente | `docker compose up -d --build` |
-| Pararlo (no vuelve a arrancar al reiniciar) | `docker compose stop`; para volver, `docker compose start` |
-| Quitarlo | `docker compose down` |
+| See the logs (they go to journald) | `journalctl -t eclipse -f` or `docker compose logs -f` |
+| Apply a change to `config.toml` or `persona/` | `docker compose restart` |
+| Apply a change to `.env` (e.g. a new token) | `docker compose up -d` (recreates the container; `restart` doesn't reread `.env`) |
+| Apply a change to the code or the client | `docker compose up -d --build` |
+| Stop it (it doesn't start again on reboot) | `docker compose stop`; to come back, `docker compose start` |
+| Remove it | `docker compose down` |
 
-- Si `config.toml` apunta a una ruta nueva fuera de los montajes, añádela a `volumes` en `compose.yaml`.
-  Por ejemplo, el TTS 1.7B de `~/bench/tts/qwen/models`.
-- Si recompilas los servidores en el host después de actualizar Arch y no arrancan en el contenedor,
-  porque su glibc es más nueva que la de la imagen, actualiza la imagen con
+- If `config.toml` points at a new path outside the mounts, add it to `volumes` in `compose.yaml`.
+  For example, the 1.7B TTS in `~/bench/tts/qwen/models`.
+- If you rebuild the servers on the host after updating Arch and they don't start in the container,
+  because their glibc is newer than the image's, update the image with
   `docker compose build --pull && docker compose up -d`.
-- Al parar, el backend descarga los modelos. Si muere de golpe, los servidores mueren con él
-  (`PR_SET_PDEATHSIG`) y el contenedor se va con ellos. `init: true` pone tini como PID 1.
+- On stop, the backend unloads the models. If it dies abruptly, the servers die with it
+  (`PR_SET_PDEATHSIG`) and the container goes with them. `init: true` makes tini PID 1.
 
-## Tecla global en el host
+## Global key on the host
 
-`eclipse global-key` habla con el portal XDG GlobalShortcuts por el D-Bus de la sesión gráfica, así que
-corre en el host con el `.venv` del repo. Llama al backend en `127.0.0.1:8000`, que es el
-contenedor. Se instala una sola vez:
+`eclipse global-key` talks to the XDG GlobalShortcuts portal over the graphical session's D-Bus, so
+it runs on the host with the repo's `.venv`. It calls the backend on `127.0.0.1:8000`, which is the
+container. It is installed once:
 
 ```bash
 deploy/install-global-key.sh
 ```
 
-El script prepara el `.venv`, copia el `.desktop` a `~/.local/share/applications` y la unidad a
-`~/.config/systemd/user` con las rutas del repo, y la habilita y arranca. Se puede volver a ejecutar,
-por ejemplo tras mover el repo. Si quedan la unidad y el `.desktop` de Aigis
-(`aigis-tecla-global.service`, `aigis.desktop`), los para y los borra.
+The script prepares the `.venv`, copies the `.desktop` to `~/.local/share/applications` and the
+`eclipse-global-key.service` unit to `~/.config/systemd/user` with the repo's paths, and enables and
+starts it. It can be run again, for example after moving the repo. If units from earlier names are
+left (`eclipse-tecla-global.service`, or Aigis's `aigis-tecla-global.service` and `aigis.desktop`),
+it stops and removes them.
 
-La unidad va con la sesión gráfica (`PartOf=graphical-session.target`) y se reinicia si falla.
-Sus logs: `journalctl --user -u eclipse-global-key -f`.
+The unit goes with the graphical session (`PartOf=graphical-session.target`) and restarts if it fails.
+Its logs: `journalctl --user -u eclipse-global-key -f`.
 
-En Hyprland, el portal no elige la tecla: se asigna con un bind en `~/.config/hypr/hyprland.lua`. Con
-el demonio en marcha, `hyprctl globalshortcuts` lista el atajo `eclipse:push-to-talk`.
+On Hyprland, the portal doesn't pick the key: it is assigned with a bind in `~/.config/hypr/hyprland.lua`.
+With the daemon running, `hyprctl globalshortcuts` lists the `eclipse:push-to-talk` shortcut.
 
 ```lua
 hl.bind("SUPER + F12", hl.dsp.global("eclipse:push-to-talk"))
 ```
 
-Para otros escritorios, mira [«Tecla global de push-to-talk»](../README.md#tecla-global-de-push-to-talk)
-en el README.
+For other desktops, see [«Push-to-talk global key»](../README.md#push-to-talk-global-key)
+in the README.
 
-## Si venías de Aigis
+## Coming from `eclipse-tecla-global`
 
-El producto se llamaba Aigis mientras se construía. Para pasar una instalación antigua a Eclipse:
+The global key's unit used to be called `eclipse-tecla-global.service`. Rerun the script and it
+replaces it with `eclipse-global-key.service`:
 
 ```bash
-docker rm -f aigis                       # el contenedor viejo (el nuevo se llama eclipse)
-docker compose up -d --build
-docker image rm aigis:local              # opcional: la imagen vieja
-deploy/install-global-key.sh      # rehace el .venv y retira la unidad de Aigis
+deploy/install-global-key.sh
 ```
 
-Después, en `~/.config/hypr/hyprland.lua`, cambia el bind de `aigis:push-to-talk` a
-`eclipse:push-to-talk` (Hyprland lo recarga al guardar; si no, `hyprctl reload`). Los logs pasan a `journalctl -t eclipse -f` y
-`journalctl --user -u eclipse-global-key -f`. Si tenías `AIGIS_UID` u otras `AIGIS_*` en `.env`,
-renómbralas a `ECLIPSE_*`.
+The portal app id (`eclipse`) and the shortcut (`eclipse:push-to-talk`) don't change, so the
+Hyprland bind stays as it is. The logs move to `journalctl --user -u eclipse-global-key -f`.
+
+## Coming from Aigis
+
+The product was called Aigis while it was being built. To move an old installation to Eclipse:
+
+```bash
+docker rm -f aigis                       # the old container (the new one is called eclipse)
+docker compose up -d --build
+docker image rm aigis:local              # optional: the old image
+deploy/install-global-key.sh             # rebuilds the .venv and removes Aigis's unit
+```
+
+Then, in `~/.config/hypr/hyprland.lua`, change the bind from `aigis:push-to-talk` to
+`eclipse:push-to-talk` (Hyprland reloads it on save; otherwise, `hyprctl reload`). The logs move to
+`journalctl -t eclipse -f` and `journalctl --user -u eclipse-global-key -f`. If you had `AIGIS_UID` or
+other `AIGIS_*` in `.env`, rename them to `ECLIPSE_*`.

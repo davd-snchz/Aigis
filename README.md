@@ -1,74 +1,76 @@
 # Eclipse
 
-Asistente de voz local en español. Se llamó Aigis mientras se construía (nombre de trabajo); el repo conserva ese nombre.
-La spec está en el issue #28 y el vocabulario en [`GLOSSARY.md`](GLOSSARY.md).
+A local voice assistant in Spanish. It was called Aigis while it was being built (a working name); the repo keeps that name.
+The spec is in issue #28 and the vocabulary in [`GLOSSARY.md`](GLOSSARY.md).
 
 ## Backend
 
-Requiere [uv](https://docs.astral.sh/uv/).
+Requires [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync
-uv run eclipse validate-config                 # valida config.toml sin arrancar nada
-uv run eclipse --config otra.toml validate-config
-uv run pytest                                 # tests, sin GPU
+uv run eclipse validate-config                 # validates config.toml without starting anything
+uv run eclipse --config other.toml validate-config
+uv run pytest                                 # tests, no GPU
 ```
 
-- La configuración vive en [`config.toml`](config.toml), en la raíz.
-- Los secretos van solo en variables de entorno; ver [`.env.example`](.env.example).
-  Por ejemplo: `uv run --env-file .env eclipse validate-config`.
-- El Agente delegado `claude` usa la credencial de `[agente_delegado] credencial`, y solo le llega esa:
-  - `"suscripcion"` (Pro/Max): `CLAUDE_CODE_OAUTH_TOKEN`. Se genera una vez con `claude setup-token`
-    (abre el navegador para iniciar sesión e imprime un token que vale un año).
-  - `"api_key"`: `ANTHROPIC_API_KEY`, de la Claude Console.
+- The configuration lives in [`config.toml`](config.toml), at the root.
+- Secrets go only in environment variables; see [`.env.example`](.env.example).
+  For example: `uv run --env-file .env eclipse validate-config`.
+- The `claude` Delegated agent uses the credential of `[delegated_agent] credential`, and only that one reaches it:
+  - `"subscription"` (Pro/Max): `CLAUDE_CODE_OAUTH_TOKEN`. It is generated once with `claude setup-token`
+    (it opens the browser to sign in and prints a token valid for a year).
+  - `"api_key"`: `ANTHROPIC_API_KEY`, from the Claude Console.
 
-  `max_turns` y `max_budget_usd` valen en los dos modos; con la suscripción, el presupuesto es un tope de
-  esfuerzo que protege el límite de uso. Si el límite se agota, la Delegación falla y se anuncia.
-- `uv run eclipse serve` arranca el backend en `http://127.0.0.1:8000`, Dormido. Al conectar un dispositivo
-  lanza los servidores de modelos de `config.toml` y los Despierta; `uv run eclipse sleep` los descarga.
-- Cada alternativa de modelo es un único valor de `config.toml`: el `modelo` de `[llm.servidor]`
-  (Qwen3.5-4B) o de `[tts.servidor]` (TTS 1.7B), o `dispositivo = "cpu"` en `[stt.servidor]`.
-- El log lleva el desglose de latencia de Pipecat de cada Turno («Latencia del Turno»).
+  `max_turns` and `max_budget_usd` apply in both modes; with the subscription, the budget is an effort cap
+  that protects the usage limit. If the limit runs out, the Delegation fails and is announced.
+- `uv run eclipse serve` starts the backend on `http://127.0.0.1:8000`, Asleep. When a device connects it
+  launches the model servers of `config.toml` and Wakes them; `uv run eclipse sleep` unloads them.
+- Each model alternative is a single value in `config.toml`: the `model` of `[llm.server]`
+  (Qwen3.5-4B) or of `[tts.server]` (TTS 1.7B), or `device = "cpu"` in `[stt.server]`.
+- The log carries Pipecat's latency breakdown of each Turn («Latencia del Turno»).
 
-## Cliente
+## Client
 
-Requiere Node 22 o posterior. Las versiones de `@pipecat-ai/*` están fijadas a las que hablan el mismo
-protocolo RTVI que la versión de Pipecat del backend: se suben juntas, en su propio commit.
+Requires Node 22 or later. The `@pipecat-ai/*` versions are pinned to the ones that speak the same
+RTVI protocol as the backend's Pipecat version: they are bumped together, in their own commit.
 
-Los estilos, las fuentes y los iconos salen de la marca, que no se copia: es el submódulo
-`vendor/my-space-base`, fijado al commit que enlaza `docs/marca/README.md`. Si moviste el repo sin él:
-`git submodule update --init`.
+The styles, fonts and icons come from the brand, which isn't copied: it is the
+`vendor/my-space-base` submodule, pinned to the commit `docs/brand/README.md` links. If you moved the repo
+without it: `git submodule update --init`.
 
 ```bash
 cd client
 npm ci
-npm run build   # el backend sirve client/dist en http://127.0.0.1:8000
-npm run dev     # o Vite en http://localhost:5173, con /api hacia el backend
+npm run build   # the backend serves client/dist on http://127.0.0.1:8000
+npm run dev     # or Vite on http://localhost:5173, with /api going to the backend
 ```
 
-Al abrir la app se conecta (y Despierta al asistente si estaba Dormido). Mantén pulsado el panel del
-eclipse (o el espacio) mientras hablas y suelta al terminar. T cambia entre el tema oscuro y el claro.
+Opening the app connects it (and Wakes the assistant if it was Asleep). Hold the eclipse panel (or the
+space bar) down while you speak and let go when you finish. T switches between the dark and the light theme.
 
-## Despliegue
+## Deployment
 
-Para tenerlo siempre en marcha y abrirlo desde cualquier dispositivo de la tailnet: `docker compose up -d`
-y `tailscale serve`. Todo lo necesario está en [`deploy/README.md`](deploy/README.md).
+To keep it always running and open it from any device on the tailnet: `docker compose up -d`
+and `tailscale serve`. Everything needed is in [`deploy/README.md`](deploy/README.md).
 
-## Tecla global de push-to-talk
+## Push-to-talk global key
 
-Una tecla para hablar aunque la app no tenga el foco. Actúa siempre sobre el Dispositivo activo: al
-pulsar, la voz se calla en él y empieza tu Turno; al soltar, termina. Sin Dispositivo activo no hace nada
-(no Despierta al asistente). Si el backend no está, el fallo solo queda en el log.
+A key to speak even when the app doesn't have focus. It always acts on the Active device: on press,
+the voice goes quiet there and your Turn starts; on release, it ends. Without an Active device it does
+nothing (it doesn't Wake the assistant). If the backend isn't there, the failure only goes to the log.
 
-El contrato son dos endpoints locales del backend, `POST /api/press` y `POST /api/release`, envueltos en
-`eclipse ptt press|release`. `ptt` solo lee `[web]` de `config.toml`: no necesita la credencial de Claude. En los
-binds, usa la ruta absoluta del binario (`.venv/bin/eclipse` tras `uv sync`) y `--config` con la ruta absoluta.
+The contract is two local backend endpoints, `POST /api/press` and `POST /api/release`, wrapped in
+`eclipse ptt press|release`. `ptt` only reads `[web]` from `config.toml`: it doesn't need the Claude
+credential. In the binds, use the binary's absolute path (`.venv/bin/eclipse` after `uv sync`) and
+`--config` with the absolute path.
 
-### Hyprland, KDE y GNOME (48 o posterior): portal GlobalShortcuts
+### Hyprland, KDE and GNOME (48 or later): the GlobalShortcuts portal
 
-`eclipse global-key` es un demonio que registra el atajo `push-to-talk` con el portal XDG GlobalShortcuts
-y reenvía `Activated` (pulsar) y `Deactivated` (soltar) al backend. El portal solo acepta la app si
-existe su `.desktop` con un `Exec` que esté en disco, en `~/.local/share/applications/eclipse.desktop`:
+`eclipse global-key` is a daemon that registers the `push-to-talk` shortcut with the XDG GlobalShortcuts
+portal and forwards `Activated` (press) and `Deactivated` (release) to the backend. The portal only
+accepts the app if its `.desktop` exists with an `Exec` that is on disk, in
+`~/.local/share/applications/eclipse.desktop` (`deploy/install-global-key.sh` installs it):
 
 ```ini
 [Desktop Entry]
@@ -79,9 +81,9 @@ Exec=/ruta/al/repo/.venv/bin/eclipse global-key
 NoDisplay=true
 ```
 
-En Hyprland, el portal no elige la tecla: se le asigna con un bind al atajo `eclipse:push-to-talk`
-(`hyprctl globalshortcuts` lo lista mientras el demonio corre). El dispatcher `global` manda también el
-soltar al levantar la tecla.
+On Hyprland, the portal doesn't pick the key: it is assigned with a bind to the `eclipse:push-to-talk`
+shortcut (`hyprctl globalshortcuts` lists it while the daemon runs). The `global` dispatcher also sends
+the release when the key goes up.
 
 ```lua
 -- hyprland.lua
@@ -89,42 +91,42 @@ hl.bind("SUPER + F12", hl.dsp.global("eclipse:push-to-talk"))
 ```
 
 ```ini
-# hyprland.conf (sintaxis anterior a Lua)
+# hyprland.conf (syntax before Lua)
 bind = SUPER, F12, global, eclipse:push-to-talk
 ```
 
-En KDE y GNOME, el escritorio pregunta qué tecla usar la primera vez que el demonio registra el atajo.
+On KDE and GNOME, the desktop asks which key to use the first time the daemon registers the shortcut.
 
-### sway y otros compositores wlroots
+### sway and other wlroots compositors
 
-No implementan el portal de atajos: el bind nativo llama a `ptt`. `--no-repeat` evita que la repetición
-de teclado vuelva a pulsar mientras la mantienes. Un bind `--release` con modificador solo salta si sueltas
-la tecla antes que el modificador; con una tecla sola (p. ej. `F13` o `Pause`) no hay que pensarlo.
+They don't implement the shortcuts portal: the native bind calls `ptt`. `--no-repeat` keeps keyboard
+repeat from pressing again while you hold it. A `--release` bind with a modifier only fires if you
+release the key before the modifier; with a lone key (e.g. `F13` or `Pause`) there is nothing to think about.
 
 ```
 # ~/.config/sway/config
-bindsym --no-repeat Mod4+F12 exec /ruta/al/repo/.venv/bin/eclipse --config /ruta/a/config.toml ptt press
-bindsym --release   Mod4+F12 exec /ruta/al/repo/.venv/bin/eclipse --config /ruta/a/config.toml ptt release
+bindsym --no-repeat Mod4+F12 exec /path/to/repo/.venv/bin/eclipse --config /path/to/config.toml ptt press
+bindsym --release   Mod4+F12 exec /path/to/repo/.venv/bin/eclipse --config /path/to/config.toml ptt release
 ```
 
 ### X11
 
-Con `sxhkd` (`@` es al soltar) o `xbindkeys` (`release +`). En X11 la repetición automática manda pares
-soltar-pulsar mientras se mantiene la tecla, y cortaría el Turno: desactívala para esa tecla con
-`xset -r <keycode>` (`xev` da el keycode; F12 suele ser 96).
+With `sxhkd` (`@` is on release) or `xbindkeys` (`release +`). On X11, auto-repeat sends
+release-press pairs while the key is held, and it would cut the Turn: turn it off for that key with
+`xset -r <keycode>` (`xev` gives the keycode; F12 is usually 96).
 
 ```
 # ~/.config/sxhkd/sxhkdrc
 super + F12
-    /ruta/al/repo/.venv/bin/eclipse --config /ruta/a/config.toml ptt press
+    /path/to/repo/.venv/bin/eclipse --config /path/to/config.toml ptt press
 super + @F12
-    /ruta/al/repo/.venv/bin/eclipse --config /ruta/a/config.toml ptt release
+    /path/to/repo/.venv/bin/eclipse --config /path/to/config.toml ptt release
 ```
 
 ```
 # ~/.xbindkeysrc
-"/ruta/al/repo/.venv/bin/eclipse --config /ruta/a/config.toml ptt press"
+"/path/to/repo/.venv/bin/eclipse --config /path/to/config.toml ptt press"
     Mod4 + F12
-"/ruta/al/repo/.venv/bin/eclipse --config /ruta/a/config.toml ptt release"
+"/path/to/repo/.venv/bin/eclipse --config /path/to/config.toml ptt release"
     release + Mod4 + F12
 ```
