@@ -42,6 +42,11 @@ npm run dev     # o Vite en http://localhost:5173, con /api hacia el backend
 Al abrir la app se conecta (y Despierta al asistente si estaba Dormido). Mantén pulsado el panel del
 eclipse (o el espacio) mientras hablas y suelta al terminar. T cambia entre el tema oscuro y el claro.
 
+## Despliegue
+
+Para tenerlo siempre en marcha y abrirlo desde cualquier dispositivo de la tailnet: `docker compose up -d`
+y `tailscale serve`. Todo lo necesario está en [`despliegue/README.md`](despliegue/README.md).
+
 ## Tecla global de push-to-talk
 
 Una tecla para hablar aunque la app no tenga el foco. Actúa siempre sobre el Dispositivo activo: al

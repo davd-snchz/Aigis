@@ -1,0 +1,99 @@
+# Despliegue: Docker en el PC y `tailscale serve` en la tailnet
+
+El backend corre en un contenedor (`compose.yaml` y `Dockerfile`, en la raíz) que arranca con el
+demonio de Docker al encender el PC, sin sesión iniciada. Escucha en `127.0.0.1:8000`, y
+`tailscale serve` lo publica por HTTPS solo dentro de la tailnet. Nada queda expuesto a internet.
+
+La tecla global de push-to-talk no va en el contenedor. Corre en el host, dentro de la sesión
+gráfica, como unidad de usuario de systemd (ver [Tecla global](#tecla-global-en-el-host)).
+
+## Qué hay en el contenedor y qué viene del host
+
+- **En la imagen:** el backend (Python 3.12 con uv y `uv.lock`, sin torch ni ROCm), el build del cliente,
+  Vulkan con RADV y las bibliotecas que piden los servidores de modelos. La base es Arch porque los
+  servidores están compilados en este Arch (piden `GLIBC_2.43`).
+- **Montado del host, de solo lectura y en las mismas rutas:** los builds de `llama.cpp`,
+  `parakeet.cpp` y `qwentts.cpp`, y `~/models`. Sus `RUNPATH` son absolutos, y así los `~/...` de
+  `config.toml` valen igual dentro. También se montan `config.toml` y `persona/` del repo.
+- **GPU:** `/dev/dri`. Los servidores usan `Vulkan0`, la dGPU, igual que en el host.
+- **Red del host** (`network_mode: host`): el audio WebRTC va directo por la IP 100.x de la tailnet,
+  por UDP en puertos efímeros y sin STUN ni TURN. Los servidores de modelos escuchan en
+  `127.0.0.1:8081-8083`.
+- **Secretos:** `.env` (`env_file`), solo al ejecutar, nunca en la imagen.
+- **HOME del contenedor:** un tmpfs. Claude Code, el Agente delegado, guarda ahí su estado, que se pierde
+  al reiniciar.
+
+## Puesta en marcha
+
+Requisitos: Docker con el plugin compose, el servicio `docker` habilitado (`systemctl is-enabled docker`)
+y los binarios y modelos de `config.toml` ya en el host.
+
+```bash
+git submodule update --init           # la marca, que necesita el build del cliente
+cp .env.example .env                  # y rellena ANTHROPIC_API_KEY
+docker compose up -d --build
+curl -s http://127.0.0.1:8000/api/estado     # {"estado":"dormido",...}
+```
+
+Si tu usuario no es el 1000:1000, o el grupo `render` no es el 987, ajústalo en `.env`
+(ver `.env.example`). `id` y `getent group render` te dan los números.
+
+Arranca Dormido. Al abrir la app se lanzan los tres servidores en la GPU. Tras 10 minutos sin
+dispositivo, o con `uv run aigis dormir` desde el host, se descargan.
+
+## Publicarlo en la tailnet
+
+El 443 ya lo usa otro `serve` de esta máquina, así que va en otro puerto HTTPS, por ejemplo el 8443:
+
+```bash
+tailscale serve --bg --https=8443 http://127.0.0.1:8000
+tailscale serve status                # https://<máquina>.<tailnet>.ts.net:8443 (tailnet only)
+```
+
+La app queda en `https://<máquina>.<tailnet>.ts.net:8443`. En el propio PC vale `http://127.0.0.1:8000`.
+`--bg` hace que la configuración persista tras reiniciar.
+
+## Día a día
+
+| Quiero… | Comando |
+|---|---|
+| Ver los logs (van a journald) | `journalctl -t aigis -f` o `docker compose logs -f` |
+| Aplicar un cambio de `config.toml` o de `persona/` | `docker compose restart` |
+| Aplicar un cambio de código o del cliente | `docker compose up -d --build` |
+| Pararlo (no vuelve a arrancar al reiniciar) | `docker compose stop`; para volver, `docker compose start` |
+| Quitarlo | `docker compose down` |
+
+- Si `config.toml` apunta a una ruta nueva fuera de los montajes, añádela a `volumes` en `compose.yaml`.
+  Por ejemplo, el TTS 1.7B de `~/bench/tts/qwen/models`.
+- Si recompilas los servidores en el host después de actualizar Arch y no arrancan en el contenedor,
+  porque su glibc es más nueva que la de la imagen, actualiza la imagen con
+  `docker compose build --pull && docker compose up -d`.
+- Al parar, el backend descarga los modelos. Si muere de golpe, los servidores mueren con él
+  (`PR_SET_PDEATHSIG`) y el contenedor se va con ellos. `init: true` pone tini como PID 1.
+
+## Tecla global en el host
+
+`aigis tecla-global` habla con el portal XDG GlobalShortcuts por el D-Bus de la sesión gráfica, así que
+corre en el host con el `.venv` del repo. Llama al backend en `127.0.0.1:8000`, que es el
+contenedor. Desde la raíz del repo:
+
+```bash
+uv sync
+sed "s|/ruta/a/Aigis|$PWD|g" despliegue/aigis.desktop > ~/.local/share/applications/aigis.desktop
+sed "s|/ruta/a/Aigis|$PWD|g" despliegue/aigis-tecla-global.service > ~/.config/systemd/user/aigis-tecla-global.service
+systemctl --user daemon-reload
+systemctl --user enable --now aigis-tecla-global.service
+```
+
+La unidad va con la sesión gráfica (`PartOf=graphical-session.target`) y se reinicia si falla.
+Sus logs: `journalctl --user -u aigis-tecla-global -f`.
+
+En Hyprland, el portal no elige la tecla: se asigna con un bind en `~/.config/hypr/hyprland.lua`. Con
+el demonio en marcha, `hyprctl globalshortcuts` lista el atajo `aigis:push-to-talk`.
+
+```lua
+hl.bind("SUPER + F12", hl.dsp.global("aigis:push-to-talk"))
+```
+
+Para otros escritorios, mira [«Tecla global de push-to-talk»](../README.md#tecla-global-de-push-to-talk)
+en el README.
