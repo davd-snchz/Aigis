@@ -1,7 +1,7 @@
 """El demonio de la tecla global: registra la tecla con el portal XDG GlobalShortcuts.
 
 Costura 2: el backend en marcha, un dispositivo conectado, un portal de mentira
-en un bus de sesión privado y el demonio como proceso (`aigis tecla-global`).
+en un bus de sesión privado y el demonio como proceso (`eclipse tecla-global`).
 """
 
 import asyncio
@@ -19,7 +19,7 @@ def lanzar_demonio(instalacion, direccion: str) -> subprocess.Popen:
     entorno = entorno_sin_secretos()
     entorno["DBUS_SESSION_BUS_ADDRESS"] = direccion
     return subprocess.Popen(
-        [sys.executable, "-m", "aigis", "--config", str(instalacion.raiz / "config.toml"), "tecla-global"],
+        [sys.executable, "-m", "eclipse", "--config", str(instalacion.raiz / "config.toml"), "tecla-global"],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,

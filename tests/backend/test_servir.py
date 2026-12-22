@@ -1,4 +1,4 @@
-"""El backend como proceso: `aigis servir`, `aigis dormir` y que no deje huérfanos."""
+"""El backend como proceso: `eclipse servir`, `eclipse dormir` y que no deje huérfanos."""
 
 import asyncio
 import signal

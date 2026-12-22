@@ -48,7 +48,7 @@ export function situacion(d: Delegacion): Situacion {
   return d.anunciada ? "anunciado" : "esperando Reposo";
 }
 
-/** Cualquier `server-message` del gestor de Delegaciones: `alta`, `estado`, `anunciada`… (`src/aigis/protocolo.py`). */
+/** Cualquier `server-message` del gestor de Delegaciones: `alta`, `estado`, `anunciada`… (`src/eclipse/protocolo.py`). */
 type MensajeDeDelegacion = { tipo: "delegacion"; evento: string; delegacion: DelegacionDelServidor };
 
 /**

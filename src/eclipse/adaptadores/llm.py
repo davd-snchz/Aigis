@@ -15,9 +15,9 @@ from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.processors.frame_processor import FrameDirection
 from pipecat.services.nvidia.llm import NvidiaLLMService
 
-from aigis.adaptadores import plazo
-from aigis.adaptadores.plazo import AlAgotarPlazo, plazo_agotado
-from aigis.umbrales import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
+from eclipse.adaptadores import plazo
+from eclipse.adaptadores.plazo import AlAgotarPlazo, plazo_agotado
+from eclipse.umbrales import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
 
 MODELO = "local"
 """llama-server sirve un único modelo e ignora el `model` de la petición."""

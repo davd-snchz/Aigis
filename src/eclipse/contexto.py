@@ -16,8 +16,8 @@ from pipecat.processors.aggregators.llm_context import LLMContextMessage
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.processors.frameworks.rtvi.frames import RTVIServerMessageFrame
 
-from aigis.protocolo import mensaje_de_union
-from aigis.umbrales import CARACTERES_POR_TOKEN, RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
+from eclipse.protocolo import mensaje_de_union
+from eclipse.umbrales import CARACTERES_POR_TOKEN, RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
 
 
 def tokens_estimados(mensajes: list[LLMContextMessage]) -> int:

@@ -8,7 +8,7 @@ WebRTC. El tiempo de los temporizadores lo controla el test.
 import asyncio
 import base64
 
-from aigis.servidores import VOZ_PERSONA
+from eclipse.servidores import VOZ_PERSONA
 from tests.backend.backend import backend_en_marcha, esperar_hasta, vivo
 
 

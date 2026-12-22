@@ -2,7 +2,7 @@
 
 Es el disparador por defecto en Hyprland, KDE y GNOME: la tecla funciona aunque
 la app no tenga el foco. `Activated` es pulsar y `Deactivated` es soltar, y los
-dos se reenvían al backend por los endpoints de `aigis.tecla_global`. En sway,
+dos se reenvían al backend por los endpoints de `eclipse.tecla_global`. En sway,
 otros wlroots y X11 no hay portal de atajos: los binds nativos llaman a `ptt`.
 
 D-Bus en Python puro (dbus-fast), sin GLib. Interfaz: los XML del portal en
@@ -19,7 +19,7 @@ from dbus_fast.aio import MessageBus
 from dbus_fast.errors import DBusError
 from loguru import logger
 
-from aigis import tecla_global
+from eclipse import tecla_global
 
 DESTINO = "org.freedesktop.portal.Desktop"
 RUTA = "/org/freedesktop/portal/desktop"

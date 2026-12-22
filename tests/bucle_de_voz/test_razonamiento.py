@@ -1,6 +1,6 @@
 """El razonamiento del LLM nunca se dice en voz alta ni llega al historial."""
 
-from aigis.adaptadores.falsos import ConRazonamiento
+from eclipse.adaptadores.falsos import ConRazonamiento
 
 
 async def test_el_reasoning_content_no_llega_al_tts_ni_al_historial(voz):

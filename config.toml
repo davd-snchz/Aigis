@@ -1,4 +1,4 @@
-# Configuración del backend. Valídala con `uv run aigis validar-config`.
+# Configuración del backend. Valídala con `uv run eclipse validar-config`.
 #
 # - Las rutas son relativas a este fichero y admiten `~`. Los modelos viven fuera del repo.
 # - Cada puerto elige su adaptador con `tipo`. `falso` (LLM, STT, TTS y Agente delegado)

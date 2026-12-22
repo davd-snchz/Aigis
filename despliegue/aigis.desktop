@@ -2,5 +2,5 @@
 Type=Application
 Name=Aigis
 Comment=Tecla global de push-to-talk
-Exec=/ruta/a/Aigis/.venv/bin/aigis tecla-global
+Exec=/ruta/a/Aigis/.venv/bin/eclipse tecla-global
 NoDisplay=true

@@ -20,9 +20,9 @@ from pipecat.frames.frames import ErrorFrame, Frame, TTSAudioRawFrame
 from pipecat.services.settings import TTSSettings
 from pipecat.services.tts_service import TTSService
 
-from aigis.adaptadores import plazo
-from aigis.adaptadores.plazo import AlAgotarPlazo, plazo_agotado
-from aigis.servidores import VOZ_PERSONA
+from eclipse.adaptadores import plazo
+from eclipse.adaptadores.plazo import AlAgotarPlazo, plazo_agotado
+from eclipse.servidores import VOZ_PERSONA
 
 FRECUENCIA = 24000
 """La de Qwen3-TTS: PCM s16le mono a 24 kHz."""

@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from aigis import configuracion
+from eclipse import configuracion
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -67,7 +67,7 @@ def _servir(args: argparse.Namespace) -> int:
         return 1
     import uvicorn
 
-    from aigis.web import crear_app
+    from eclipse.web import crear_app
 
     uvicorn.run(crear_app(cfg), host=cfg.web.host, port=cfg.web.puerto)
     return 0
@@ -101,7 +101,7 @@ def _cargar_web(ruta: Path) -> configuracion.Web | None:
 
 def _ptt(args: argparse.Namespace) -> int:
     """Para los binds del escritorio (sway, X11…): si el backend no está, solo queda el error."""
-    from aigis import tecla_global
+    from eclipse import tecla_global
 
     if (web := _cargar_web(args.config)) is None:
         return 1
@@ -112,7 +112,7 @@ def _ptt(args: argparse.Namespace) -> int:
 def _tecla_global(args: argparse.Namespace) -> int:
     import asyncio
 
-    from aigis import portal_atajos, tecla_global
+    from eclipse import portal_atajos, tecla_global
 
     if (web := _cargar_web(args.config)) is None:
         return 1

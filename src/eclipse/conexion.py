@@ -18,10 +18,10 @@ from pipecat.transports.smallwebrtc.connection import SmallWebRTCConnection
 from pipecat.transports.smallwebrtc.transport import SmallWebRTCTransport
 from pipecat.workers.runner import WorkerRunner
 
-from aigis import bucle_de_voz, protocolo
-from aigis.configuracion import Configuracion
-from aigis.delegacion import GestorDeDelegaciones
-from aigis.supervisor import CambioDeEstado, Estado, Supervisor
+from eclipse import bucle_de_voz, protocolo
+from eclipse.configuracion import Configuracion
+from eclipse.delegacion import GestorDeDelegaciones
+from eclipse.supervisor import CambioDeEstado, Estado, Supervisor
 
 
 @dataclass

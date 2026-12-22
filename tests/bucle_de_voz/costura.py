@@ -29,7 +29,7 @@ from pipecat.transports.base_output import BaseOutputTransport
 from pipecat.transports.base_transport import BaseTransport, TransportParams
 from pipecat.workers.runner import WorkerRunner
 
-from aigis.adaptadores.falsos import (
+from eclipse.adaptadores.falsos import (
     AgenteDelegadoFalso,
     DetectorDeTurnoFalso,
     LlmFalso,
@@ -37,9 +37,9 @@ from aigis.adaptadores.falsos import (
     TtsFalso,
     VadFalso,
 )
-from aigis.bucle_de_voz import montar_bucle_de_voz
-from aigis.configuracion import Configuracion
-from aigis.delegacion import GestorDeDelegaciones, crear_agente_delegado
+from eclipse.bucle_de_voz import montar_bucle_de_voz
+from eclipse.configuracion import Configuracion
+from eclipse.delegacion import GestorDeDelegaciones, crear_agente_delegado
 
 TROZO_DE_MICRO_S = 0.02
 """El micro falso manda silencio en trozos de 20 ms, como una pista WebRTC."""

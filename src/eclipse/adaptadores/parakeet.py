@@ -13,8 +13,8 @@ from pipecat.services.settings import STTSettings
 from pipecat.services.stt_service import SegmentedSTTService
 from pipecat.utils.time import time_now_iso8601
 
-from aigis.adaptadores import plazo
-from aigis.adaptadores.plazo import AlAgotarPlazo, plazo_agotado
+from eclipse.adaptadores import plazo
+from eclipse.adaptadores.plazo import AlAgotarPlazo, plazo_agotado
 
 FRECUENCIA = 16000
 """La que espera Parakeet; el segmento se remuestrea a ella."""

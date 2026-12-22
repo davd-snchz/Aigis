@@ -13,8 +13,8 @@ from dataclasses import dataclass
 
 import httpx
 
-from aigis import umbrales
-from aigis.configuracion import (
+from eclipse import umbrales
+from eclipse.configuracion import (
     Configuracion,
     LlmOpenai,
     Persona,

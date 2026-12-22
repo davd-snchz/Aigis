@@ -24,7 +24,7 @@ def ejecutar_cli(*args: str, entorno: dict[str, str] | None = None) -> Salida:
     variables = entorno_sin_secretos()
     variables.update(entorno or {})
     proceso = subprocess.run(
-        [sys.executable, "-m", "aigis", *args],
+        [sys.executable, "-m", "eclipse", *args],
         capture_output=True,
         text=True,
         env=variables,
@@ -38,7 +38,7 @@ def lanzar_cli(*args: str, entorno: dict[str, str] | None = None) -> subprocess.
     variables = entorno_sin_secretos()
     variables.update(entorno or {})
     return subprocess.Popen(
-        [sys.executable, "-m", "aigis", *args],
+        [sys.executable, "-m", "eclipse", *args],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         env=variables,

@@ -15,8 +15,8 @@ from claude_agent_sdk import (
     query,
 )
 
-from aigis import configuracion as cfg
-from aigis.delegacion import Resultado
+from eclipse import configuracion as cfg
+from eclipse.delegacion import Resultado
 
 
 INSTRUCCIONES = (

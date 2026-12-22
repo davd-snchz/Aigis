@@ -22,10 +22,10 @@ from pipecat.transports.smallwebrtc.request_handler import (
     SmallWebRTCRequestHandler,
 )
 
-from aigis import conexion
-from aigis.configuracion import Configuracion
-from aigis.delegacion import GestorDeDelegaciones, crear_agente_delegado
-from aigis.supervisor import Esperar, Supervisor
+from eclipse import conexion
+from eclipse.configuracion import Configuracion
+from eclipse.delegacion import GestorDeDelegaciones, crear_agente_delegado
+from eclipse.supervisor import Esperar, Supervisor
 
 
 CLIENTE = Path(__file__).resolve().parents[2] / "cliente" / "dist"

@@ -7,9 +7,9 @@ dispositivo WebRTC que pulsa, habla y suelta.
 
 import asyncio
 
-from aigis.adaptadores import plazo
-from aigis.servidores import VOZ_PERSONA
-from aigis.umbrales import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
+from eclipse.adaptadores import plazo
+from eclipse.servidores import VOZ_PERSONA
+from eclipse.umbrales import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
 from tests.backend.backend import backend_en_marcha, esperar_hasta
 from tests.backend.test_caidas import matar
 

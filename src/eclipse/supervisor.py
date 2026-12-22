@@ -8,8 +8,8 @@ from enum import StrEnum
 
 import httpx
 
-from aigis import servidores, umbrales
-from aigis.configuracion import Configuracion, PuertoConServidor, TtsQwentts
+from eclipse import servidores, umbrales
+from eclipse.configuracion import Configuracion, PuertoConServidor, TtsQwentts
 
 Esperar = Callable[[float], Awaitable[None]]
 """Cómo espera el supervisor en sus temporizadores. En producción, `asyncio.sleep`."""

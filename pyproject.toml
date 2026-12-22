@@ -1,5 +1,5 @@
 [project]
-name = "Aigis"
+name = "Eclipse"
 version = "0.1.0"
 description = "Asistente de voz local en español"
 readme = "README.md"
@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.scripts]
-aigis = "aigis.cli:main"
+eclipse = "eclipse.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.12.5,<0.14.0"]

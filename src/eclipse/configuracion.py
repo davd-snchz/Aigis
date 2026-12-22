@@ -2,7 +2,7 @@
 
 Cada puerto es una sección con un `tipo` contra un registro cerrado (una unión
 discriminada): cambiar de pieza es cambiar ese valor. Los umbrales del dominio
-no son configuración; viven en `aigis.umbrales`.
+no son configuración; viven en `eclipse.umbrales`.
 """
 
 import os
@@ -25,7 +25,7 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
-from aigis.umbrales import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
+from eclipse.umbrales import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
 
 RUTA_POR_DEFECTO = Path("config.toml")
 

@@ -9,7 +9,7 @@ import asyncio
 import os
 import signal
 
-from aigis import umbrales
+from eclipse import umbrales
 from tests.backend.backend import backend_en_marcha, esperar_hasta, vivo
 
 

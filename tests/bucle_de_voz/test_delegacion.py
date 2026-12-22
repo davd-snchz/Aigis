@@ -4,11 +4,11 @@ import asyncio
 import json
 from datetime import datetime, timezone
 
-from aigis.adaptadores.falsos import LlamadaATool
-from aigis.configuracion import TOKENS_DE_CONTEXTO_POR_DEFECTO
-from aigis.contexto import tokens_estimados
-from aigis.delegacion import GestorDeDelegaciones, Resultado, crear_agente_delegado
-from aigis.umbrales import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
+from eclipse.adaptadores.falsos import LlamadaATool
+from eclipse.configuracion import TOKENS_DE_CONTEXTO_POR_DEFECTO
+from eclipse.contexto import tokens_estimados
+from eclipse.delegacion import GestorDeDelegaciones, Resultado, crear_agente_delegado
+from eclipse.umbrales import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
 from tests.bucle_de_voz.costura import Costura
 
 ENCARGO = "Revisa los logs del servidor de esta mañana y dime si hay errores."

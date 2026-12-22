@@ -50,4 +50,4 @@ COPY --from=cliente /src/cliente/dist cliente/dist
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1
 
-CMD ["aigis", "servir"]
+CMD ["eclipse", "servir"]

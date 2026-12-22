@@ -33,14 +33,14 @@ from pipecat.turns.user_stop import TurnAnalyzerUserTurnStopStrategy
 
 from pipecat.utils.text.word_count import count_spoken_words
 
-from aigis.protocolo import (
+from eclipse.protocolo import (
     MANOS_LIBRES,
     MODO,
     PUSH_TO_TALK,
     mensaje_de_posible_interrupcion,
     mensaje_de_recuperar_volumen,
 )
-from aigis.umbrales import (
+from eclipse.umbrales import (
     ESPERA_AL_TURNO_INTERRUMPIDO_S,
     GANANCIA_INTERRUPCION_FALSA,
     PALABRAS_PARA_CONFIRMAR_INTERRUPCION,

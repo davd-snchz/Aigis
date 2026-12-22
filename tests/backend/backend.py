@@ -1,6 +1,6 @@
 """El backend en marcha dentro del test, con el tiempo en manos del test.
 
-Se monta con la misma fábrica que `aigis servir` (`aigis.web.crear_app`) y se le
+Se monta con la misma fábrica que `eclipse servir` (`eclipse.web.crear_app`) y se le
 habla como lo haría el cliente: HTTP para los endpoints y WebRTC para conectar
 un dispositivo. Los servidores de modelos son los falsos de la instalación.
 """
@@ -19,9 +19,9 @@ import uvicorn
 from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
 from aiortc.mediastreams import AudioStreamTrack, MediaStreamError
 
-from aigis.configuracion import cargar
-from aigis.supervisor import Supervisor
-from aigis.web import crear_app
+from eclipse.configuracion import cargar
+from eclipse.supervisor import Supervisor
+from eclipse.web import crear_app
 
 
 class RelojFalso:

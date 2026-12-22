@@ -71,20 +71,20 @@ from pipecat.turns.user_turn_strategies import (
     UserTurnStrategiesParams,
 )
 
-from aigis import configuracion as cfg
-from aigis.adaptadores import parakeet, qwentts
-from aigis.adaptadores.falsos import (
+from eclipse import configuracion as cfg
+from eclipse.adaptadores import parakeet, qwentts
+from eclipse.adaptadores.falsos import (
     DetectorDeTurnoFalso,
     LlmFalso,
     SttFalso,
     TtsFalso,
     VadFalso,
 )
-from aigis.adaptadores.llm import LlmLocal
-from aigis.contexto import RecorteDelContexto, UnionDeTurnos
-from aigis.delegacion import GestorDeDelegaciones
-from aigis.manos_libres import DetectorDeVoz, FinTrasSmartTurn, InicioDelTurno, ModoDeEscucha
-from aigis.protocolo import (
+from eclipse.adaptadores.llm import LlmLocal
+from eclipse.contexto import RecorteDelContexto, UnionDeTurnos
+from eclipse.delegacion import GestorDeDelegaciones
+from eclipse.manos_libres import DetectorDeVoz, FinTrasSmartTurn, InicioDelTurno, ModoDeEscucha
+from eclipse.protocolo import (
     CALLAR,
     PULSAR,
     SOLTAR,
@@ -92,7 +92,7 @@ from aigis.protocolo import (
     mensaje_de_corte,
     mensaje_de_estado,
 )
-from aigis.umbrales import RETRASO_FIN_DE_VOZ_S, UMBRAL_VAD
+from eclipse.umbrales import RETRASO_FIN_DE_VOZ_S, UMBRAL_VAD
 
 FRECUENCIA_ENTRADA = 16000
 """Silero y Parakeet trabajan a 16 kHz."""

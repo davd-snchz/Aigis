@@ -2,8 +2,8 @@
 
 import pytest
 
-from aigis.contexto import tokens_estimados
-from aigis.umbrales import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
+from eclipse.contexto import tokens_estimados
+from eclipse.umbrales import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
 from tests.bucle_de_voz.costura import Costura
 
 CONTEXTO_DE_PRUEBA = 1000

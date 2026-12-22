@@ -41,8 +41,8 @@ from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.processors.frameworks.rtvi.frames import RTVIServerMessageFrame
 from pipecat.services.llm_service import FunctionCallParams, LLMService
 
-from aigis import configuracion as cfg
-from aigis.protocolo import (
+from eclipse import configuracion as cfg
+from eclipse.protocolo import (
     ALTA,
     Actividad,
     ANUNCIADA,
@@ -50,7 +50,7 @@ from aigis.protocolo import (
     estado_del_mensaje,
     mensaje_de_delegacion,
 )
-from aigis.umbrales import CARACTERES_DEL_RESULTADO_PARA_EL_LLM, REPOSO_ANTES_DE_UN_AVISO_S
+from eclipse.umbrales import CARACTERES_DEL_RESULTADO_PARA_EL_LLM, REPOSO_ANTES_DE_UN_AVISO_S
 
 VIGILANCIA_DEL_REPOSO_S = 0.1
 """Cada cuánto mira el Anunciador si lleva bastante Reposo para decir un aviso.
@@ -87,11 +87,11 @@ def crear_agente_delegado(agente: cfg.AgenteDelegado) -> AgenteDelegado:
     """El adaptador del Agente delegado según su `tipo`."""
     match agente:
         case cfg.Falso():
-            from aigis.adaptadores.falsos import AgenteDelegadoFalso
+            from eclipse.adaptadores.falsos import AgenteDelegadoFalso
 
             return AgenteDelegadoFalso()
         case cfg.AgenteClaude():
-            from aigis.adaptadores.claude import AgenteClaude
+            from eclipse.adaptadores.claude import AgenteClaude
 
             return AgenteClaude(agente)
     assert_never(agente)
