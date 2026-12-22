@@ -1,6 +1,6 @@
 """The push-to-talk global key: it works even if the app doesn't have the focus.
 
-The contract is the backend's local endpoints `/api/pulsar` and `/api/soltar`:
+The contract is the backend's local endpoints `/api/press` and `/api/release`:
 they act on the Active device and, without one, do nothing. They are called by
 the CLI (`ptt press|release`, for the native binds of sway, other wlroots and
 X11) and by the XDG GlobalShortcuts portal daemon (Hyprland, KDE, GNOME).
@@ -22,11 +22,11 @@ def backend_url(web: Web) -> str:
 
 
 def press(url: str) -> bool:
-    return _call(url, "pulsar")
+    return _call(url, "press")
 
 
 def release(url: str) -> bool:
-    return _call(url, "soltar")
+    return _call(url, "release")
 
 
 def _call(url: str, action: str) -> bool:
@@ -37,6 +37,6 @@ def _call(url: str, action: str) -> bool:
     except httpx.HTTPError as error:
         logger.error(f"No se pudo llamar a /api/{action} en el backend ({url}): {error!r}")
         return False
-    if not response.json().get("dispositivo_activo"):
+    if not response.json().get("active_device"):
         logger.info(f"Tecla de push-to-talk sin Dispositivo activo: /api/{action} no hace nada")
     return True

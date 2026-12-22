@@ -92,14 +92,14 @@ async def test_after_three_crashes_in_two_minutes_it_goes_into_fault_with_the_re
         await backend.wait_for_state("averia")
 
         state = await backend.state()
-        assert "llm" in state["motivo"]
-        assert state["acepta_voz"] is False
+        assert "llm" in state["reason"]
+        assert state["accepts_voice"] is False
         await wait_until(lambda: device.states()[-1:] == ["averia"])
         [fault] = [
             m["data"] for m in device.messages
             if m.get("type") == "server-message" and m["data"].get("estado") == "averia"
         ]  # fmt: skip
-        assert fault["motivo"] == state["motivo"]
+        assert fault["motivo"] == state["reason"]
         assert len(starts_of(installation, "llama-server")) == 3, "it isn't relaunched"
         await wait_until(
             lambda: not any(alive(e["pid"]) for e in installation.log("start")),
@@ -116,7 +116,7 @@ async def test_crashes_older_than_two_minutes_do_not_count(installation):
 
         await crash_and_restart(backend, installation, "llama-server")
 
-        assert (await backend.state())["estado"] == "despierto"
+        assert (await backend.state())["state"] == "despierto"
 
 
 async def into_fault(backend, installation) -> None:
@@ -132,11 +132,11 @@ async def test_the_retry_endpoint_gets_out_of_fault(installation):
         await backend.wait_for_state("despierto")
         await into_fault(backend, installation)
 
-        response = await backend.http.post("/api/reintentar")
+        response = await backend.http.post("/api/retry")
 
         assert response.status_code == 200
         await backend.wait_for_state("despierto")
-        assert (await backend.state())["motivo"] is None
+        assert (await backend.state())["reason"] is None
         assert len(starts_of(installation, "tts-server")) == 2
         await crash_and_restart(backend, installation, "llama-server")  # crashes count from zero
 
@@ -182,7 +182,7 @@ async def test_adapter_timeouts_also_lead_to_fault(installation):
         backend.supervisor.server_crashed("llm", "el LLM no contestó a tiempo")
 
         await backend.wait_for_state("averia")
-        assert "el LLM no contestó a tiempo" in (await backend.state())["motivo"]
+        assert "el LLM no contestó a tiempo" in (await backend.state())["reason"]
 
 
 async def test_if_a_server_dies_while_waking_it_is_restarted_too(installation):

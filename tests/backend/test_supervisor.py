@@ -16,8 +16,8 @@ async def test_on_start_it_is_asleep_and_launches_no_server(installation):
     async with running_backend(installation) as backend:
         state = await backend.state()
 
-    assert state["estado"] == "dormido"
-    assert state["acepta_voz"] is False
+    assert state["state"] == "dormido"
+    assert state["accepts_voice"] is False
     assert installation.log("start") == []
 
 
@@ -35,7 +35,7 @@ async def test_connecting_a_device_launches_the_three_servers_at_once(installati
         await backend.connect_device()
 
         await wait_until(lambda: started(installation) == set(SERVERS))
-        assert (await backend.state())["estado"] == "despertando"
+        assert (await backend.state())["state"] == "despertando"
 
 
 async def test_it_registers_the_persona_voice_when_the_three_are_ready(installation):
@@ -45,7 +45,7 @@ async def test_it_registers_the_persona_voice_when_the_three_are_ready(installat
         await wait_until(lambda: started(installation) == set(SERVERS))
         await asyncio.sleep(0.3)  # plenty of time for it to register too early
         assert installation.log("voice") == []
-        assert (await backend.state())["estado"] == "despertando"
+        assert (await backend.state())["state"] == "despertando"
 
         installation.control("llama-server", "loading", on=False)
         await backend.wait_for_state("despierto")
@@ -162,10 +162,10 @@ async def test_sleep_unloads_the_servers_even_with_a_device(installation):
         await backend.connect_device()
         await backend.wait_for_state("despierto")
 
-        response = await backend.http.post("/api/dormir")
+        response = await backend.http.post("/api/sleep")
 
         assert response.status_code == 200
-        assert (await backend.state())["estado"] == "dormido"
+        assert (await backend.state())["state"] == "dormido"
         assert not any(alive(pid) for pid in pids(installation))
         assert {e["server"] for e in installation.log("sigterm")} == set(SERVERS)
 
@@ -181,7 +181,7 @@ async def test_if_sigterm_is_not_enough_it_gets_sigkill_after_five_seconds(insta
         await backend.wait_for_state("despierto")
         tts = pid_of(installation, "tts-server")
 
-        sleep = asyncio.create_task(backend.http.post("/api/dormir"))
+        sleep = asyncio.create_task(backend.http.post("/api/sleep"))
         await wait_until(lambda: len(installation.log("sigterm")) == 3)
         await wait_until(backend.clock.has_waits)
         backend.clock.advance(4.9)
@@ -206,7 +206,7 @@ async def test_it_sleeps_after_ten_minutes_without_an_active_device(installation
         await wait_until(backend.clock.has_waits)
         backend.clock.advance(TEN_MINUTES - 1)
         await asyncio.sleep(0.2)
-        assert (await backend.state())["estado"] == "despierto"
+        assert (await backend.state())["state"] == "despierto"
 
         backend.clock.advance(1)
         await backend.wait_for_state("dormido")
@@ -221,7 +221,7 @@ async def test_with_a_device_connected_it_does_not_sleep(installation):
         backend.clock.advance(10 * TEN_MINUTES)
         await asyncio.sleep(0.2)
 
-        assert (await backend.state())["estado"] == "despierto"
+        assert (await backend.state())["state"] == "despierto"
 
 
 async def test_reconnecting_cancels_the_sleep_timer(installation):
@@ -237,7 +237,7 @@ async def test_reconnecting_cancels_the_sleep_timer(installation):
         backend.clock.advance(TEN_MINUTES)
         await asyncio.sleep(0.2)
 
-        assert (await backend.state())["estado"] == "despierto"
+        assert (await backend.state())["state"] == "despierto"
         assert all(alive(pid) for pid in pids(installation))
 
 
@@ -247,7 +247,7 @@ async def test_if_it_connects_during_the_unload_it_waits_and_wakes_again(install
         await backend.connect_device()
         await backend.wait_for_state("despierto")
         old = pids(installation)
-        sleep = asyncio.create_task(backend.http.post("/api/dormir"))
+        sleep = asyncio.create_task(backend.http.post("/api/sleep"))
         await wait_until(lambda: len(installation.log("sigterm")) == 3)
         await wait_until(backend.clock.has_waits)
 
@@ -269,7 +269,7 @@ async def test_state_changes_reach_the_client_over_rtvi(installation):
         await backend.wait_for_state("despierto")
         await wait_until(lambda: device.states()[-1:] == ["reposo"])
 
-        await backend.http.post("/api/dormir")
+        await backend.http.post("/api/sleep")
         await wait_until(lambda: device.states()[-1:] == ["dormido"])
 
     assert device.states() == ["dormido", "despertando", "reposo", "dormido"]
@@ -280,8 +280,8 @@ async def test_while_waking_it_does_not_accept_voice(installation):
     async with running_backend(installation) as backend:
         await backend.connect_device()
         await backend.wait_for_state("despertando")
-        assert (await backend.state())["acepta_voz"] is False
+        assert (await backend.state())["accepts_voice"] is False
 
         installation.control("llama-server", "loading", on=False)
         await backend.wait_for_state("despierto")
-        assert (await backend.state())["acepta_voz"] is True
+        assert (await backend.state())["accepts_voice"] is True

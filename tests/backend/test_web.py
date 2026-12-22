@@ -33,11 +33,11 @@ async def test_it_serves_the_client_build_from_the_same_origin(installation, tmp
     async with running_backend(installation, client=client) as backend:
         home = await backend.http.get("/")
         script = await backend.http.get("/assets/app.js")
-        state = await backend.http.get("/api/estado")
+        state = await backend.http.get("/api/state")
 
     assert home.text == "<title>client</title>"
     assert script.text == "console.log('hola')"
-    assert state.json()["estado"] == "dormido"
+    assert state.json()["state"] == "dormido"
 
 
 async def test_the_app_manifest_carries_the_product_name(installation, tmp_path):
@@ -63,9 +63,9 @@ async def test_the_app_asks_for_the_delegations_and_after_restarting_the_backend
     installation,
 ):
     async with running_backend(installation) as backend:
-        before = (await backend.http.get("/api/delegaciones")).json()
+        before = (await backend.http.get("/api/delegations")).json()
     async with running_backend(installation) as backend:
-        after = (await backend.http.get("/api/delegaciones")).json()
+        after = (await backend.http.get("/api/delegations")).json()
 
     assert before["delegaciones"] == after["delegaciones"] == []
     assert before["arranque"] != after["arranque"]

@@ -59,38 +59,38 @@ def create_app(
     app.state.conversation = conversation
     app.state.delegations = delegations
 
-    @app.get("/api/estado")
+    @app.get("/api/state")
     async def state() -> dict:
         return {
-            "estado": supervisor.state,
-            "motivo": supervisor.change.reason,
-            "acepta_voz": supervisor.accepts_voice,
+            "state": supervisor.state,
+            "reason": supervisor.change.reason,
+            "accepts_voice": supervisor.accepts_voice,
         }
 
-    @app.get("/api/delegaciones")
+    @app.get("/api/delegations")
     async def list_delegations() -> dict:
         """This boot's Delegations: the app takes those in progress from another boot as cancelled."""
         return delegations.for_the_app()
 
-    @app.post("/api/dormir")
+    @app.post("/api/sleep")
     async def sleep() -> dict:
         await supervisor.sleep()
-        return {"estado": supervisor.state}
+        return {"state": supervisor.state}
 
-    @app.post("/api/reintentar")
+    @app.post("/api/retry")
     async def retry() -> dict:
         supervisor.retry()
-        return {"estado": supervisor.state}
+        return {"state": supervisor.state}
 
-    @app.post("/api/pulsar")
+    @app.post("/api/press")
     async def press() -> dict:
         """The push-to-talk global key (`ptt press`): it acts on the Active device."""
-        return {"dispositivo_activo": await conversation.press()}
+        return {"active_device": await conversation.press()}
 
-    @app.post("/api/soltar")
+    @app.post("/api/release")
     async def release() -> dict:
         """The push-to-talk global key (`ptt release`)."""
-        return {"dispositivo_activo": await conversation.release()}
+        return {"active_device": await conversation.release()}
 
     @app.post("/api/offer")
     async def offer(request: dict) -> dict:
@@ -112,7 +112,7 @@ def create_app(
                 candidates=[IceCandidate(**c) for c in request.get("candidates", [])],
             )
         )
-        return {"estado": "ok"}
+        return {"status": "ok"}
 
     client = client or CLIENT
 

@@ -60,7 +60,7 @@ Una tecla para hablar aunque la app no tenga el foco. Actúa siempre sobre el Di
 pulsar, la voz se calla en él y empieza tu Turno; al soltar, termina. Sin Dispositivo activo no hace nada
 (no Despierta al asistente). Si el backend no está, el fallo solo queda en el log.
 
-El contrato son dos endpoints locales del backend, `POST /api/pulsar` y `POST /api/soltar`, envueltos en
+El contrato son dos endpoints locales del backend, `POST /api/press` y `POST /api/release`, envueltos en
 `eclipse ptt press|release`. `ptt` solo lee `[web]` de `config.toml`: no necesita la credencial de Claude. En los
 binds, usa la ruta absoluta del binario (`.venv/bin/eclipse` tras `uv sync`) y `--config` con la ruta absoluta.
 

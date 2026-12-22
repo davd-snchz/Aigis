@@ -24,9 +24,9 @@ async def test_pressing_and_releasing_the_key_make_a_turn_on_the_active_device(i
         pc = await idle(backend)
         installation.create_file("control/parakeet-server.text", "qué hora es")
 
-        (await backend.http.post("/api/pulsar")).raise_for_status()
+        (await backend.http.post("/api/press")).raise_for_status()
         await wait_until(lambda: pc.states()[-1:] == ["escuchando"])
-        (await backend.http.post("/api/soltar")).raise_for_status()
+        (await backend.http.post("/api/release")).raise_for_status()
         await wait_until(
             lambda: len(installation.log("chat")) == 1 and pc.states()[-1:] == ["reposo"]
         )
@@ -50,9 +50,9 @@ async def test_pressing_the_key_asks_the_client_to_flush_its_playback(installati
     async with running_backend(installation) as backend:
         pc = await idle(backend)
 
-        (await backend.http.post("/api/pulsar")).raise_for_status()
+        (await backend.http.post("/api/press")).raise_for_status()
         await wait_until(lambda: flush_notices(pc))
-        (await backend.http.post("/api/soltar")).raise_for_status()
+        (await backend.http.post("/api/release")).raise_for_status()
         await wait_until(lambda: pc.states()[-1:] == ["reposo"])
 
     assert flush_notices(pc) == [{"tipo": "vaciar_reproduccion"}]
@@ -60,12 +60,12 @@ async def test_pressing_the_key_asks_the_client_to_flush_its_playback(installati
 
 async def test_without_an_active_device_the_key_does_nothing_and_does_not_wake(installation):
     async with running_backend(installation) as backend:
-        for endpoint in ("/api/pulsar", "/api/soltar"):
+        for endpoint in ("/api/press", "/api/release"):
             response = await backend.http.post(endpoint)
             assert response.status_code == 200
-            assert response.json() == {"dispositivo_activo": False}
+            assert response.json() == {"active_device": False}
 
-        assert (await backend.state())["estado"] == "dormido"
+        assert (await backend.state())["state"] == "dormido"
         assert installation.log("start") == []
 
 
@@ -96,5 +96,5 @@ async def test_ptt_without_a_backend_only_leaves_the_error_in_the_log(installati
     output = await ptt(installation, "press")
 
     assert output.code == 1
-    assert "/api/pulsar" in output.text
+    assert "/api/press" in output.text
     assert "Traceback" not in output.text

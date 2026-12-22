@@ -158,13 +158,13 @@ class Backend:
         self._devices: list[Device] = []
 
     async def state(self) -> dict:
-        response = await self.http.get("/api/estado")
+        response = await self.http.get("/api/state")
         response.raise_for_status()
         return response.json()
 
     async def wait_for_state(self, state: str, timeout_s: float = 10) -> None:
         limit = time.monotonic() + timeout_s
-        while (current := (await self.state())["estado"]) != state:
+        while (current := (await self.state())["state"]) != state:
             if time.monotonic() > limit:
                 raise AssertionError(f"the state is still {current!r}, expected {state!r}")
             await asyncio.sleep(0.02)

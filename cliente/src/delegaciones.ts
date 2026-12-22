@@ -2,7 +2,7 @@ import { RTVIEvent } from "@pipecat-ai/client-js";
 import { useRTVIClientEvent } from "@pipecat-ai/client-react";
 import { useCallback, useEffect, useState } from "react";
 
-/** Una Delegación tal como la manda el backend (en los eventos y en `/api/delegaciones`). */
+/** Una Delegación tal como la manda el backend (en los eventos y en `/api/delegations`). */
 export type DelegacionDelServidor = {
   id: string;
   descripcion: string;
@@ -96,7 +96,7 @@ function recortar(delegaciones: Delegacion[]): Delegacion[] {
 
 /**
  * Las Delegaciones que muestra la app, de la más nueva a la más vieja. Se
- * alimentan de los eventos RTVI del gestor y, al conectar, de `/api/delegaciones`
+ * alimentan de los eventos RTVI del gestor y, al conectar, de `/api/delegations`
  * (por si algo cambió sin conexión o el backend se reinició).
  */
 export function useDelegaciones(listo: boolean): Delegacion[] {
@@ -119,7 +119,7 @@ export function useDelegaciones(listo: boolean): Delegacion[] {
   useEffect(() => {
     if (!listo) return;
     let vigente = true;
-    fetch("/api/delegaciones")
+    fetch("/api/delegations")
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((lista: { arranque: string; delegaciones: DelegacionDelServidor[] }) => {
         if (vigente) recibir(lista.arranque, lista.delegaciones);

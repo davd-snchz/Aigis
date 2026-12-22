@@ -78,7 +78,7 @@ async def test_pressing_while_asleep_wakes(installation):
     async with running_backend(installation) as backend:
         device = await backend.connect_device()
         await backend.wait_for_state("despierto")
-        await backend.http.post("/api/dormir")
+        await backend.http.post("/api/sleep")
         await wait_until(lambda: device.states()[-1:] == ["dormido"])
 
         device.press()

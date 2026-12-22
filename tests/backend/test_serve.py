@@ -21,7 +21,7 @@ async def serve(installation):
     async def state() -> str | None:
         try:
             async with httpx.AsyncClient(base_url=url) as client:
-                return (await client.get("/api/estado")).json()["estado"]
+                return (await client.get("/api/state")).json()["state"]
         except httpx.TransportError:
             return None
 

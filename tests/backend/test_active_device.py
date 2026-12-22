@@ -62,7 +62,7 @@ async def test_the_previous_device_gets_the_notice_and_is_disconnected(installat
         assert other_device_notices(pc) == [{"tipo": "otro_dispositivo"}]
         assert other_device_notices(phone) == []
         assert not phone.connection_closed()
-        assert (await backend.state())["estado"] == "despierto"
+        assert (await backend.state())["state"] == "despierto"
 
 
 def delegations(device) -> dict[str, dict]:
@@ -135,4 +135,4 @@ async def test_switching_devices_does_not_start_the_sleep_timer(installation):
         backend.clock.advance(INACTIVITY_BEFORE_SLEEP_S)
         await asyncio.sleep(0.2)
 
-        assert (await backend.state())["estado"] == "despierto"
+        assert (await backend.state())["state"] == "despierto"

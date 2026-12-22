@@ -78,7 +78,7 @@ def _sleep(args: argparse.Namespace) -> int:
         return 1
     import httpx
 
-    url = f"http://{cfg.web.host}:{cfg.web.port}/api/dormir"
+    url = f"http://{cfg.web.host}:{cfg.web.port}/api/sleep"
     try:
         response = httpx.post(url, timeout=30)
         response.raise_for_status()

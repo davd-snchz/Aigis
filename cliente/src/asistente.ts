@@ -418,8 +418,8 @@ export function useAsistente() {
     cliente.sendClientMessage("soltar");
   }, [cliente, listo]);
 
-  const dormir = useCallback(() => void fetch("/api/dormir", { method: "POST" }), []);
-  const reintentar = useCallback(() => void fetch("/api/reintentar", { method: "POST" }), []);
+  const dormir = useCallback(() => void fetch("/api/sleep", { method: "POST" }), []);
+  const reintentar = useCallback(() => void fetch("/api/retry", { method: "POST" }), []);
 
   let visual: Visual = conexion === "conectado" ? "conectando" : conexion;
   if (conexion === "conectado" && servidor && VISUALES.has(servidor.estado)) visual = servidor.estado as Visual;
