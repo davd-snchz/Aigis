@@ -4,6 +4,8 @@ Cada encargo es una sesión nueva y aislada del SDK (`query`). La credencial lle
 al CLI del SDK desde el entorno del backend, que el CLI hereda.
 """
 
+from pathlib import Path
+
 from claude_agent_sdk import (
     AssistantMessage,
     ClaudeAgentOptions,
@@ -91,6 +93,8 @@ class AgenteClaude:
         reglas = self._config.herramientas_permitidas
         return ClaudeAgentOptions(
             env=self._sin_la_otra_credencial(),
+            # Desde el home del usuario: «mi carpeta de código» se encuentra sin dar la ruta.
+            cwd=Path.home(),
             max_turns=self._config.max_turns,
             max_budget_usd=self._config.max_budget_usd,
             # `tools` son las que existen, por su nombre; `allowed_tools`, las reglas de lo que

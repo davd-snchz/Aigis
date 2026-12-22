@@ -228,6 +228,17 @@ async def test_claude_nunca_pide_permiso_ni_confirmacion_a_mitad_de_tarea(voz, s
     assert opciones.strict_mcp_config is True
 
 
+async def test_claude_trabaja_desde_el_home_del_usuario(voz, sdk, monkeypatch, tmp_path):
+    # «Mi carpeta de código» se busca desde el home, no desde donde corre el backend.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    sdk.guion(resultado(result="hecho"))
+
+    await _encargar(voz)
+    await _resultado_en_la_app(voz)
+
+    assert sdk.opciones.cwd == tmp_path
+
+
 async def test_al_llegar_al_limite_de_turnos_la_delegacion_falla_y_lo_dice(voz, sdk):
     mensaje, error = fin_con_error("error_max_turns", errors=["Reached maximum number of turns (7)"])
     sdk.guion(mensaje, error=error)
