@@ -19,7 +19,7 @@ import uvicorn
 from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
 from aiortc.mediastreams import AudioStreamTrack, MediaStreamError
 
-from eclipse.config import cargar
+from eclipse.config import load
 from eclipse.supervisor import Supervisor
 from eclipse.web import crear_app
 
@@ -186,20 +186,20 @@ async def backend_en_marcha(
 ) -> AsyncIterator[Backend]:
     reloj = reloj or RelojFalso()
     instalacion.con_puertos_libres()
-    instalacion.config["agente_delegado"] = {"tipo": "falso"}
-    configuracion = cargar(instalacion.escribir_config())
+    instalacion.config["delegated_agent"] = {"type": "fake"}
+    configuracion = load(instalacion.escribir_config())
     app = crear_app(configuracion, esperar=reloj.esperar, ahora=lambda: reloj.ahora, cliente=cliente)
     servidor = uvicorn.Server(
         uvicorn.Config(
             app,
             host=configuracion.web.host,
-            port=configuracion.web.puerto,
+            port=configuracion.web.port,
             log_level="warning",
         )
     )
     tarea = asyncio.create_task(servidor.serve())
     await esperar_hasta(lambda: servidor.started or tarea.done())
-    backend = Backend(f"http://{configuracion.web.host}:{configuracion.web.puerto}", reloj)
+    backend = Backend(f"http://{configuracion.web.host}:{configuracion.web.port}", reloj)
     backend.supervisor = app.state.supervisor
     try:
         yield backend

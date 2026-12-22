@@ -38,7 +38,7 @@ from eclipse.adaptadores.falsos import (
     VadFalso,
 )
 from eclipse.bucle_de_voz import montar_bucle_de_voz
-from eclipse.config import Configuracion
+from eclipse.config import Config
 from eclipse.delegacion import GestorDeDelegaciones, crear_agente_delegado
 
 TROZO_DE_MICRO_S = 0.02
@@ -126,13 +126,13 @@ class Costura:
 
     def __init__(
         self,
-        configuracion: Configuracion,
+        configuracion: Config,
         *,
         agente: AgenteDelegadoFalso | None = None,
         delegaciones: GestorDeDelegaciones | None = None,
     ):
         self.transporte = TransporteFalso()
-        self.agente = agente or crear_agente_delegado(configuracion.agente_delegado)
+        self.agente = agente or crear_agente_delegado(configuracion.delegated_agent)
         self.delegaciones = delegaciones or GestorDeDelegaciones(self.agente)
         self.bucle = montar_bucle_de_voz(
             configuracion, self.transporte, delegaciones=self.delegaciones

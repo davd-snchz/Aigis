@@ -76,14 +76,14 @@ LLAMA_FIJOS = (
 
 
 async def test_la_linea_de_comandos_lleva_los_flags_fijos_el_dispositivo_y_lo_extra(instalacion):
-    instalacion.config["llm"]["servidor"].update(
-        dispositivo="vulkan", args_extra=["-np", "1"], entorno={"LLAMA_X": "1"}
+    instalacion.config["llm"]["server"].update(
+        device="vulkan", extra_args=["-np", "1"], env={"LLAMA_X": "1"}
     )
-    instalacion.config["stt"]["servidor"].update(dispositivo="cpu", args_extra=["--threads", "8"])
-    instalacion.config["tts"]["servidor"].update(
-        dispositivo="vulkan",
-        args_extra=["--lang", "spanish"],
-        entorno={"GGML_VK_VISIBLE_DEVICES": "0"},
+    instalacion.config["stt"]["server"].update(device="cpu", extra_args=["--threads", "8"])
+    instalacion.config["tts"]["server"].update(
+        device="vulkan",
+        extra_args=["--lang", "spanish"],
+        env={"GGML_VK_VISIBLE_DEVICES": "0"},
     )
 
     arranques = await despertar_y_leer_arranques(instalacion)
@@ -114,7 +114,7 @@ async def test_la_linea_de_comandos_lleva_los_flags_fijos_el_dispositivo_y_lo_ex
 
 
 async def test_llama_server_se_lanza_con_el_contexto_de_la_configuracion(instalacion):
-    instalacion.config["llm"]["contexto"] = 4096
+    instalacion.config["llm"]["context"] = 4096
 
     arranques = await despertar_y_leer_arranques(instalacion)
 
@@ -124,9 +124,9 @@ async def test_llama_server_se_lanza_con_el_contexto_de_la_configuracion(instala
 
 
 async def test_el_dispositivo_cpu_se_traduce_para_cada_servidor(instalacion):
-    instalacion.config["llm"]["servidor"]["dispositivo"] = "cpu"
-    instalacion.config["stt"]["servidor"]["dispositivo"] = "vulkan"
-    instalacion.config["tts"]["servidor"]["dispositivo"] = "cpu"
+    instalacion.config["llm"]["server"]["device"] = "cpu"
+    instalacion.config["stt"]["server"]["device"] = "vulkan"
+    instalacion.config["tts"]["server"]["device"] = "cpu"
 
     arranques = await despertar_y_leer_arranques(instalacion)
 
@@ -137,7 +137,7 @@ async def test_el_dispositivo_cpu_se_traduce_para_cada_servidor(instalacion):
 
 
 async def test_el_entorno_de_la_configuracion_va_encima_de_la_traduccion(instalacion):
-    instalacion.config["stt"]["servidor"]["entorno"] = {"PARAKEET_DEVICE": "Vulkan1"}
+    instalacion.config["stt"]["server"]["env"] = {"PARAKEET_DEVICE": "Vulkan1"}
 
     arranques = await despertar_y_leer_arranques(instalacion)
 
@@ -145,8 +145,8 @@ async def test_el_entorno_de_la_configuracion_va_encima_de_la_traduccion(instala
 
 
 async def test_los_puertos_falsos_no_lanzan_nada(instalacion):
-    instalacion.config["stt"] = {"tipo": "falso"}
-    instalacion.config["tts"] = {"tipo": "falso"}
+    instalacion.config["stt"] = {"type": "fake"}
+    instalacion.config["tts"] = {"type": "fake"}
 
     arranques = await despertar_y_leer_arranques(instalacion)
 

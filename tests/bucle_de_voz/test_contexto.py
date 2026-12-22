@@ -31,7 +31,7 @@ async def _turno(voz, n: int):
 
 
 async def _conversacion(config_de_prueba, turnos: int, contexto: int = CONTEXTO_DE_PRUEBA):
-    config_de_prueba.datos["llm"]["contexto"] = contexto
+    config_de_prueba.datos["llm"]["context"] = contexto
     async with Costura(config_de_prueba.cargar()) as voz:
         voz.tts.segundos_por_palabra = 0.001
         voz.llm.retraso_entre_trozos = 0

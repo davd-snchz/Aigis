@@ -23,7 +23,7 @@ from pipecat.transports.smallwebrtc.request_handler import (
 )
 
 from eclipse import conexion
-from eclipse.config import Configuracion
+from eclipse.config import Config
 from eclipse.delegacion import GestorDeDelegaciones, crear_agente_delegado
 from eclipse.supervisor import Esperar, Supervisor
 
@@ -33,7 +33,7 @@ CLIENTE = Path(__file__).resolve().parents[2] / "cliente" / "dist"
 
 
 def crear_app(
-    configuracion: Configuracion,
+    configuracion: Config,
     *,
     esperar: Esperar = asyncio.sleep,
     ahora: Callable[[], float] = time.monotonic,
@@ -41,7 +41,7 @@ def crear_app(
 ) -> FastAPI:
     supervisor = Supervisor(configuracion, esperar=esperar, ahora=ahora)
     # Las Delegaciones son del proceso: siguen sin conexión y con el asistente Dormido.
-    delegaciones = GestorDeDelegaciones(crear_agente_delegado(configuracion.agente_delegado))
+    delegaciones = GestorDeDelegaciones(crear_agente_delegado(configuracion.delegated_agent))
     conversacion = conexion.Conversacion(supervisor, configuracion, delegaciones)
     # MULTIPLE: con SINGLE, Pipecat rechaza la conexión nueva (400) en vez de sustituir a la anterior.
     senalizacion = SmallWebRTCRequestHandler(connection_mode=ConnectionMode.MULTIPLE)
@@ -54,7 +54,7 @@ def crear_app(
         await supervisor.cerrar()
         await delegaciones.cerrar()
 
-    app = FastAPI(title=configuracion.nombre_producto, lifespan=ciclo_de_vida)
+    app = FastAPI(title=configuracion.product_name, lifespan=ciclo_de_vida)
     app.state.supervisor = supervisor
     app.state.conversacion = conversacion
     app.state.delegaciones = delegaciones
@@ -124,7 +124,7 @@ def crear_app(
         """
         fichero = cliente / "manifest.webmanifest"
         datos = json.loads(fichero.read_text()) if fichero.is_file() else {}
-        datos["name"] = datos["short_name"] = configuracion.nombre_producto
+        datos["name"] = datos["short_name"] = configuracion.product_name
         return JSONResponse(datos, media_type="application/manifest+json")
 
     # Lo último: las rutas de la API van antes que los ficheros del cliente.

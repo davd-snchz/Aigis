@@ -1,15 +1,15 @@
-"""Configuración del backend: un único `config.toml`, validado al arrancar.
+"""The backend configuration: a single `config.toml`, validated at startup.
 
-Cada puerto es una sección con un `tipo` contra un registro cerrado (una unión
-discriminada): cambiar de pieza es cambiar ese valor. Los thresholds del dominio
-no son configuración; viven en `eclipse.thresholds`.
+Each port is a section with a `type` checked against a closed registry (a
+discriminated union): swapping a piece is changing that value. The domain
+thresholds are not configuration; they live in `eclipse.thresholds`.
 """
 
 import os
 import tomllib
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, ClassVar, Literal
+from typing import Annotated, Literal
 
 from pydantic import (
     AfterValidator,
@@ -27,282 +27,279 @@ from pydantic_core import PydanticCustomError
 
 from eclipse.thresholds import CONTEXT_RESERVED_FOR_RESPONSE
 
-RUTA_POR_DEFECTO = Path("config.toml")
+DEFAULT_PATH = Path("config.toml")
 
 
-class ConfiguracionInvalida(Exception):
-    """La configuración no se puede usar. Lleva todos los errores encontrados."""
+class InvalidConfig(Exception):
+    """The configuration cannot be used. It carries every error found."""
 
-    def __init__(self, errores: list[str]):
-        super().__init__("\n".join(errores))
-        self.errores = errores
+    def __init__(self, errors: list[str]):
+        super().__init__("\n".join(errors))
+        self.errors = errors
 
 
-def _resolver(ruta: Path, info: ValidationInfo) -> Path:
-    """Expande `~` y resuelve la ruta relativa al directorio del fichero de configuración."""
+def _resolve(path: Path, info: ValidationInfo) -> Path:
+    """Expands `~` and resolves the path relative to the configuration file's folder."""
     base = (info.context or {}).get("base", Path.cwd())
-    return base / ruta.expanduser()
+    return base / path.expanduser()
 
 
-def _existe(ruta: Path) -> Path:
-    if not ruta.exists():
-        raise PydanticCustomError("ruta_inexistente", "no existe {ruta}", {"ruta": str(ruta)})
-    return ruta
+def _exists(path: Path) -> Path:
+    if not path.exists():
+        raise PydanticCustomError("path_not_found", "no existe {ruta}", {"ruta": str(path)})
+    return path
 
 
-def _es_ejecutable(ruta: Path) -> Path:
-    if not (ruta.is_file() and os.access(ruta, os.X_OK)):
+def _is_executable(path: Path) -> Path:
+    if not (path.is_file() and os.access(path, os.X_OK)):
         raise PydanticCustomError(
-            "binario_no_ejecutable", "no existe {ruta} o no es ejecutable", {"ruta": str(ruta)}
+            "binary_not_executable", "no existe {ruta} o no es ejecutable", {"ruta": str(path)}
         )
-    return ruta
+    return path
 
 
-Ruta = Annotated[Path, AfterValidator(_resolver)]
-RutaExistente = Annotated[Ruta, AfterValidator(_existe)]
-Ejecutable = Annotated[Ruta, AfterValidator(_es_ejecutable)]
+ResolvedPath = Annotated[Path, AfterValidator(_resolve)]
+ExistingPath = Annotated[ResolvedPath, AfterValidator(_exists)]
+Executable = Annotated[ResolvedPath, AfterValidator(_is_executable)]
 
 
-PROMPT_PERSONA = "prompt.txt"
-AUDIO_REFERENCIA = "referencia.wav"
-TRANSCRIPCION_REFERENCIA = "referencia.txt"
-HUECO_NOMBRE = "{nombre}"
+PERSONA_PROMPT = "prompt.txt"
+REFERENCE_AUDIO = "referencia.wav"
+REFERENCE_TRANSCRIPT = "referencia.txt"
+NAME_PLACEHOLDER = "{nombre}"
 
 
-def _es_carpeta_de_persona(carpeta: Path) -> Path:
-    if not carpeta.is_dir():
+def _is_persona_folder(folder: Path) -> Path:
+    if not folder.is_dir():
         raise PydanticCustomError(
-            "persona_inexistente", "no existe la carpeta {ruta}", {"ruta": str(carpeta)}
+            "persona_not_found", "no existe la carpeta {ruta}", {"ruta": str(folder)}
         )
-    ficheros = (PROMPT_PERSONA, AUDIO_REFERENCIA, TRANSCRIPCION_REFERENCIA)
-    problemas = [f"falta {f}" for f in ficheros if not (carpeta / f).is_file()]
-    prompt = carpeta / PROMPT_PERSONA
-    if prompt.is_file() and HUECO_NOMBRE not in prompt.read_text():
-        problemas.append(f"{PROMPT_PERSONA} no tiene el hueco {HUECO_NOMBRE}")
-    if problemas:
+    files = (PERSONA_PROMPT, REFERENCE_AUDIO, REFERENCE_TRANSCRIPT)
+    problems = [f"falta {f}" for f in files if not (folder / f).is_file()]
+    prompt = folder / PERSONA_PROMPT
+    if prompt.is_file() and NAME_PLACEHOLDER not in prompt.read_text():
+        problems.append(f"{PERSONA_PROMPT} no tiene el hueco {NAME_PLACEHOLDER}")
+    if problems:
         raise PydanticCustomError(
-            "persona_incompleta",
+            "persona_incomplete",
             "{problemas} en {ruta}",
-            {"problemas": "; ".join(problemas), "ruta": str(carpeta)},
+            {"problemas": "; ".join(problems), "ruta": str(folder)},
         )
-    return carpeta
+    return folder
 
 
-CarpetaDePersona = Annotated[Ruta, AfterValidator(_es_carpeta_de_persona)]
+PersonaFolder = Annotated[ResolvedPath, AfterValidator(_is_persona_folder)]
 
 
-class _Seccion(BaseModel):
+class _Section(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-class Servidor(_Seccion):
-    """Cómo lanzar el servidor de un puerto de modelo."""
+class Server(_Section):
+    """How to launch the server of a model port."""
 
-    binario: Ejecutable
-    modelo: RutaExistente
-    dispositivo: Literal["vulkan", "cpu"] = "vulkan"
-    args_extra: list[str] = []
-    entorno: dict[str, str] = {}
-
-
-class ServidorQwentts(Servidor):
-    """tts-server de qwentts.cpp: además del talker (`modelo`) exige el codec."""
-
-    codec: RutaExistente
+    binary: Executable
+    model: ExistingPath
+    device: Literal["vulkan", "cpu"] = "vulkan"
+    extra_args: list[str] = []
+    env: dict[str, str] = {}
 
 
-class _PuertoDeModelo(_Seccion):
+class QwenttsServer(Server):
+    """qwentts.cpp's tts-server: besides the talker (`model`) it requires the codec."""
+
+    codec: ExistingPath
+
+
+class _ModelPort(_Section):
     url: AnyHttpUrl
-    servidor: Servidor
+    server: Server
 
 
-class Falso(_Seccion):
-    """Adaptador de prueba: sin GPU ni red."""
+class Fake(_Section):
+    """Test adapter: no GPU and no network."""
 
-    tipo: Literal["falso"]
-
-
-TOKENS_DE_CONTEXTO_POR_DEFECTO = 8192
-"""El contexto con el que se lanza llama-server (`-c`)."""
+    type: Literal["fake"]
 
 
-class _ConContexto(_Seccion):
-    contexto: int = Field(
-        default=TOKENS_DE_CONTEXTO_POR_DEFECTO, gt=CONTEXT_RESERVED_FOR_RESPONSE
-    )
-    """Tokens de contexto del LLM: el prompt y la respuesta tienen que caber en ellos."""
+DEFAULT_CONTEXT_TOKENS = 8192
+"""The context llama-server is launched with (`-c`)."""
 
 
-class LlmOpenai(_PuertoDeModelo, _ConContexto):
-    tipo: Literal["openai"]
+class _WithContext(_Section):
+    context: int = Field(default=DEFAULT_CONTEXT_TOKENS, gt=CONTEXT_RESERVED_FOR_RESPONSE)
+    """LLM context tokens: the prompt and the response have to fit in them."""
 
 
-class LlmFalso(Falso, _ConContexto):
-    """El LLM de prueba, con el mismo límite de contexto que el de verdad."""
+class LlmOpenai(_ModelPort, _WithContext):
+    type: Literal["openai"]
 
 
-class SttParakeet(_PuertoDeModelo):
-    tipo: Literal["parakeet"]
+class FakeLlm(Fake, _WithContext):
+    """The test LLM, with the same context limit as the real one."""
 
 
-class TtsQwentts(_PuertoDeModelo):
-    tipo: Literal["qwentts"]
-    servidor: ServidorQwentts
+class SttParakeet(_ModelPort):
+    type: Literal["parakeet"]
 
 
-class VadSilero(_Seccion):
-    tipo: Literal["silero"] = "silero"
+class TtsQwentts(_ModelPort):
+    type: Literal["qwentts"]
+    server: QwenttsServer
 
 
-class TurnoSmartTurn(_Seccion):
-    tipo: Literal["smart_turn"] = "smart_turn"
+class VadSilero(_Section):
+    type: Literal["silero"] = "silero"
 
 
-class TransporteSmallWebrtc(_Seccion):
-    tipo: Literal["smallwebrtc"] = "smallwebrtc"
+class TurnSmartTurn(_Section):
+    type: Literal["smart_turn"] = "smart_turn"
 
 
-VARIABLE_DE_LA_CREDENCIAL = {
-    "suscripcion": "CLAUDE_CODE_OAUTH_TOKEN",
+class TransportSmallWebrtc(_Section):
+    type: Literal["smallwebrtc"] = "smallwebrtc"
+
+
+CREDENTIAL_VARIABLE = {
+    "subscription": "CLAUDE_CODE_OAUTH_TOKEN",
     "api_key": "ANTHROPIC_API_KEY",
 }
-"""De qué variable de entorno sale cada credencial del Agente delegado `claude`.
+"""Which environment variable each credential of the `claude` Delegated agent comes from.
 
-El token de la suscripción (Pro/Max) se genera con `claude setup-token`.
+The subscription token (Pro/Max) is generated with `claude setup-token`.
 """
 
 
-class AgenteClaude(_Seccion):
-    tipo: Literal["claude"]
-    credencial: Literal["suscripcion", "api_key"]
+class ClaudeAgent(_Section):
+    type: Literal["claude"]
+    credential: Literal["subscription", "api_key"]
     max_turns: PositiveInt
     max_budget_usd: PositiveFloat
-    herramientas_permitidas: list[str]
+    allowed_tools: list[str]
 
     @property
-    def variable_de_la_credencial(self) -> str:
-        """La variable de entorno con el secreto. Los secretos nunca van en config.toml."""
-        return VARIABLE_DE_LA_CREDENCIAL[self.credencial]
+    def credential_variable(self) -> str:
+        """The environment variable with the secret. Secrets never go in config.toml."""
+        return CREDENTIAL_VARIABLE[self.credential]
 
     @model_validator(mode="after")
-    def _con_la_credencial(self, info: ValidationInfo) -> "AgenteClaude":
-        entorno = (info.context or {}).get("entorno", os.environ)
-        if not entorno.get(variable := self.variable_de_la_credencial):
+    def _with_the_credential(self, info: ValidationInfo) -> "ClaudeAgent":
+        env = (info.context or {}).get("env", os.environ)
+        if not env.get(variable := self.credential_variable):
             raise PydanticCustomError(
-                "secreto_ausente",
+                "secret_missing",
                 "la credencial {credencial} necesita la variable de entorno {variable}",
-                {"credencial": self.credencial, "variable": variable},
+                {"credencial": self.credential, "variable": variable},
             )
         return self
 
 
-class Web(_Seccion):
+class Web(_Section):
     host: str = "127.0.0.1"
-    puerto: int = Field(default=8000, ge=1, le=65535)
+    port: int = Field(default=8000, ge=1, le=65535)
 
 
-class Persona(_Seccion):
-    """Carpeta con el system prompt, el audio de referencia de la voz y su transcripción."""
+class Persona(_Section):
+    """Folder with the system prompt, the voice's reference audio and its transcript."""
 
-    carpeta: CarpetaDePersona
+    folder: PersonaFolder
 
     @property
     def prompt(self) -> Path:
-        return self.carpeta / PROMPT_PERSONA
+        return self.folder / PERSONA_PROMPT
 
     @property
-    def audio_referencia(self) -> Path:
-        return self.carpeta / AUDIO_REFERENCIA
+    def reference_audio(self) -> Path:
+        return self.folder / REFERENCE_AUDIO
 
     @property
-    def transcripcion_referencia(self) -> Path:
-        return self.carpeta / TRANSCRIPCION_REFERENCIA
+    def reference_transcript(self) -> Path:
+        return self.folder / REFERENCE_TRANSCRIPT
 
 
-# Registro cerrado de adaptadores por puerto.
-Llm = Annotated[LlmOpenai | LlmFalso, Field(discriminator="tipo")]
-Stt = Annotated[SttParakeet | Falso, Field(discriminator="tipo")]
-Tts = Annotated[TtsQwentts | Falso, Field(discriminator="tipo")]
-AgenteDelegado = Annotated[AgenteClaude | Falso, Field(discriminator="tipo")]
-Vad = Annotated[VadSilero | Falso, Field(discriminator="tipo")]
-Turno = Annotated[TurnoSmartTurn | Falso, Field(discriminator="tipo")]
+# Closed registry of adapters per port.
+Llm = Annotated[LlmOpenai | FakeLlm, Field(discriminator="type")]
+Stt = Annotated[SttParakeet | Fake, Field(discriminator="type")]
+Tts = Annotated[TtsQwentts | Fake, Field(discriminator="type")]
+DelegatedAgent = Annotated[ClaudeAgent | Fake, Field(discriminator="type")]
+Vad = Annotated[VadSilero | Fake, Field(discriminator="type")]
+Turn = Annotated[TurnSmartTurn | Fake, Field(discriminator="type")]
 
 
-class PuertoConServidor(StrEnum):
-    """Los puertos con servidor de modelos: cada uno es su sección de `config.toml`."""
+class ServerPort(StrEnum):
+    """The ports with a model server: each one is its own `config.toml` section."""
 
     LLM = "llm"
     STT = "stt"
     TTS = "tts"
 
 
-class Configuracion(_Seccion):
-    nombre_producto: str = Field(min_length=1)
+class Config(_Section):
+    product_name: str = Field(min_length=1)
     persona: Persona
     llm: Llm
     stt: Stt
     tts: Tts
     vad: Vad = VadSilero()
-    turno: Turno = TurnoSmartTurn()
-    transporte: TransporteSmallWebrtc = TransporteSmallWebrtc()
-    agente_delegado: AgenteDelegado
+    turn: Turn = TurnSmartTurn()
+    transport: TransportSmallWebrtc = TransportSmallWebrtc()
+    delegated_agent: DelegatedAgent
     web: Web = Web()
 
     @property
     def system_prompt(self) -> str:
-        """El prompt de la Persona con `nombre_producto` en el hueco `{nombre}`.
+        """The Persona's prompt with `product_name` in the `{nombre}` placeholder.
 
-        Se rellena con `replace` y no con `str.format`: el prompt puede llevar otras llaves.
+        Filled with `replace` and not `str.format`: the prompt may contain other braces.
         """
         prompt = self.persona.prompt.read_text().strip()
-        return prompt.replace(HUECO_NOMBRE, self.nombre_producto)
+        return prompt.replace(NAME_PLACEHOLDER, self.product_name)
 
 
-def cargar(ruta: Path) -> Configuracion:
-    """Lee y valida la configuración. Lanza `ConfiguracionInvalida` con todos los errores."""
+def load(path: Path) -> Config:
+    """Reads and validates the configuration. Raises `InvalidConfig` with every error."""
+    data = _read(path)
     try:
-        datos = tomllib.loads(ruta.read_text())
-    except OSError as error:
-        raise ConfiguracionInvalida([f"{ruta}: no se puede leer ({error.strerror})"]) from error
-    except tomllib.TOMLDecodeError as error:
-        raise ConfiguracionInvalida([f"{ruta}: TOML mal formado ({error})"]) from error
-    try:
-        return Configuracion.model_validate(datos, context={"base": ruta.parent.absolute()})
+        return Config.model_validate(data, context={"base": path.parent.absolute()})
     except ValidationError as error:
-        raise ConfiguracionInvalida(_describir(error, datos)) from error
+        raise InvalidConfig(_describe(error, data)) from error
 
 
-def cargar_web(ruta: Path) -> Web:
-    """Lee solo `[web]`: dónde escucha el backend.
+def load_web(path: Path) -> Web:
+    """Reads only `[web]`: where the backend listens.
 
-    Para los clientes del backend (la tecla global), que no lanzan nada y pueden
-    correr sin los secretos del backend, p. ej. desde un bind del escritorio.
+    For the backend's clients (the global key), which launch nothing and can run
+    without the backend's secrets, e.g. from a desktop bind.
     """
+    data = _read(path).get("web", {})
     try:
-        datos = tomllib.loads(ruta.read_text())
-    except OSError as error:
-        raise ConfiguracionInvalida([f"{ruta}: no se puede leer ({error.strerror})"]) from error
-    except tomllib.TOMLDecodeError as error:
-        raise ConfiguracionInvalida([f"{ruta}: TOML mal formado ({error})"]) from error
-    try:
-        return Web.model_validate(datos.get("web", {}))
+        return Web.model_validate(data)
     except ValidationError as error:
-        raise ConfiguracionInvalida(_describir(error, datos.get("web", {}))) from error
+        raise InvalidConfig(_describe(error, data)) from error
 
 
-def _describir(error: ValidationError, datos: dict) -> list[str]:
+def _read(path: Path) -> dict:
+    try:
+        return tomllib.loads(path.read_text())
+    except OSError as error:
+        raise InvalidConfig([f"{path}: no se puede leer ({error.strerror})"]) from error
+    except tomllib.TOMLDecodeError as error:
+        raise InvalidConfig([f"{path}: TOML mal formado ({error})"]) from error
+
+
+def _describe(error: ValidationError, data: dict) -> list[str]:
     return [
-        f"{_clave(detalle['loc'], datos)}: {detalle['msg']}"
-        for detalle in error.errors(include_url=False)
+        f"{_key(detail['loc'], data)}: {detail['msg']}"
+        for detail in error.errors(include_url=False)
     ]
 
 
-def _clave(loc: tuple, datos: dict) -> str:
-    """La clave tal como se escribe en el TOML, sin la etiqueta de la unión de `tipo`."""
-    partes, nodo = [], datos
-    for parte in loc:
-        if isinstance(nodo, dict) and parte not in nodo and nodo.get("tipo") == parte:
+def _key(loc: tuple, data: dict) -> str:
+    """The key as written in the TOML, without the tag of the `type` union."""
+    parts, node = [], data
+    for part in loc:
+        if isinstance(node, dict) and part not in node and node.get("type") == part:
             continue
-        partes.append(str(parte))
-        nodo = nodo.get(parte) if isinstance(nodo, dict) else None
-    return ".".join(partes)
+        parts.append(str(part))
+        node = node.get(part) if isinstance(node, dict) else None
+    return ".".join(parts)

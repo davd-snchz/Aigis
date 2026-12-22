@@ -83,14 +83,14 @@ class AgenteDelegado(Protocol):
     async def ejecutar(self, encargo: str) -> Resultado: ...
 
 
-def crear_agente_delegado(agente: cfg.AgenteDelegado) -> AgenteDelegado:
+def crear_agente_delegado(agente: cfg.DelegatedAgent) -> AgenteDelegado:
     """El adaptador del Agente delegado según su `tipo`."""
     match agente:
-        case cfg.Falso():
+        case cfg.Fake():
             from eclipse.adaptadores.falsos import AgenteDelegadoFalso
 
             return AgenteDelegadoFalso()
-        case cfg.AgenteClaude():
+        case cfg.ClaudeAgent():
             from eclipse.adaptadores.claude import AgenteClaude
 
             return AgenteClaude(agente)

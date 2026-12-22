@@ -1,72 +1,72 @@
-# Configuración del backend. Valídala con `uv run eclipse validar-config`.
+# Backend configuration. Validate it with `uv run eclipse validar-config`.
 #
-# - Las rutas son relativas a este fichero y admiten `~`. Los modelos viven fuera del repo.
-# - Cada puerto elige su adaptador con `tipo`. `falso` (LLM, STT, TTS y Agente delegado)
-#   no lanza nada ni usa la GPU: sirve para los tests y para desarrollar la interfaz.
-# - Los secretos no van aquí, sino en variables de entorno (ver `.env.example`).
-# - No hay recarga en caliente: cualquier cambio pide reiniciar el backend.
+# - Paths are relative to this file and accept `~`. The models live outside the repo.
+# - Each port picks its adapter with `type`. `fake` (LLM, STT, TTS and Delegated agent)
+#   launches nothing and uses no GPU: it is for the tests and for developing the UI.
+# - Secrets don't go here, but in environment variables (see `.env.example`).
+# - There is no hot reload: any change needs a backend restart.
 
-# Único sitio que nombra el producto. La Persona se presenta con este nombre.
-nombre_producto = "Eclipse"
+# The only place that names the product. The Persona introduces itself with this name.
+product_name = "Eclipse"
 
 [persona]
-# Carpeta con prompt.txt (con el hueco {nombre}), referencia.wav y referencia.txt.
-carpeta = "persona"
+# Folder with prompt.txt (with the {nombre} placeholder), referencia.wav and referencia.txt.
+folder = "persona"
 
 [llm]
-tipo = "openai"                              # "openai" | "falso"
+type = "openai"                              # "openai" | "fake"
 url = "http://127.0.0.1:8081"
-contexto = 8192                              # tokens; llama-server se lanza con este -c
+context = 8192                               # tokens; llama-server is launched with this -c
 
-[llm.servidor]
-binario = "~/llama.cpp/build/bin/llama-server"
-modelo = "~/models/gemma-4-12b-it-qat-q4_0.gguf"  # alternativa: ~/models/Qwen3.5-4B-Q4_K_M.gguf
-dispositivo = "vulkan"                       # "vulkan" | "cpu"
-args_extra = []
-entorno = {}
+[llm.server]
+binary = "~/llama.cpp/build/bin/llama-server"
+model = "~/models/gemma-4-12b-it-qat-q4_0.gguf"  # alternative: ~/models/Qwen3.5-4B-Q4_K_M.gguf
+device = "vulkan"                            # "vulkan" | "cpu"
+extra_args = []
+env = {}
 
 [stt]
-tipo = "parakeet"                            # "parakeet" | "falso"
+type = "parakeet"                            # "parakeet" | "fake"
 url = "http://127.0.0.1:8082"
 
-[stt.servidor]
-binario = "~/bench/parakeet.cpp/build/examples/server/parakeet-server"
-modelo = "~/models/tdt-0.6b-v3-q8_0.gguf"
-dispositivo = "vulkan"                       # "cpu" si falta VRAM
-args_extra = []
-entorno = {}
+[stt.server]
+binary = "~/bench/parakeet.cpp/build/examples/server/parakeet-server"
+model = "~/models/tdt-0.6b-v3-q8_0.gguf"
+device = "vulkan"                            # "cpu" if VRAM runs short
+extra_args = []
+env = {}
 
 [tts]
-tipo = "qwentts"                             # "qwentts" | "falso"
+type = "qwentts"                             # "qwentts" | "fake"
 url = "http://127.0.0.1:8083"
 
-[tts.servidor]
-binario = "~/qwentts.cpp/build/tts-server"
-modelo = "~/models/qwentts/qwen-talker-0.6b-base-Q8_0.gguf"  # 1.7B: ~/bench/tts/qwen/models/qwen-talker-1.7b-base-Q8_0.gguf
-codec = "~/models/qwentts/qwen-tokenizer-12hz-Q8_0.gguf"     # obligatorio en tts-server
-dispositivo = "vulkan"
-args_extra = ["--lang", "spanish"]
-entorno = {}
+[tts.server]
+binary = "~/qwentts.cpp/build/tts-server"
+model = "~/models/qwentts/qwen-talker-0.6b-base-Q8_0.gguf"  # 1.7B: ~/bench/tts/qwen/models/qwen-talker-1.7b-base-Q8_0.gguf
+codec = "~/models/qwentts/qwen-tokenizer-12hz-Q8_0.gguf"     # required by tts-server
+device = "vulkan"
+extra_args = ["--lang", "spanish"]
+env = {}
 
 [vad]
-tipo = "silero"                              # solo en manos libres
+type = "silero"                              # hands-free only
 
-[turno]
-tipo = "smart_turn"                          # solo en manos libres
+[turn]
+type = "smart_turn"                          # hands-free only
 
-[transporte]
-tipo = "smallwebrtc"
+[transport]
+type = "smallwebrtc"
 
-[agente_delegado]
-tipo = "claude"                              # "claude" | "falso"
-# "suscripcion" (Pro/Max): pide CLAUDE_CODE_OAUTH_TOKEN, de `claude setup-token`.
-# "api_key": pide ANTHROPIC_API_KEY. Solo llega al agente la de la credencial elegida.
-credencial = "suscripcion"
+[delegated_agent]
+type = "claude"                              # "claude" | "fake"
+# "subscription" (Pro/Max): needs CLAUDE_CODE_OAUTH_TOKEN, from `claude setup-token`.
+# "api_key": needs ANTHROPIC_API_KEY. Only the chosen credential reaches the agent.
+credential = "subscription"
 max_turns = 30
 max_budget_usd = 2.0
-# Herramientas o reglas de permiso: "Bash(journalctl:*)" deja usar Bash solo para journalctl.
-herramientas_permitidas = ["Read", "Grep", "Glob", "WebSearch", "WebFetch", "Bash(journalctl:*)", "Bash(ls:*)"]
+# Tools or permission rules: "Bash(journalctl:*)" allows Bash only for journalctl.
+allowed_tools = ["Read", "Grep", "Glob", "WebSearch", "WebFetch", "Bash(journalctl:*)", "Bash(ls:*)"]
 
 [web]
 host = "127.0.0.1"
-puerto = 8000
+port = 8000

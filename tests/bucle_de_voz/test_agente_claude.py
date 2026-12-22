@@ -1,6 +1,6 @@
 """El Agente delegado `claude` dentro del Bucle de voz, de punta a punta.
 
-El Bucle de voz se monta con `[agente_delegado] tipo = "claude"`, con la misma
+El Bucle de voz se monta con `[delegated_agent] tipo = "claude"`, con la misma
 fábrica que en producción. Solo se sustituye el borde con el exterior: el `query`
 del Claude Agent SDK, por un guion que entrega los mismos mensajes y errores que
 el SDK real (sus tipos `ResultMessage` y `ResultError`). No se llama a la API de
@@ -76,12 +76,12 @@ def sdk(monkeypatch) -> SdkConGuion:
 async def voz(config_de_prueba, monkeypatch, sdk):
     """El Bucle de voz con el Agente delegado `claude`, limitado a 7 turnos, 0,5 dólares y `journalctl`."""
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-de-prueba")
-    config_de_prueba.datos["agente_delegado"] = {
-        "tipo": "claude",
-        "credencial": "suscripcion",
+    config_de_prueba.datos["delegated_agent"] = {
+        "type": "claude",
+        "credential": "subscription",
         "max_turns": 7,
         "max_budget_usd": 0.5,
-        "herramientas_permitidas": ["Read", "Grep", "Bash(journalctl:*)"],
+        "allowed_tools": ["Read", "Grep", "Bash(journalctl:*)"],
     }
     async with Costura(config_de_prueba.cargar()) as costura:
         yield costura
@@ -183,7 +183,7 @@ def entorno_del_cli(opciones: ClaudeAgentOptions) -> dict[str, str]:
 @pytest.mark.parametrize(
     ("credencial", "recibe", "no_recibe"),
     [
-        ("suscripcion", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"),
+        ("subscription", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"),
         ("api_key", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"),
     ],
 )
@@ -192,12 +192,12 @@ async def test_claude_recibe_solo_la_credencial_elegida_aunque_el_entorno_tenga_
 ):
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-de-prueba")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-api03-de-prueba")
-    config_de_prueba.datos["agente_delegado"] = {
-        "tipo": "claude",
-        "credencial": credencial,
+    config_de_prueba.datos["delegated_agent"] = {
+        "type": "claude",
+        "credential": credencial,
         "max_turns": 7,
         "max_budget_usd": 0.5,
-        "herramientas_permitidas": ["Read"],
+        "allowed_tools": ["Read"],
     }
     sdk.guion(resultado(result="hecho"))
 

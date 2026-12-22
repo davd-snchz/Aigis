@@ -5,7 +5,7 @@ import json
 from datetime import datetime, timezone
 
 from eclipse.adaptadores.falsos import LlamadaATool
-from eclipse.config import TOKENS_DE_CONTEXTO_POR_DEFECTO
+from eclipse.config import DEFAULT_CONTEXT_TOKENS
 from eclipse.contexto import tokens_estimados
 from eclipse.delegacion import GestorDeDelegaciones, Resultado, crear_agente_delegado
 from eclipse.thresholds import CONTEXT_RESERVED_FOR_RESPONSE
@@ -320,7 +320,7 @@ async def test_estado_tareas_da_cada_delegacion_con_su_estado_y_su_hora_de_inici
 ):
     reloj = _Reloj(datetime(2026, 12, 21, 9, 41, tzinfo=timezone.utc))
     configuracion = config_de_prueba.cargar()
-    agente = crear_agente_delegado(configuracion.agente_delegado)
+    agente = crear_agente_delegado(configuracion.delegated_agent)
     delegaciones = GestorDeDelegaciones(agente, ahora=reloj)
     async with Costura(configuracion, agente=agente, delegaciones=delegaciones) as voz:
         voz.agente.guion += [Resultado(ok=True, texto=RESULTADO)]
@@ -488,7 +488,7 @@ async def test_un_resultado_muy_largo_no_hace_que_el_aviso_ni_estado_tareas_pase
     )
     await voz.esperar(lambda: voz.tts.textos[-1:] == ["Ya está: hay muchos errores."])
 
-    contexto = TOKENS_DE_CONTEXTO_POR_DEFECTO
+    contexto = DEFAULT_CONTEXT_TOKENS
     for peticion in voz.peticiones_llm:
         ocupado = tokens_estimados(peticion["messages"]) + tokens_estimados(peticion["tools"])
         assert ocupado + CONTEXT_RESERVED_FOR_RESPONSE <= contexto
@@ -503,7 +503,7 @@ async def test_la_app_recibe_cuanto_lleva_en_curso_medido_con_el_reloj_del_backe
     # La app no resta su reloj al del backend: cuenta desde lo que este le dice.
     reloj = _Reloj(datetime(2026, 12, 21, 9, 41, tzinfo=timezone.utc))
     configuracion = config_de_prueba.cargar()
-    agente = crear_agente_delegado(configuracion.agente_delegado)
+    agente = crear_agente_delegado(configuracion.delegated_agent)
     delegaciones = GestorDeDelegaciones(agente, ahora=reloj)
     async with Costura(configuracion, agente=agente, delegaciones=delegaciones) as voz:
         voz.agente.segundos = 60

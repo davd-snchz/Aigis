@@ -15,9 +15,9 @@ CONFIG_VERSIONADO = RAIZ / "config.toml"
 def test_el_config_versionado_es_valido_con_la_persona_versionada(instalacion):
     config = tomllib.loads(CONFIG_VERSIONADO.read_text())
     for puerto in ("llm", "stt", "tts"):
-        servidor, de_prueba = config[puerto]["servidor"], instalacion.config[puerto]["servidor"]
-        servidor.update({k: de_prueba[k] for k in ("binario", "modelo", "codec") if k in servidor})
-    config["persona"]["carpeta"] = str(RAIZ / config["persona"]["carpeta"])
+        servidor, de_prueba = config[puerto]["server"], instalacion.config[puerto]["server"]
+        servidor.update({k: de_prueba[k] for k in ("binary", "model", "codec") if k in servidor})
+    config["persona"]["folder"] = str(RAIZ / config["persona"]["folder"])
     instalacion.config = config
 
     salida = instalacion.validar_config()
@@ -29,5 +29,5 @@ def test_el_config_versionado_tiene_todas_las_secciones():
     config = tomllib.loads(CONFIG_VERSIONADO.read_text())
 
     assert {
-        "llm", "stt", "tts", "vad", "turno", "transporte", "agente_delegado", "web", "persona",
+        "llm", "stt", "tts", "vad", "turn", "transport", "delegated_agent", "web", "persona",
     } <= config.keys()

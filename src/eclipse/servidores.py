@@ -15,10 +15,10 @@ import httpx
 
 from eclipse import thresholds
 from eclipse.config import (
-    Configuracion,
+    Config,
     LlmOpenai,
     Persona,
-    PuertoConServidor,
+    ServerPort,
     SttParakeet,
     TtsQwentts,
 )
@@ -37,7 +37,7 @@ INTERVALO_DE_SONDEO_S = 0.1
 class Lanzamiento:
     """Lo necesario para lanzar un servidor y saber cuándo está listo."""
 
-    nombre: PuertoConServidor
+    nombre: ServerPort
     argv: list[str]
     entorno: dict[str, str]
     url: str
@@ -45,11 +45,11 @@ class Lanzamiento:
     """Rutas que deben responder 200 para darlo por listo."""
 
 
-def lanzamientos(configuracion: Configuracion) -> list[Lanzamiento]:
+def lanzamientos(configuracion: Config) -> list[Lanzamiento]:
     """Los servidores que hay que lanzar para Despertar, uno por puerto de modelo real."""
     return [
         _lanzamiento(nombre, puerto)
-        for nombre in PuertoConServidor
+        for nombre in ServerPort
         if isinstance(puerto := getattr(configuracion, nombre), ConServidor)
     ]
 
@@ -69,27 +69,27 @@ PARAKEET_DISPOSITIVO = {"vulkan": "Vulkan0", "cpu": "cpu"}  # entorno PARAKEET_D
 QWENTTS_DISPOSITIVO = {"vulkan": "Vulkan0", "cpu": "CPU"}  # entorno GGML_BACKEND
 
 
-def _lanzamiento(nombre: PuertoConServidor, puerto: ConServidor) -> Lanzamiento:
-    servidor = puerto.servidor
+def _lanzamiento(nombre: ServerPort, puerto: ConServidor) -> Lanzamiento:
+    servidor = puerto.server
     escucha = ["--host", puerto.url.host, "--port", str(puerto.url.port)]
     match puerto:
         case LlmOpenai():
-            argv = ["-m", str(servidor.modelo), *escucha, "-c", str(puerto.contexto), *LLAMA_FIJOS]
-            argv += LLAMA_DISPOSITIVO[servidor.dispositivo]
+            argv = ["-m", str(servidor.model), *escucha, "-c", str(puerto.context), *LLAMA_FIJOS]
+            argv += LLAMA_DISPOSITIVO[servidor.device]
             entorno = {}
             salud = ("/health", "/v1/models")
         case SttParakeet():
-            argv = ["--model", str(servidor.modelo), *escucha]
-            entorno = {"PARAKEET_DEVICE": PARAKEET_DISPOSITIVO[servidor.dispositivo]}
+            argv = ["--model", str(servidor.model), *escucha]
+            entorno = {"PARAKEET_DEVICE": PARAKEET_DISPOSITIVO[servidor.device]}
             salud = ("/health",)  # parakeet-server no tiene /v1/models
         case TtsQwentts():
-            argv = ["--model", str(servidor.modelo), "--codec", str(servidor.codec), *escucha]
-            entorno = {"GGML_BACKEND": QWENTTS_DISPOSITIVO[servidor.dispositivo]}
+            argv = ["--model", str(servidor.model), "--codec", str(servidor.codec), *escucha]
+            entorno = {"GGML_BACKEND": QWENTTS_DISPOSITIVO[servidor.device]}
             salud = ("/health", "/v1/models")
     return Lanzamiento(
         nombre=nombre,
-        argv=[str(servidor.binario), *argv, *servidor.args_extra],
-        entorno=entorno | servidor.entorno,
+        argv=[str(servidor.binary), *argv, *servidor.extra_args],
+        entorno=entorno | servidor.env,
         url=str(puerto.url).rstrip("/"),
         salud=salud,
     )
@@ -175,8 +175,8 @@ async def registrar_voz(tts: TtsQwentts, persona: Persona) -> None:
     """Registra en tts-server la voz de la Persona. El registro vive solo en su memoria."""
     voz = {
         "name": VOZ_PERSONA,
-        "ref_text": persona.transcripcion_referencia.read_text().strip(),
-        "wav_b64": base64.b64encode(persona.audio_referencia.read_bytes()).decode(),
+        "ref_text": persona.reference_transcript.read_text().strip(),
+        "wav_b64": base64.b64encode(persona.reference_audio.read_bytes()).decode(),
     }
     async with httpx.AsyncClient(base_url=str(tts.url), timeout=60) as cliente:
         respuesta = await cliente.post("/v1/audio/voices", json=voz)

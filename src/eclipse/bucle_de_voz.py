@@ -100,7 +100,7 @@ FRECUENCIA_ENTRADA = 16000
 FRECUENCIA_SALIDA = 24000
 """La de qwentts.cpp."""
 
-AlCaer = Callable[[cfg.PuertoConServidor, str], None]
+AlCaer = Callable[[cfg.ServerPort, str], None]
 """`al_caer(puerto, motivo)`: el servidor de `puerto` no contesta."""
 
 
@@ -148,7 +148,7 @@ class BucleDeVoz:
 
 
 def montar_bucle_de_voz(
-    configuracion: cfg.Configuracion,
+    configuracion: cfg.Config,
     transporte: BaseTransport,
     *,
     delegaciones: GestorDeDelegaciones,
@@ -170,15 +170,15 @@ def montar_bucle_de_voz(
     """
     contexto = contexto if contexto is not None else LLMContext()
     modo = ModoDeEscucha()
-    def caida(puerto: cfg.PuertoConServidor) -> Callable[[str], None] | None:
+    def caida(puerto: cfg.ServerPort) -> Callable[[str], None] | None:
         return (lambda motivo: al_caer(puerto, motivo)) if al_caer else None
 
-    stt = _crear_stt(configuracion.stt, caida(cfg.PuertoConServidor.STT))
-    llm = _crear_llm(configuracion.llm, configuracion.system_prompt, caida(cfg.PuertoConServidor.LLM))
-    tts = _crear_tts(configuracion.tts, caida(cfg.PuertoConServidor.TTS))
+    stt = _crear_stt(configuracion.stt, caida(cfg.ServerPort.STT))
+    llm = _crear_llm(configuracion.llm, configuracion.system_prompt, caida(cfg.ServerPort.LLM))
+    tts = _crear_tts(configuracion.tts, caida(cfg.ServerPort.TTS))
     delegaciones.instalar(llm, contexto)
     vad = _crear_vad(configuracion.vad)
-    detector_de_turno = _crear_detector_de_turno(configuracion.turno)
+    detector_de_turno = _crear_detector_de_turno(configuracion.turn)
     inicio = InicioDelTurno(modo)
     usuario, asistente = LLMContextAggregatorPair(
         contexto,
@@ -226,7 +226,7 @@ def montar_bucle_de_voz(
             usuario,
             UnionDeTurnos(),
             RecorteDelContexto(
-                system_prompt=configuracion.system_prompt, contexto=configuracion.llm.contexto
+                system_prompt=configuracion.system_prompt, contexto=configuracion.llm.context
             ),
             llm,
             estado,
@@ -286,7 +286,7 @@ def desglose_de_latencia(desglose: LatencyBreakdown) -> str:
 
 def _crear_stt(stt: cfg.Stt, al_agotar_plazo: Callable[[str], None] | None) -> STTService:
     match stt:
-        case cfg.Falso():
+        case cfg.Fake():
             return SttFalso()
         case cfg.SttParakeet():
             return parakeet.SttParakeet(url=str(stt.url), al_agotar_plazo=al_agotar_plazo)
@@ -297,7 +297,7 @@ def _crear_llm(
     llm: cfg.Llm, system_prompt: str, al_agotar_plazo: Callable[[str], None] | None
 ) -> LLMService:
     match llm:
-        case cfg.Falso():
+        case cfg.Fake():
             return LlmFalso(system_instruction=system_prompt)
         case cfg.LlmOpenai():
             return LlmLocal(
@@ -308,7 +308,7 @@ def _crear_llm(
 
 def _crear_tts(tts: cfg.Tts, al_agotar_plazo: Callable[[str], None] | None) -> TTSService:
     match tts:
-        case cfg.Falso():
+        case cfg.Fake():
             return TtsFalso()
         case cfg.TtsQwentts():
             return qwentts.TtsQwentts(url=str(tts.url), al_agotar_plazo=al_agotar_plazo)
@@ -317,18 +317,18 @@ def _crear_tts(tts: cfg.Tts, al_agotar_plazo: Callable[[str], None] | None) -> T
 
 def _crear_vad(vad: cfg.Vad) -> VADAnalyzer:
     match vad:
-        case cfg.Falso():
+        case cfg.Fake():
             return VadFalso()
         case cfg.VadSilero():
             return SileroVADAnalyzer(params=VADParams(confidence=VAD_THRESHOLD))
     assert_never(vad)
 
 
-def _crear_detector_de_turno(turno: cfg.Turno) -> BaseTurnAnalyzer:
+def _crear_detector_de_turno(turno: cfg.Turn) -> BaseTurnAnalyzer:
     match turno:
-        case cfg.Falso():
+        case cfg.Fake():
             return DetectorDeTurnoFalso()
-        case cfg.TurnoSmartTurn():
+        case cfg.TurnSmartTurn():
             # Smart Turn v3.2 en ONNX Runtime, en la CPU: sin torch.
             return LocalSmartTurnAnalyzerV3()
     assert_never(turno)

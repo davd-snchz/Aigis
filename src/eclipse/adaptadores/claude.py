@@ -38,7 +38,7 @@ class AgenteClaude:
 
     nombre = "Claude"
 
-    def __init__(self, config: cfg.AgenteClaude):
+    def __init__(self, config: cfg.ClaudeAgent):
         self._config = config
 
     async def ejecutar(self, encargo: str) -> Resultado:
@@ -50,7 +50,7 @@ class AgenteClaude:
                     final = mensaje
                 limite_agotado |= _es_limite_agotado(mensaje)
         except ResultError as error:
-            if limite_agotado and self._config.credencial == "suscripcion":
+            if limite_agotado and self._config.credential == "subscription":
                 return Resultado(ok=False, texto="Se ha agotado el límite de tu suscripción de Claude.")
             return self._fallo(error)
         if final is None:
@@ -85,12 +85,12 @@ class AgenteClaude:
         """
         return {
             variable: ""
-            for credencial, variable in cfg.VARIABLE_DE_LA_CREDENCIAL.items()
-            if credencial != self._config.credencial
+            for credencial, variable in cfg.CREDENTIAL_VARIABLE.items()
+            if credencial != self._config.credential
         }
 
     def _opciones(self) -> ClaudeAgentOptions:
-        reglas = self._config.herramientas_permitidas
+        reglas = self._config.allowed_tools
         return ClaudeAgentOptions(
             env=self._sin_la_otra_credencial(),
             # Desde el home del usuario: «mi carpeta de código» se encuentra sin dar la ruta.

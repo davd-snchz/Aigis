@@ -13,10 +13,10 @@ from tests.backend.cli import ejecutar_cli, lanzar_cli
 @asynccontextmanager
 async def servir(instalacion):
     instalacion.con_puertos_libres()
-    instalacion.config["agente_delegado"] = {"tipo": "falso"}
+    instalacion.config["delegated_agent"] = {"type": "fake"}
     config = instalacion.escribir_config()
     proceso = lanzar_cli("--config", str(config), "servir", entorno=instalacion.entorno)
-    url = f"http://127.0.0.1:{instalacion.config['web']['puerto']}"
+    url = f"http://127.0.0.1:{instalacion.config['web']['port']}"
 
     async def estado() -> str | None:
         try:

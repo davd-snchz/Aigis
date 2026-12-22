@@ -18,7 +18,7 @@ PLAZO_S = 2
 
 
 def url_del_backend(web: Web) -> str:
-    return f"http://{web.host}:{web.puerto}"
+    return f"http://{web.host}:{web.port}"
 
 
 def pulsar(url: str) -> bool:

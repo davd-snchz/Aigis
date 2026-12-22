@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 import tomli_w
 
-from eclipse.config import Configuracion, cargar
+from eclipse.config import Config, load
 from tests.bucle_de_voz.costura import Costura
 
 
@@ -22,17 +22,17 @@ class ConfigDePrueba:
         self.raiz = raiz
         self.prompt = "Eres {nombre}, una asistente de voz."
         self.datos = {
-            "nombre_producto": "Producto",
-            "persona": {"carpeta": "persona"},
-            "llm": {"tipo": "falso"},
-            "stt": {"tipo": "falso"},
-            "tts": {"tipo": "falso"},
-            "vad": {"tipo": "falso"},
-            "turno": {"tipo": "falso"},
-            "agente_delegado": {"tipo": "falso"},
+            "product_name": "Producto",
+            "persona": {"folder": "persona"},
+            "llm": {"type": "fake"},
+            "stt": {"type": "fake"},
+            "tts": {"type": "fake"},
+            "vad": {"type": "fake"},
+            "turn": {"type": "fake"},
+            "delegated_agent": {"type": "fake"},
         }
 
-    def cargar(self) -> Configuracion:
+    def cargar(self) -> Config:
         persona = self.raiz / "persona"
         persona.mkdir(exist_ok=True)
         (persona / "prompt.txt").write_text(self.prompt)
@@ -40,7 +40,7 @@ class ConfigDePrueba:
         (persona / "referencia.txt").write_text("Hola, ¿qué tal?")
         ruta = self.raiz / "config.toml"
         ruta.write_bytes(tomli_w.dumps(self.datos).encode())
-        return cargar(ruta)
+        return load(ruta)
 
 
 @pytest.fixture

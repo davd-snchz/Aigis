@@ -25,8 +25,8 @@ async def turno(instalacion, backend):
 
 
 async def test_al_soltar_el_cliente_recibe_la_frase_transcrita(instalacion):
-    instalacion.config["llm"] = {"tipo": "falso"}
-    instalacion.config["tts"] = {"tipo": "falso"}
+    instalacion.config["llm"] = {"type": "fake"}
+    instalacion.config["tts"] = {"type": "fake"}
     instalacion.crear_fichero("control/parakeet-server.texto", "hola qué tal")
     async with backend_en_marcha(instalacion) as backend:
         dispositivo = await turno(instalacion, backend)

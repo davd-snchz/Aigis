@@ -17,7 +17,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--config",
         type=Path,
-        default=config.RUTA_POR_DEFECTO,
+        default=config.DEFAULT_PATH,
         help="ruta del fichero de configuración (por defecto: %(default)s)",
     )
     ordenes = parser.add_subparsers(required=True, metavar="orden")
@@ -52,12 +52,12 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _cargar(ruta: Path) -> config.Configuracion | None:
+def _cargar(ruta: Path) -> config.Config | None:
     try:
-        return config.cargar(ruta)
-    except config.ConfiguracionInvalida as error:
+        return config.load(ruta)
+    except config.InvalidConfig as error:
         print(f"Configuración no válida: {ruta}", file=sys.stderr)
-        for linea in error.errores:
+        for linea in error.errors:
             print(f"  - {linea}", file=sys.stderr)
         return None
 
@@ -69,7 +69,7 @@ def _servir(args: argparse.Namespace) -> int:
 
     from eclipse.web import crear_app
 
-    uvicorn.run(crear_app(cfg), host=cfg.web.host, port=cfg.web.puerto)
+    uvicorn.run(crear_app(cfg), host=cfg.web.host, port=cfg.web.port)
     return 0
 
 
@@ -78,7 +78,7 @@ def _dormir(args: argparse.Namespace) -> int:
         return 1
     import httpx
 
-    url = f"http://{cfg.web.host}:{cfg.web.puerto}/api/dormir"
+    url = f"http://{cfg.web.host}:{cfg.web.port}/api/dormir"
     try:
         respuesta = httpx.post(url, timeout=30)
         respuesta.raise_for_status()
@@ -91,10 +91,10 @@ def _dormir(args: argparse.Namespace) -> int:
 
 def _cargar_web(ruta: Path) -> config.Web | None:
     try:
-        return config.cargar_web(ruta)
-    except config.ConfiguracionInvalida as error:
+        return config.load_web(ruta)
+    except config.InvalidConfig as error:
         print(f"Configuración no válida: {ruta}", file=sys.stderr)
-        for linea in error.errores:
+        for linea in error.errors:
             print(f"  - {linea}", file=sys.stderr)
         return None
 
