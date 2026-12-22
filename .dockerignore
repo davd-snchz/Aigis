@@ -1,0 +1,16 @@
+# Solo entra en la imagen lo que hace falta para construir el backend y el cliente.
+**/.git
+**/node_modules
+**/__pycache__
+.venv
+.pytest_cache
+.claude
+.github
+cliente/dist
+modelos
+tests
+*.env
+.env*
+historial_conversacion.md
+transcripcion_aigis.md
+TODOs.txt
