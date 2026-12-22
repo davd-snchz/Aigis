@@ -1,11 +1,11 @@
 # Glosario
 
 **Eclipse**
-Nombre definitivo del producto: el asistente de voz local en su conjunto. Sustituye a **Aigis** en la fase final de branding.
+Nombre definitivo del producto: el asistente de voz local en su conjunto. Sustituyó a **Aigis** en el rebranding (#48): es el `nombre_producto`, el paquete y el CLI (`eclipse`).
 _Evitar_: usarlo como nombre de la personalidad del asistente.
 
 **Aigis**
-Nombre de trabajo provisional del producto (repo, paquete, docs) hasta el rebranding a **Eclipse**. La **Persona** se presenta con este nombre hasta entonces; ya no es el personaje de ficción del prototipo.
+Nombre de trabajo provisional del producto hasta el rebranding a **Eclipse** (#48). Solo lo conservan el repo (`davd-snchz/Aigis`), su carpeta y los documentos históricos; la **Persona** ya se presenta como Eclipse. No es el personaje de ficción del prototipo.
 
 **Persona**
 Personalidad y voz del asistente: system prompt + voz de referencia que clona el TTS. Independiente del nombre del producto. No tiene nombre propio: se presenta con el nombre del producto.

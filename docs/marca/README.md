@@ -11,7 +11,7 @@ submódulo y actualiza el enlace en el mismo commit; no copies ficheros a este r
 
 ## Qué hay en cada fichero
 
-| Fichero | Contenido | Para qué sirve en Aigis |
+| Fichero | Contenido | Para qué sirve en Eclipse |
 |---|---|---|
 | `vision.md` | El mito (Luna = luz prestada, Sol = luz propia, eclipse), la audiencia, la dirección visual, la textura («textured day») y el movimiento del cursor «Orbit». | La app y la Persona |
 | `voice.md` | El tono: limpio, elevado y con perspectiva. Vocabulario que se usa y que se evita, con ejemplos. **Está escrito en inglés.** | La Persona |
