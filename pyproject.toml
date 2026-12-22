@@ -1,7 +1,7 @@
 [project]
 name = "Eclipse"
 version = "0.1.0"
-description = "Asistente de voz local en español"
+description = "A local voice assistant in Spanish"
 readme = "README.md"
 authors = [
     { name = "david", email = "davidsanchezpalomino200603@gmail.com" }

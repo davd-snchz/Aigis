@@ -1,4 +1,4 @@
-# Solo entra en la imagen lo que hace falta para construir el backend y el cliente.
+# Only what is needed to build the backend and the client goes into the image.
 **/.git
 **/node_modules
 **/__pycache__

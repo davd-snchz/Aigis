@@ -1,11 +1,11 @@
-# Imagen del backend de Eclipse con el cliente web ya construido.
+# The image of Eclipse's backend with the web client already built.
 #
-# Los servidores de modelos (llama-server, parakeet-server, tts-server) y los modelos no
-# entran en la imagen: se montan de solo lectura desde el host en sus mismas rutas (ver
-# compose.yaml). Están compilados en Arch contra su glibc y sus RUNPATH son absolutos, así
-# que la imagen es Arch, para que sus bibliotecas se resuelvan igual que en el host.
+# The model servers (llama-server, parakeet-server, tts-server) and the models don't go
+# into the image: they are mounted read-only from the host at the same paths (see
+# compose.yaml). They are built on Arch against its glibc and their RUNPATHs are absolute,
+# so the image is Arch, for their libraries to resolve as on the host.
 
-# --- Cliente: `npm ci && npm run build` en client/ (necesita la marca del submódulo) ---
+# --- Client: `npm ci && npm run build` in client/ (it needs the brand from the submodule) ---
 FROM node:22-bookworm-slim AS client
 WORKDIR /src/client
 COPY client/package.json client/package-lock.json ./
@@ -17,7 +17,7 @@ RUN npm run build
 # --- Backend ---
 FROM archlinux:latest
 
-# Vulkan con RADV (dGPU AMD) y las bibliotecas que piden los binarios del host
+# Vulkan with RADV (AMD dGPU) and the libraries the host's binaries ask for
 # (`ldd`: libvulkan, libgomp, libssl.so.3/libcrypto.so.3, brotli, zstd, zlib).
 RUN pacman -Syu --noconfirm --needed \
         vulkan-radeon vulkan-icd-loader vulkan-mesa-implicit-layers \
@@ -26,7 +26,7 @@ RUN pacman -Syu --noconfirm --needed \
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
-# Python gestionado por uv (el de .python-version), fuera de HOME y legible por cualquiera.
+# Python managed by uv (the one in .python-version), outside HOME and readable by anyone.
 ENV UV_PYTHON_INSTALL_DIR=/opt/uv-python \
     UV_LINK_MODE=copy \
     UV_COMPILE_BYTECODE=1 \
@@ -34,9 +34,9 @@ ENV UV_PYTHON_INSTALL_DIR=/opt/uv-python \
 
 WORKDIR /app
 
-# Dependencias primero, para que la capa sobreviva a cambios en el código.
-# --no-config: ignora cualquier uv.toml del contexto, y con él .python-version, así que la
-# versión de Python se pasa a mano. Sin extras: ni torch ni ROCm.
+# Dependencies first, so the layer survives code changes.
+# --no-config: ignores any uv.toml in the context, and with it .python-version, so the
+# Python version is passed by hand. No extras: neither torch nor ROCm.
 COPY pyproject.toml uv.lock .python-version README.md ./
 RUN uv sync --frozen --no-config --no-dev --no-install-project --python "$(cat .python-version)"
 

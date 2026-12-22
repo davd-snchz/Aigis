@@ -1,9 +1,9 @@
-# Eclipse en un contenedor: `docker compose up -d`. Instrucciones en deploy/README.md.
+# Eclipse in a container: `docker compose up -d`. Instructions in deploy/README.md.
 #
-# Se interpola con el entorno de quien lanza `docker compose` (HOME) y con `.env`
-# (ECLIPSE_UID, ECLIPSE_GID, ECLIPSE_RENDER_GID, ECLIPSE_JOURNAL_GID, opcionales).
+# It is interpolated with the environment of whoever runs `docker compose` (HOME) and
+# with `.env` (ECLIPSE_UID, ECLIPSE_GID, ECLIPSE_RENDER_GID, ECLIPSE_JOURNAL_GID, optional).
 
-# El proyecto se llama como el producto, no como la carpeta del repo.
+# The project is named after the product, not after the repo's folder.
 name: eclipse
 
 services:
@@ -11,55 +11,55 @@ services:
     build: .
     image: eclipse:local
     container_name: eclipse
-    # Arranca con el demonio de Docker tras reiniciar el PC (salvo que lo pararas tú).
+    # Starts with the Docker daemon after the PC reboots (unless you stopped it).
     restart: unless-stopped
-    # tini como PID 1: reenvía SIGTERM al backend y recoge huérfanos. Los servidores de
-    # modelos mueren con el backend por PR_SET_PDEATHSIG, y con él el contenedor.
+    # tini as PID 1: it forwards SIGTERM to the backend and reaps orphans. The model
+    # servers die with the backend through PR_SET_PDEATHSIG, and the container with it.
     init: true
-    # El tiempo de descargar los modelos al parar (SIGTERM y, a los 5 s, SIGKILL a cada servidor).
+    # Time to unload the models on stop (SIGTERM and, after 5 s, SIGKILL to each server).
     stop_grace_period: 30s
-    # Red del host: el backend sigue en 127.0.0.1:8000 (para `tailscale serve`) y el
-    # audio WebRTC (UDP en puertos efímeros) va directo por la IP 100.x de la tailnet,
-    # sin STUN ni TURN. Los servidores de modelos escuchan en 127.0.0.1:8081-8083 del host.
+    # Host network: the backend stays on 127.0.0.1:8000 (for `tailscale serve`) and the
+    # WebRTC audio (UDP on ephemeral ports) goes straight over the tailnet's 100.x IP,
+    # without STUN or TURN. The model servers listen on the host's 127.0.0.1:8081-8083.
     network_mode: host
-    # El usuario del host: los montajes son suyos.
+    # The host's user: the mounts belong to them.
     user: "${ECLIPSE_UID:-1000}:${ECLIPSE_GID:-1000}"
-    # GPU por Vulkan (RADV). /dev/kfd no hace falta: es de ROCm.
+    # GPU through Vulkan (RADV). /dev/kfd isn't needed: it is ROCm's.
     devices:
       - /dev/dri:/dev/dri
-    # El grupo `render` del host (`getent group render`), por si sus nodos no son 0666.
+    # The host's `render` group (`getent group render`), in case its nodes aren't 0666.
     group_add:
       - "${ECLIPSE_RENDER_GID:-987}"
-      # El grupo `systemd-journal` del host (`getent group systemd-journal`): el Agente
-      # delegado lee el journal del sistema con `journalctl`.
+      # The host's `systemd-journal` group (`getent group systemd-journal`): the Delegated
+      # agent reads the system journal with `journalctl`.
       - "${ECLIPSE_JOURNAL_GID:-981}"
-    # Secretos (CLAUDE_CODE_OAUTH_TOKEN o ANTHROPIC_API_KEY, según `credencial`): solo en
-    # tiempo de ejecución, nunca en la imagen.
+    # Secrets (CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY, depending on `credential`):
+    # only at runtime, never in the image.
     env_file: .env
     environment:
-      # El mismo HOME que en el host, para que los `~/...` de config.toml apunten a los montajes.
+      # The same HOME as on the host, so the `~/...` of config.toml point at the mounts.
       HOME: ${HOME}
-    # HOME escribible y efímero (lo usa Claude Code, el Agente delegado). Los montajes
-    # de abajo quedan encima.
+    # A writable, ephemeral HOME (Claude Code, the Delegated agent, uses it). The mounts
+    # below sit on top of it.
     tmpfs:
       - ${HOME}:uid=${ECLIPSE_UID:-1000},gid=${ECLIPSE_GID:-1000},mode=0700
     volumes:
-      # Configuración y Persona del repo: se editan sin reconstruir (pero sí reiniciando).
+      # The repo's configuration and Persona: edited without rebuilding (but restarting).
       - ./config.toml:/app/config.toml:ro
       - ./persona:/app/persona:ro
-      # Binarios y modelos de config.toml, en sus mismas rutas (los RUNPATH son absolutos).
-      # Si config.toml apunta a otra ruta (p. ej. el TTS 1.7B en ~/bench/tts), añádela aquí.
+      # The binaries and models of config.toml, at the same paths (the RUNPATHs are absolute).
+      # If config.toml points at another path (e.g. the 1.7B TTS in ~/bench/tts), add it here.
       - ${HOME}/llama.cpp/build:${HOME}/llama.cpp/build:ro
       - ${HOME}/bench/parakeet.cpp/build:${HOME}/bench/parakeet.cpp/build:ro
       - ${HOME}/qwentts.cpp/build:${HOME}/qwentts.cpp/build:ro
       - ${HOME}/models:${HOME}/models:ro
-      # El journal del host, para el `journalctl` del Agente delegado (`Bash(journalctl:*)`).
-      # Con el machine-id del host, journalctl lo lee como el journal local.
+      # The host's journal, for the Delegated agent's `journalctl` (`Bash(journalctl:*)`).
+      # With the host's machine-id, journalctl reads it as the local journal.
       - /var/log/journal:/var/log/journal:ro
       - /etc/machine-id:/etc/machine-id:ro
-      # Los proyectos del host, solo lectura, para que el Agente delegado lea y revise código.
+      # The host's projects, read-only, so the Delegated agent can read and review code.
       - ${HOME}/codes:${HOME}/codes:ro
-    # Logs a journald: `journalctl -t eclipse -f` (o `docker compose logs -f`).
+    # Logs to journald: `journalctl -t eclipse -f` (or `docker compose logs -f`).
     logging:
       driver: journald
       options:
