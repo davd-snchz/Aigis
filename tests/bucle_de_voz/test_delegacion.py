@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from eclipse.adapters.fakes import ToolCall
 from eclipse.config import DEFAULT_CONTEXT_TOKENS
-from eclipse.context import tokens_estimados
+from eclipse.context import estimated_tokens
 from eclipse.delegation import DelegationManager, Result, create_delegated_agent
 from eclipse.thresholds import CONTEXT_RESERVED_FOR_RESPONSE
 from tests.bucle_de_voz.costura import Costura
@@ -490,7 +490,7 @@ async def test_un_resultado_muy_largo_no_hace_que_el_aviso_ni_estado_tareas_pase
 
     contexto = DEFAULT_CONTEXT_TOKENS
     for peticion in voz.peticiones_llm:
-        ocupado = tokens_estimados(peticion["messages"]) + tokens_estimados(peticion["tools"])
+        ocupado = estimated_tokens(peticion["messages"]) + estimated_tokens(peticion["tools"])
         assert ocupado + CONTEXT_RESERVED_FOR_RESPONSE <= contexto
     # El LLM lee el principio del Result; el texto completo llega a la app.
     [peticion] = _peticiones_de_aviso(voz)

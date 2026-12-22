@@ -14,7 +14,7 @@ async def test_el_turno_en_curso_no_se_reanuda_y_el_historial_guarda_solo_lo_dic
     await voz.esperar(lambda: "hablando" in voz.estados)
     await voz.durante(0.6)  # «Primera frase.» ya ha sonado (0,4 s)
 
-    await voz.bucle.perder_turno()
+    await voz.bucle.lose_turn()
     await voz.esperar(lambda: voz.estados[-1] == "reposo")
     await voz.durante(0.5)
 

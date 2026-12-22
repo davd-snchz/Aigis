@@ -1,8 +1,8 @@
-"""Recorte del contexto: el historial cabe siempre en el contexto del LLM.
+"""Context trimming: the history always fits in the LLM's context.
 
-El historial es el contexto de Pipecat (`LLMContext`). Antes de cada petición al
-LLM se descartan los Turnos más antiguos hasta que el system prompt, el historial
-y la reserva para la respuesta caben en los tokens de contexto del LLM.
+The history is Pipecat's context (`LLMContext`). Before each request to the LLM
+the oldest Turns are dropped until the system prompt, the history and the
+reserve for the response fit in the LLM's context tokens.
 """
 
 import json
@@ -20,112 +20,111 @@ from eclipse.protocol import merge_message
 from eclipse.thresholds import CHARS_PER_TOKEN, CONTEXT_RESERVED_FOR_RESPONSE
 
 
-def tokens_estimados(mensajes: list[LLMContextMessage]) -> int:
-    """Tokens que ocupan los mensajes, estimados por lo largo de su JSON.
+def estimated_tokens(messages: list[LLMContextMessage]) -> int:
+    """Tokens the messages take up, estimated from the length of their JSON.
 
-    Cuenta el texto, los roles, las tool calls y la estructura de cada mensaje.
+    It counts the text, the roles, the tool calls and the structure of each message.
     """
     return sum(
         math.ceil(len(json.dumps(m, ensure_ascii=False, default=str)) / CHARS_PER_TOKEN)
-        for m in mensajes
+        for m in messages
     )
 
 
-class RecorteDelContexto(FrameProcessor):
-    """Va justo antes del LLM y recorta el historial que le llega.
+class ContextTrimming(FrameProcessor):
+    """Sits right before the LLM and trims the history that reaches it.
 
-    Descarta Turnos enteros, empezando por los más antiguos. El system prompt no
-    está en el historial (lo añade el LLM), pero cuenta para el límite, y
-    también las definiciones de las tools. El Turno más reciente no se descarta
-    nunca: sin él no hay nada que responder.
+    It drops whole Turns, starting with the oldest. The system prompt is not in
+    the history (the LLM adds it), but it counts towards the limit, and so do
+    the tool definitions. The most recent Turn is never dropped: without it
+    there is nothing to answer.
     """
 
-    def __init__(self, *, system_prompt: str, contexto: int):
+    def __init__(self, *, system_prompt: str, context: int):
         super().__init__()
         system = {"role": "system", "content": system_prompt}
-        self._presupuesto = (
-            contexto - CONTEXT_RESERVED_FOR_RESPONSE - tokens_estimados([system])
-        )
+        self._budget = context - CONTEXT_RESERVED_FOR_RESPONSE - estimated_tokens([system])
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
         if isinstance(frame, LLMContextFrame) and direction == FrameDirection.DOWNSTREAM:
-            presupuesto = self._presupuesto - _tokens_de_las_tools(frame.context.tools)
-            frame.context.transform_messages(partial(_recortar, presupuesto=presupuesto))
+            budget = self._budget - _tool_tokens(frame.context.tools)
+            frame.context.transform_messages(partial(_trim, budget=budget))
         await self.push_frame(frame, direction)
 
 
-def _recortar(mensajes: list[LLMContextMessage], *, presupuesto: int) -> list[LLMContextMessage]:
-    bloques = _por_turnos(mensajes)
-    while len(bloques) > 1 and tokens_estimados(_juntar(bloques)) > presupuesto:
-        bloques.pop(0)
-    return _juntar(bloques)
+def _trim(messages: list[LLMContextMessage], *, budget: int) -> list[LLMContextMessage]:
+    blocks = _by_turn(messages)
+    while len(blocks) > 1 and estimated_tokens(_join(blocks)) > budget:
+        blocks.pop(0)
+    return _join(blocks)
 
 
-def _tokens_de_las_tools(tools: object) -> int:
-    """Tokens de las definiciones de las tools, que van en cada petición."""
+def _tool_tokens(tools: object) -> int:
+    """Tokens of the tool definitions, which go in every request."""
     if not isinstance(tools, ToolsSchema):
         return 0
-    return tokens_estimados(
+    return estimated_tokens(
         [{"type": "function", "function": t.to_default_dict()} for t in tools.standard_tools]
     )
 
 
-class UnionDeTurnos(FrameProcessor):
-    """Va antes del LLM y funde en uno los Turnos del usuario seguidos.
+class TurnMerge(FrameProcessor):
+    """Sits before the LLM and merges consecutive user Turns into one.
 
-    Si el usuario interrumpe mientras el asistente piensa, la respuesta se
-    descarta sin rastro y el historial queda con dos Turnos del usuario seguidos:
-    lo nuevo completa lo anterior, así que se envían como un único mensaje.
+    If the user interrupts while the assistant is thinking, the response is
+    discarded without a trace and the history is left with two user Turns in a
+    row: the new one completes the previous one, so they are sent as a single
+    message.
     """
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
         if isinstance(frame, LLMContextFrame) and direction == FrameDirection.DOWNSTREAM:
-            antes = len(frame.context.get_messages())
-            frame.context.transform_messages(unir_turnos_del_usuario)
-            mensajes = frame.context.get_messages()
-            if len(mensajes) < antes:
+            before = len(frame.context.get_messages())
+            frame.context.transform_messages(merge_user_turns)
+            messages = frame.context.get_messages()
+            if len(messages) < before:
                 await self.push_frame(
-                    RTVIServerMessageFrame(data=merge_message(mensajes[-1]["content"]))
+                    RTVIServerMessageFrame(data=merge_message(messages[-1]["content"]))
                 )
         await self.push_frame(frame, direction)
 
 
-def unir_turnos_del_usuario(mensajes: list[LLMContextMessage]) -> list[LLMContextMessage]:
-    unidos: list[LLMContextMessage] = []
-    for mensaje in mensajes:
-        if unidos and _es_texto_del_usuario(mensaje) and _es_texto_del_usuario(unidos[-1]):
-            anterior = unidos[-1]["content"].rstrip()
-            unidos[-1] = {"role": "user", "content": f"{anterior} {mensaje['content'].lstrip()}"}
+def merge_user_turns(messages: list[LLMContextMessage]) -> list[LLMContextMessage]:
+    merged: list[LLMContextMessage] = []
+    for message in messages:
+        if merged and _is_user_text(message) and _is_user_text(merged[-1]):
+            previous = merged[-1]["content"].rstrip()
+            merged[-1] = {"role": "user", "content": f"{previous} {message['content'].lstrip()}"}
         else:
-            unidos.append(mensaje)
-    return unidos
+            merged.append(message)
+    return merged
 
 
-def _es_texto_del_usuario(mensaje: LLMContextMessage) -> bool:
+def _is_user_text(message: LLMContextMessage) -> bool:
     return (
-        isinstance(mensaje, dict)
-        and mensaje.get("role") == "user"
-        and isinstance(mensaje.get("content"), str)
+        isinstance(message, dict)
+        and message.get("role") == "user"
+        and isinstance(message.get("content"), str)
     )
 
 
-def _por_turnos(mensajes: list[LLMContextMessage]) -> list[list[LLMContextMessage]]:
-    """Agrupa el historial en bloques que empiezan en un Turno del usuario.
+def _by_turn(messages: list[LLMContextMessage]) -> list[list[LLMContextMessage]]:
+    """Groups the history into blocks that start with a user Turn.
 
-    Cada bloque lleva el Turno del usuario y todo lo que vino después hasta el
-    siguiente: la respuesta del asistente, sus tool calls y los resultados.
-    Descartar bloques enteros no deja nunca un Turno partido ni una tool call sin
-    su resultado, y el historial que queda empieza siempre por el usuario.
+    Each block carries the user's Turn and everything that came after it until
+    the next one: the assistant's response, its tool calls and the results.
+    Dropping whole blocks never leaves a split Turn or a tool call without its
+    result, and the remaining history always starts with the user.
     """
-    bloques: list[list[LLMContextMessage]] = []
-    for mensaje in mensajes:
-        if not bloques or (isinstance(mensaje, dict) and mensaje.get("role") == "user"):
-            bloques.append([])
-        bloques[-1].append(mensaje)
-    return bloques
+    blocks: list[list[LLMContextMessage]] = []
+    for message in messages:
+        if not blocks or (isinstance(message, dict) and message.get("role") == "user"):
+            blocks.append([])
+        blocks[-1].append(message)
+    return blocks
 
 
-def _juntar(bloques: list[list[LLMContextMessage]]) -> list[LLMContextMessage]:
-    return [mensaje for bloque in bloques for mensaje in bloque]
+def _join(blocks: list[list[LLMContextMessage]]) -> list[LLMContextMessage]:
+    return [message for block in blocks for message in block]

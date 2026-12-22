@@ -1,23 +1,23 @@
-"""Fábrica del Bucle de voz: monta la pipeline de Pipecat desde la configuración.
+"""The Voice loop factory: builds the Pipecat pipeline from the configuration.
 
-Es la misma fábrica en producción y en los tests (costura 1): solo cambia el
-transporte que se le pasa y el `tipo` de cada puerto en la configuración.
+It is the same factory in production and in the tests (seam 1): only the
+transport passed to it and the `type` of each port in the configuration change.
 
-    transporte.input()
-    → PuertaDeVoz            sin modelos listos (Dormido, despertando…) se descarta la voz
-    → DetectorDeVoz          modo (client-message RTVI); en manos libres, Silero → frames de Turno y de voz
-    → ControlPushToTalk      pulsar/soltar (client-message RTVI) → frames de Turno y de voz
-    → ControlCallar          callar (client-message RTVI) → Interrupción
+    transport.input()
+    → VoiceGate              without the models ready (Asleep, waking…) the voice is dropped
+    → VoiceDetector          mode (RTVI client-message); in hands-free, Silero → Turn and voice frames
+    → PushToTalkControl      press/release (RTVI client-message) → Turn and voice frames
+    → HushControl            hush (RTVI client-message) → Interruption
     → stt
-    → agregador del usuario  escribe el Turno del usuario en el contexto
-    → UnionDeTurnos          funde el Turno del usuario con el anterior si no hubo respuesta
-    → RecorteDelContexto     descarta los Turnos más antiguos para caber en el contexto del LLM
+    → user aggregator        writes the user's Turn to the context
+    → TurnMerge              merges the user's Turn with the previous one if there was no response
+    → ContextTrimming        drops the oldest Turns to fit in the LLM's context
     → llm
-    → EstadoDelAsistente     escuchando / pensando / hablando / reposo → server-message RTVI
-    → Anunciador             en Reposo, dice un aviso de Delegación; eventos de Delegación → RTVI
+    → AssistantState         listening / thinking / speaking / idle → RTVI server-message
+    → Announcer              in Idle, says a Delegation notice; Delegation events → RTVI
     → tts
-    → transporte.output()
-    → agregador del asistente  escribe lo que llegó a decirse (va detrás de la salida)
+    → transport.output()
+    → assistant aggregator   writes what got said (it goes after the output)
 """
 
 import asyncio
@@ -74,16 +74,16 @@ from pipecat.turns.user_turn_strategies import (
 from eclipse import config as cfg
 from eclipse.adapters import parakeet, qwentts
 from eclipse.adapters.fakes import (
-    FakeTurnAnalyzer,
     FakeLlm,
     FakeStt,
     FakeTts,
+    FakeTurnAnalyzer,
     FakeVad,
 )
 from eclipse.adapters.llm import LocalLlm
-from eclipse.context import RecorteDelContexto, UnionDeTurnos
+from eclipse.context import ContextTrimming, TurnMerge
 from eclipse.delegation import DelegationManager
-from eclipse.hands_free import DetectorDeVoz, FinTrasSmartTurn, InicioDelTurno, ModoDeEscucha
+from eclipse.hands_free import ListeningMode, StopAfterSmartTurn, TurnStart, VoiceDetector
 from eclipse.protocol import (
     HUSH,
     PRESS,
@@ -92,230 +92,227 @@ from eclipse.protocol import (
     cut_message,
     state_message,
 )
-from eclipse.thresholds import VOICE_END_DELAY_S, VAD_THRESHOLD
+from eclipse.thresholds import VAD_THRESHOLD, VOICE_END_DELAY_S
 
-FRECUENCIA_ENTRADA = 16000
-"""Silero y Parakeet trabajan a 16 kHz."""
+INPUT_SAMPLE_RATE = 16000
+"""Silero and Parakeet work at 16 kHz."""
 
-FRECUENCIA_SALIDA = 24000
-"""La de qwentts.cpp."""
+OUTPUT_SAMPLE_RATE = 24000
+"""qwentts.cpp's."""
 
-AlCaer = Callable[[cfg.ServerPort, str], None]
-"""`al_caer(puerto, motivo)`: el servidor de `puerto` no contesta."""
+OnCrash = Callable[[cfg.ServerPort, str], None]
+"""`on_crash(port, reason)`: the server of `port` doesn't answer."""
 
 
 @dataclass(frozen=True)
-class Adaptadores:
-    """Los adaptadores que ha montado la fábrica, uno por puerto.
+class Adapters:
+    """The adapters the factory has built, one per port.
 
-    El Bucle de voz no los necesita hacia fuera: están para la costura 1, que
-    fija el guion de los falsos (`tipo = "falso"`) y observa lo que reciben.
+    The Voice loop doesn't need them outwards: they are there for seam 1, which
+    sets the fakes' script (`type = "fake"`) and observes what they receive.
     """
 
     stt: STTService
     llm: LLMService
     tts: TTSService
     vad: VADAnalyzer
-    """El de manos libres."""
-    detector_de_turno: BaseTurnAnalyzer
-    """El de manos libres."""
+    """The hands-free one."""
+    turn_analyzer: BaseTurnAnalyzer
+    """The hands-free one."""
 
 
 @dataclass
-class BucleDeVoz:
-    """Un Bucle de voz montado, listo para `WorkerRunner.add_workers(bucle.worker)`."""
+class VoiceLoop:
+    """A built Voice loop, ready for `WorkerRunner.add_workers(loop.worker)`."""
 
     worker: PipelineWorker
-    contexto: LLMContext
-    """El historial de la conversación."""
-    adaptadores: Adaptadores
+    context: LLMContext
+    """The conversation's history."""
+    adapters: Adapters
 
-    async def enviar_al_cliente(self, mensaje: dict) -> None:
-        """Manda un `server-message` RTVI a la app (ver `protocol`)."""
-        await self.worker.rtvi.send_server_message(mensaje)
+    async def send_to_client(self, message: dict) -> None:
+        """Sends an RTVI `server-message` to the app (see `protocol`)."""
+        await self.worker.rtvi.send_server_message(message)
 
-    async def meter_frame(self, frame: Frame) -> None:
-        """Mete un frame por el principio de la pipeline, como si llegara del transporte."""
+    async def queue_frame(self, frame: Frame) -> None:
+        """Queues a frame at the start of the pipeline, as if it came from the transport."""
         await self.worker.queue_frame(frame)
 
-    async def perder_turno(self) -> None:
-        """Se ha caído un servidor de modelos: el Turno en curso se pierde.
+    async def lose_turn(self) -> None:
+        """A model server has crashed: the Turn in progress is lost.
 
-        Es una Interrupción: se descarta lo que no llegó a decirse, el historial
-        guarda solo lo dicho y el Turno no se reanuda al volver el servidor.
+        It is an Interruption: what did not get said is discarded, the history
+        keeps only what was said and the Turn doesn't resume when the server comes back.
         """
         await self.worker.rtvi.interrupt_bot()
 
 
-def montar_bucle_de_voz(
-    configuracion: cfg.Config,
-    transporte: BaseTransport,
+def build_voice_loop(
+    config: cfg.Config,
+    transport: BaseTransport,
     *,
-    delegaciones: DelegationManager,
-    contexto: LLMContext | None = None,
-    acepta_voz: Callable[[], bool] = lambda: True,
-    al_pulsar_sin_voz: Callable[[], Awaitable[None]] | None = None,
-    al_caer: AlCaer | None = None,
-) -> BucleDeVoz:
-    """Monta el Bucle de voz sobre `transporte`.
+    delegations: DelegationManager,
+    context: LLMContext | None = None,
+    accepts_voice: Callable[[], bool] = lambda: True,
+    on_press_without_voice: Callable[[], Awaitable[None]] | None = None,
+    on_crash: OnCrash | None = None,
+) -> VoiceLoop:
+    """Builds the Voice loop over `transport`.
 
-    `acepta_voz` dice si los servidores de modelos están listos (el supervisor);
-    mientras no lo estén, se descartan el audio y pulsar, y pulsar llama a
-    `al_pulsar_sin_voz` (para Despertar). Si el servidor de un puerto no contesta
-    a tiempo, se llama a `al_caer(puerto, motivo)` (el supervisor lo reinicia).
+    `accepts_voice` says whether the model servers are ready (the supervisor);
+    while they aren't, the audio and press are dropped, and press calls
+    `on_press_without_voice` (to Wake). If a port's server doesn't answer in
+    time, `on_crash(port, reason)` is called (the supervisor restarts it).
 
-    Las `delegaciones` son del proceso: sobreviven a la conexión. El `contexto`
-    (el historial) también, cuando se pasa: así el Dispositivo activo nuevo
-    sigue la misma conversación. Sin él, el Bucle de voz empieza una nueva.
+    The `delegations` belong to the process: they outlive the connection. So
+    does the `context` (the history), when it is passed: that way the new Active
+    device carries on with the same conversation. Without it, the Voice loop
+    starts a new one.
     """
-    contexto = contexto if contexto is not None else LLMContext()
-    modo = ModoDeEscucha()
-    def caida(puerto: cfg.ServerPort) -> Callable[[str], None] | None:
-        return (lambda motivo: al_caer(puerto, motivo)) if al_caer else None
+    context = context if context is not None else LLMContext()
+    mode = ListeningMode()
+    def crash(port: cfg.ServerPort) -> Callable[[str], None] | None:
+        return (lambda reason: on_crash(port, reason)) if on_crash else None
 
-    stt = _crear_stt(configuracion.stt, caida(cfg.ServerPort.STT))
-    llm = _crear_llm(configuracion.llm, configuracion.system_prompt, caida(cfg.ServerPort.LLM))
-    tts = _crear_tts(configuracion.tts, caida(cfg.ServerPort.TTS))
-    delegaciones.install(llm, contexto)
-    vad = _crear_vad(configuracion.vad)
-    detector_de_turno = _crear_detector_de_turno(configuracion.turn)
-    inicio = InicioDelTurno(modo)
-    usuario, asistente = LLMContextAggregatorPair(
-        contexto,
+    stt = _create_stt(config.stt, crash(cfg.ServerPort.STT))
+    llm = _create_llm(config.llm, config.system_prompt, crash(cfg.ServerPort.LLM))
+    tts = _create_tts(config.tts, crash(cfg.ServerPort.TTS))
+    delegations.install(llm, context)
+    vad = _create_vad(config.vad)
+    turn_analyzer = _create_turn_analyzer(config.turn)
+    turn_start = TurnStart(mode)
+    user, assistant = LLMContextAggregatorPair(
+        context,
         user_params=LLMUserAggregatorParams(
             user_turn_strategies=UserTurnStrategies(
-                start=[inicio],
+                start=[turn_start],
                 stop=[
-                    FinAlSoltar(),
-                    FinTrasSmartTurn(modo, detector_de_turno),
+                    StopOnRelease(),
+                    StopAfterSmartTurn(mode, turn_analyzer),
                 ],
             ),
-            # Cada Modo tiene su estrategia de fin: decide la primera que acaba.
+            # Each Mode has its own stop strategy: the first one to finish decides.
             user_turn_strategies_params=UserTurnStrategiesParams(stop_mode=StrategyMode.FIRST),
-            # Pulsar y soltar sin hablar no es un Turno: ni mensaje ni respuesta.
+            # Pressing and releasing without speaking is not a Turn: neither message nor response.
             empty_user_turn=None,
         ),
     )
-    estado = EstadoDelAsistente()
+    state = AssistantState()
 
-    @asistente.event_handler("on_assistant_turn_stopped")
-    async def _fin_del_turno_del_asistente(agregador, mensaje):
-        if mensaje.interrupted:
-            texto = marcar_corte(contexto) if mensaje.content else ""
-            await bucle.enviar_al_cliente(cut_message(texto))
-        await inicio.fin_del_turno_del_asistente()
+    @assistant.event_handler("on_assistant_turn_stopped")
+    async def _assistant_turn_stopped(aggregator, message):
+        if message.interrupted:
+            text = mark_cut(context) if message.content else ""
+            await loop.send_to_client(cut_message(text))
+        await turn_start.assistant_turn_ended()
 
-    @usuario.event_handler("on_user_turn_stopped")
-    async def _fin_del_turno(agregador, estrategia, mensaje):
-        await estado.fin_del_turno_del_usuario(con_palabras=bool(mensaje.content))
+    @user.event_handler("on_user_turn_stopped")
+    async def _user_turn_stopped(aggregator, strategy, message):
+        await state.user_turn_ended(with_words=bool(message.content))
 
-    latencia = UserBotLatencyObserver()
+    latency = UserBotLatencyObserver()
 
-    @latencia.event_handler("on_latency_breakdown")
-    async def _desglose(observador, desglose: LatencyBreakdown):
-        logger.info(desglose_de_latencia(desglose))
+    @latency.event_handler("on_latency_breakdown")
+    async def _breakdown(observer, breakdown: LatencyBreakdown):
+        logger.info(latency_breakdown(breakdown))
 
     pipeline = Pipeline(
         [
-            transporte.input(),
-            PuertaDeVoz(acepta_voz, al_pulsar_sin_voz),
-            DetectorDeVoz(modo, vad),
-            ControlPushToTalk(modo),
-            ControlCallar(),
+            transport.input(),
+            VoiceGate(accepts_voice, on_press_without_voice),
+            VoiceDetector(mode, vad),
+            PushToTalkControl(mode),
+            HushControl(),
             stt,
-            usuario,
-            UnionDeTurnos(),
-            RecorteDelContexto(
-                system_prompt=configuracion.system_prompt, contexto=configuracion.llm.context
-            ),
+            user,
+            TurnMerge(),
+            ContextTrimming(system_prompt=config.system_prompt, context=config.llm.context),
             llm,
-            estado,
-            delegaciones.announcer(acepta_voz),
+            state,
+            delegations.announcer(accepts_voice),
             tts,
-            transporte.output(),
-            asistente,
+            transport.output(),
+            assistant,
         ]
     )
     worker = PipelineWorker(
         pipeline,
         params=PipelineParams(
-            audio_in_sample_rate=FRECUENCIA_ENTRADA,
-            audio_out_sample_rate=FRECUENCIA_SALIDA,
+            audio_in_sample_rate=INPUT_SAMPLE_RATE,
+            audio_out_sample_rate=OUTPUT_SAMPLE_RATE,
             enable_metrics=True,
             enable_usage_metrics=True,
         ),
-        observers=[latencia],
-        # Por defecto cancela la pipeline tras 5 minutos de silencio; el tiempo
-        # sin actividad lo gestiona el supervisor (Dormir), no la pipeline.
+        observers=[latency],
+        # By default it cancels the pipeline after 5 minutes of silence; the time
+        # without activity is handled by the supervisor (Sleep), not the pipeline.
         idle_timeout_secs=None,
     )
-    bucle = BucleDeVoz(
+    loop = VoiceLoop(
         worker=worker,
-        contexto=contexto,
-        adaptadores=Adaptadores(
-            stt=stt, llm=llm, tts=tts, vad=vad, detector_de_turno=detector_de_turno
-        ),
+        context=context,
+        adapters=Adapters(stt=stt, llm=llm, tts=tts, vad=vad, turn_analyzer=turn_analyzer),
     )
-    return bucle
+    return loop
 
 
-MARCA_DE_CORTE = "—"
-"""Cierra el Turno del asistente interrumpido, para que «sigue» o «¿qué ibas a decir?» funcionen."""
+CUT_MARK = "—"
+"""Closes the assistant's interrupted Turn, so that «sigue» or «¿qué ibas a decir?» work."""
 
 
-def marcar_corte(contexto: LLMContext) -> str:
-    """Añade la marca de corte al último Turno del asistente y devuelve cómo queda.
+def mark_cut(context: LLMContext) -> str:
+    """Adds the cut mark to the assistant's last Turn and returns how it is left.
 
-    El agregador del asistente ya lo ha escrito con solo lo que llegó a decirse.
+    The assistant aggregator has already written it with only what got said.
     """
-    for mensaje in reversed(contexto.get_messages()):
-        if mensaje.get("role") == "assistant" and isinstance(mensaje.get("content"), str):
-            mensaje["content"] = mensaje["content"].rstrip() + MARCA_DE_CORTE
-            return mensaje["content"]
+    for message in reversed(context.get_messages()):
+        if message.get("role") == "assistant" and isinstance(message.get("content"), str):
+            message["content"] = message["content"].rstrip() + CUT_MARK
+            return message["content"]
     return ""
 
 
-def desglose_de_latencia(desglose: LatencyBreakdown) -> str:
-    """El desglose de Pipecat de un Turno, para el log: de qué etapa sale cada parte.
+def latency_breakdown(breakdown: LatencyBreakdown) -> str:
+    """Pipecat's breakdown of a Turn, for the log: which stage each part comes from.
 
-    Es solo para diagnosticar: la Latencia de respuesta se mide en el oído del
-    usuario (banco de latencia), no en el servidor.
+    It is only for diagnosis: the Response latency is measured at the user's ear
+    (latency bench), not on the server.
     """
-    return "\n".join(["Latencia del Turno:", *desglose.turn_contribution_lines()])
+    return "\n".join(["Latencia del Turno:", *breakdown.turn_contribution_lines()])
 
 
-def _crear_stt(stt: cfg.Stt, al_agotar_plazo: Callable[[str], None] | None) -> STTService:
+def _create_stt(stt: cfg.Stt, on_deadline: Callable[[str], None] | None) -> STTService:
     match stt:
         case cfg.Fake():
             return FakeStt()
         case cfg.SttParakeet():
-            return parakeet.SttParakeet(url=str(stt.url), on_deadline=al_agotar_plazo)
+            return parakeet.SttParakeet(url=str(stt.url), on_deadline=on_deadline)
     assert_never(stt)
 
 
-def _crear_llm(
-    llm: cfg.Llm, system_prompt: str, al_agotar_plazo: Callable[[str], None] | None
+def _create_llm(
+    llm: cfg.Llm, system_prompt: str, on_deadline: Callable[[str], None] | None
 ) -> LLMService:
     match llm:
         case cfg.Fake():
             return FakeLlm(system_instruction=system_prompt)
         case cfg.LlmOpenai():
             return LocalLlm(
-                url=str(llm.url), system_instruction=system_prompt, on_deadline=al_agotar_plazo
+                url=str(llm.url), system_instruction=system_prompt, on_deadline=on_deadline
             )
     assert_never(llm)
 
 
-def _crear_tts(tts: cfg.Tts, al_agotar_plazo: Callable[[str], None] | None) -> TTSService:
+def _create_tts(tts: cfg.Tts, on_deadline: Callable[[str], None] | None) -> TTSService:
     match tts:
         case cfg.Fake():
             return FakeTts()
         case cfg.TtsQwentts():
-            return qwentts.TtsQwentts(url=str(tts.url), on_deadline=al_agotar_plazo)
+            return qwentts.TtsQwentts(url=str(tts.url), on_deadline=on_deadline)
     assert_never(tts)
 
 
-def _crear_vad(vad: cfg.Vad) -> VADAnalyzer:
+def _create_vad(vad: cfg.Vad) -> VADAnalyzer:
     match vad:
         case cfg.Fake():
             return FakeVad()
@@ -324,98 +321,99 @@ def _crear_vad(vad: cfg.Vad) -> VADAnalyzer:
     assert_never(vad)
 
 
-def _crear_detector_de_turno(turno: cfg.Turn) -> BaseTurnAnalyzer:
-    match turno:
+def _create_turn_analyzer(turn: cfg.Turn) -> BaseTurnAnalyzer:
+    match turn:
         case cfg.Fake():
             return FakeTurnAnalyzer()
         case cfg.TurnSmartTurn():
-            # Smart Turn v3.2 en ONNX Runtime, en la CPU: sin torch.
+            # Smart Turn v3.2 on ONNX Runtime, on the CPU: no torch.
             return LocalSmartTurnAnalyzerV3()
-    assert_never(turno)
+    assert_never(turn)
 
 
-class PuertaDeVoz(FrameProcessor):
-    """Descarta la voz del usuario mientras el asistente no puede escucharla.
+class VoiceGate(FrameProcessor):
+    """Drops the user's voice while the assistant can't listen to it.
 
-    Sin los modelos listos no hay Turno posible: el audio del micro y pulsar no
-    pasan. Soltar sí, para cerrar un Turno que empezó antes de cerrarse la puerta.
+    Without the models ready no Turn is possible: the mic audio and press don't
+    get through. Release does, to close a Turn that started before the gate closed.
     """
 
     def __init__(
         self,
-        acepta_voz: Callable[[], bool],
-        al_pulsar_sin_voz: Callable[[], Awaitable[None]] | None,
+        accepts_voice: Callable[[], bool],
+        on_press_without_voice: Callable[[], Awaitable[None]] | None,
     ):
         super().__init__()
-        self._acepta_voz = acepta_voz
-        self._al_pulsar_sin_voz = al_pulsar_sin_voz
+        self._accepts_voice = accepts_voice
+        self._on_press_without_voice = on_press_without_voice
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
-        if not self._acepta_voz():
+        if not self._accepts_voice():
             if isinstance(frame, InputAudioRawFrame):
                 return
             if isinstance(frame, RTVIClientMessageFrame) and frame.type == PRESS:
-                if self._al_pulsar_sin_voz:
-                    await self._al_pulsar_sin_voz()
+                if self._on_press_without_voice:
+                    await self._on_press_without_voice()
                 return
         await self.push_frame(frame, direction)
 
 
-class ControlPushToTalk(FrameProcessor):
-    """Convierte pulsar y soltar en el inicio y el fin del Turno del usuario.
+class PushToTalkControl(FrameProcessor):
+    """Turns press and release into the start and end of the user's Turn.
 
-    Pulsar abre el Turno (y con él la Interrupción) y empieza el segmento de voz
-    del STT; soltar cierra el segmento, tras `VOICE_END_DELAY_S`, y propone el
-    fin del Turno. No hay detector de turnos. En manos libres, pulsar no hace nada.
+    Press opens the Turn (and with it the Interruption) and starts the STT's
+    voice segment; release closes the segment, after `VOICE_END_DELAY_S`, and
+    proposes the end of the Turn. There is no turn analyzer. In hands-free,
+    press does nothing.
     """
 
-    def __init__(self, modo: ModoDeEscucha):
+    def __init__(self, mode: ListeningMode):
         super().__init__()
-        self._modo = modo
-        self._pulsado = False
-        self._soltando = None
+        self._mode = mode
+        self._pressed = False
+        self._releasing = None
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
         await self.push_frame(frame, direction)
         if isinstance(frame, RTVIClientMessageFrame):
             if frame.type == PRESS:
-                await self._pulsar()
+                await self._press()
             elif frame.type == RELEASE:
-                await self._soltar()
+                await self._release()
 
-    async def _pulsar(self):
-        if self._pulsado or self._modo.manos_libres:
+    async def _press(self):
+        if self._pressed or self._mode.hands_free:
             return
-        if self._soltando:
-            # Se vuelve a pulsar antes de cerrar el segmento anterior: se cierra ya.
-            await self.cancel_task(self._soltando)
-            await self._cerrar_segmento()
-        self._pulsado = True
+        if self._releasing:
+            # Pressed again before the previous segment closed: close it now.
+            await self.cancel_task(self._releasing)
+            await self._close_segment()
+        self._pressed = True
         await self.push_frame(ProposedUserStartedSpeakingFrame())
         await self.push_frame(VADUserStartedSpeakingFrame())
 
-    async def _soltar(self):
-        if not self._pulsado:
+    async def _release(self):
+        if not self._pressed:
             return
-        self._pulsado = False
-        self._soltando = self.create_task(self._cerrar_segmento_con_retraso())
+        self._pressed = False
+        self._releasing = self.create_task(self._close_segment_after_delay())
 
-    async def _cerrar_segmento_con_retraso(self):
+    async def _close_segment_after_delay(self):
         await asyncio.sleep(VOICE_END_DELAY_S)
-        await self._cerrar_segmento()
+        await self._close_segment()
 
-    async def _cerrar_segmento(self):
-        self._soltando = None
+    async def _close_segment(self):
+        self._releasing = None
         await self.push_frame(VADUserStoppedSpeakingFrame())
         await self.push_frame(ProposedUserStoppedSpeakingFrame())
 
 
-class ControlCallar(FrameProcessor):
-    """Callar: la misma Interrupción que pulsar, pero sin Turno del usuario.
+class HushControl(FrameProcessor):
+    """Hush: the same Interruption as press, but without a user Turn.
 
-    No pasa por las estrategias de turno, así que funciona igual en los dos Modos.
+    It doesn't go through the turn strategies, so it works the same in both Modes.
     """
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
@@ -425,96 +423,98 @@ class ControlCallar(FrameProcessor):
             await self.broadcast_interruption()
 
 
-class FinAlSoltar(BaseUserTurnStopStrategy):
-    """En push-to-talk, el Turno del usuario acaba al soltar, cuando ya está transcrito.
+class StopOnRelease(BaseUserTurnStopStrategy):
+    """In push-to-talk, the user's Turn ends on release, once it is transcribed.
 
-    Espera las dos cosas: el fin propuesto (soltar) y la transcripción final del
-    segmento, tenga palabras o no. Así un pulsar y soltar sin voz cierra el Turno
-    enseguida, sin esperar al vigilante de `user_turn_stop_timeout`.
+    It waits for both: the proposed stop (release) and the segment's final
+    transcription, whether it has words or not. That way a press and release
+    without voice closes the Turn right away, without waiting for the
+    `user_turn_stop_timeout` watchdog.
     """
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self._soltado = False
-        self._transcrito = False
+        self._released = False
+        self._transcribed = False
 
     @property
     def resolves_proposed_turn_stop_frames(self) -> bool:
         return True
 
     async def handle_user_turn_started(self):
-        self._soltado = self._transcrito = False
+        self._released = self._transcribed = False
 
     async def process_frame(self, frame: Frame):
         if isinstance(frame, ProposedUserStoppedSpeakingFrame):
-            self._soltado = True
+            self._released = True
         elif isinstance(frame, TranscriptionFrame) and frame.finalized:
-            self._transcrito = True
+            self._transcribed = True
         elif isinstance(frame, TranscriptionFinalizedFrame):
-            self._transcrito = True
-        if self._soltado and self._transcrito:
-            self._soltado = self._transcrito = False
+            self._transcribed = True
+        if self._released and self._transcribed:
+            self._released = self._transcribed = False
             await self.report_user_turn_stopped()
 
 
-class EstadoDelAsistente(FrameProcessor):
-    """Le dice al cliente qué hace el asistente: escuchando, pensando, hablando o en reposo.
+class AssistantState(FrameProcessor):
+    """Tells the client what the assistant is doing: listening, thinking, speaking or idle.
 
-    Va entre el LLM y el TTS: ve bajar los Turnos del usuario y las respuestas del
-    LLM, y subir desde la salida el habla del asistente. Solo avisa de los cambios.
+    It sits between the LLM and the TTS: it sees the user's Turns and the LLM's
+    responses go down, and the assistant's speech come up from the output. It
+    only reports changes.
 
-    El fin del Turno del usuario no se toma de `UserStoppedSpeakingFrame`: ese
-    frame no dice si el Turno tuvo palabras (y habrá respuesta) o fue vacío, y
-    llega antes que la respuesta del LLM, así que el estado pasaría por «reposo»
-    antes de «pensando». Lo avisa el agregador del usuario con
-    `fin_del_turno_del_usuario`.
+    The end of the user's Turn is not taken from `UserStoppedSpeakingFrame`:
+    that frame doesn't say whether the Turn had words (and there will be a
+    response) or was empty, and it arrives before the LLM's response, so the
+    state would go through «idle» before «thinking». The user aggregator
+    reports it with `user_turn_ended`.
     """
 
     def __init__(self):
         super().__init__()
-        self._usuario_habla = False
-        self._pensando = False
-        self._respuesta_con_texto = False
-        self._asistente_habla = False
-        self._estado = Activity.IDLE
+        self._user_speaking = False
+        self._thinking = False
+        self._response_with_text = False
+        self._assistant_speaking = False
+        self._state = Activity.IDLE
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
         await self.push_frame(frame, direction)
         match frame:
             case UserStartedSpeakingFrame():
-                self._usuario_habla = True
+                self._user_speaking = True
             case LLMFullResponseStartFrame():
-                self._pensando, self._respuesta_con_texto = True, False
+                self._thinking, self._response_with_text = True, False
             case LLMTextFrame():
-                self._respuesta_con_texto = True
-            case LLMFullResponseEndFrame() if not self._respuesta_con_texto:
-                self._pensando = False
+                self._response_with_text = True
+            case LLMFullResponseEndFrame() if not self._response_with_text:
+                self._thinking = False
             case InterruptionFrame():
-                self._pensando = False
+                self._thinking = False
             case BotStartedSpeakingFrame():
-                self._pensando, self._asistente_habla = False, True
+                self._thinking, self._assistant_speaking = False, True
             case BotStoppedSpeakingFrame():
-                self._asistente_habla = False
+                self._assistant_speaking = False
             case _:
                 return
-        await self._avisar()
+        await self._report()
 
-    async def fin_del_turno_del_usuario(self, con_palabras: bool):
-        self._usuario_habla = False
-        if con_palabras:
-            self._pensando = True
-        await self._avisar()
+    async def user_turn_ended(self, with_words: bool):
+        self._user_speaking = False
+        if with_words:
+            self._thinking = True
+        await self._report()
 
-    async def _avisar(self):
-        if self._usuario_habla:
-            estado = Activity.LISTENING
-        elif self._asistente_habla:
-            estado = Activity.SPEAKING
-        elif self._pensando:
-            estado = Activity.THINKING
+    async def _report(self):
+        if self._user_speaking:
+            state = Activity.LISTENING
+        elif self._assistant_speaking:
+            state = Activity.SPEAKING
+        elif self._thinking:
+            state = Activity.THINKING
         else:
-            estado = Activity.IDLE
-        if estado != self._estado:
-            self._estado = estado
-            await self.push_frame(RTVIServerMessageFrame(data=state_message(estado)))
+            state = Activity.IDLE
+        if state != self._state:
+            self._state = state
+            await self.push_frame(RTVIServerMessageFrame(data=state_message(state)))

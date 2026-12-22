@@ -42,7 +42,7 @@ def crear_app(
     supervisor = Supervisor(configuracion, wait=esperar, now=ahora)
     # Las Delegaciones son del proceso: siguen sin conexión y con el asistente Dormido.
     delegaciones = DelegationManager(create_delegated_agent(configuracion.delegated_agent))
-    conversacion = connection.Conversacion(supervisor, configuracion, delegaciones)
+    conversacion = connection.Conversation(supervisor, configuracion, delegaciones)
     # MULTIPLE: con SINGLE, Pipecat rechaza la conexión nueva (400) en vez de sustituir a la anterior.
     senalizacion = SmallWebRTCRequestHandler(connection_mode=ConnectionMode.MULTIPLE)
     conexiones: set[asyncio.Task] = set()
@@ -85,17 +85,17 @@ def crear_app(
     @app.post("/api/pulsar")
     async def pulsar() -> dict:
         """La tecla global de push-to-talk (`ptt press`): actúa sobre el Dispositivo activo."""
-        return {"dispositivo_activo": await conversacion.pulsar()}
+        return {"dispositivo_activo": await conversacion.press()}
 
     @app.post("/api/soltar")
     async def soltar() -> dict:
         """La tecla global de push-to-talk (`ptt release`)."""
-        return {"dispositivo_activo": await conversacion.soltar()}
+        return {"dispositivo_activo": await conversacion.release()}
 
     @app.post("/api/offer")
     async def offer(peticion: dict) -> dict:
         async def al_conectar(nueva):
-            tarea = asyncio.create_task(conversacion.atender(nueva))
+            tarea = asyncio.create_task(conversacion.serve(nueva))
             conexiones.add(tarea)
             tarea.add_done_callback(conexiones.discard)
 

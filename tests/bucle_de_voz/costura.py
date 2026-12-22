@@ -37,7 +37,7 @@ from eclipse.adapters.fakes import (
     FakeTts,
     FakeVad,
 )
-from eclipse.voice_loop import montar_bucle_de_voz
+from eclipse.voice_loop import build_voice_loop
 from eclipse.config import Config
 from eclipse.delegation import DelegationManager, create_delegated_agent
 
@@ -134,8 +134,8 @@ class Costura:
         self.transporte = TransporteFalso()
         self.agente = agente or create_delegated_agent(configuracion.delegated_agent)
         self.delegaciones = delegaciones or DelegationManager(self.agente)
-        self.bucle = montar_bucle_de_voz(
-            configuracion, self.transporte, delegaciones=self.delegaciones
+        self.bucle = build_voice_loop(
+            configuracion, self.transporte, delegations=self.delegaciones
         )
         self._ids = itertools.count(1)
 
@@ -143,30 +143,30 @@ class Costura:
 
     @property
     def llm(self) -> FakeLlm:
-        return self.bucle.adaptadores.llm
+        return self.bucle.adapters.llm
 
     @property
     def stt(self) -> FakeStt:
-        return self.bucle.adaptadores.stt
+        return self.bucle.adapters.stt
 
     @property
     def tts(self) -> FakeTts:
-        return self.bucle.adaptadores.tts
+        return self.bucle.adapters.tts
 
     @property
     def vad(self) -> FakeVad:
-        return self.bucle.adaptadores.vad
+        return self.bucle.adapters.vad
 
     @property
     def detector_de_turno(self) -> FakeTurnAnalyzer:
-        return self.bucle.adaptadores.detector_de_turno
+        return self.bucle.adapters.turn_analyzer
 
     # Lo que se observa.
 
     @property
     def historial(self) -> list[dict]:
         """Los mensajes de la conversación, tal como los guarda el contexto."""
-        return list(self.bucle.contexto.get_messages())
+        return list(self.bucle.context.get_messages())
 
     @property
     def peticiones_llm(self) -> list[dict]:

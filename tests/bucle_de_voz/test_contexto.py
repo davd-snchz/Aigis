@@ -2,7 +2,7 @@
 
 import pytest
 
-from eclipse.context import tokens_estimados
+from eclipse.context import estimated_tokens
 from eclipse.thresholds import CONTEXT_RESERVED_FOR_RESPONSE
 from tests.bucle_de_voz.costura import Costura
 
@@ -45,7 +45,7 @@ async def test_tras_muchos_turnos_el_contexto_enviado_no_pasa_del_limite(config_
 
     assert len(voz.peticiones_llm) == 30
     for peticion in voz.peticiones_llm:
-        assert tokens_estimados(peticion["messages"]) <= CONTEXTO_DE_PRUEBA
+        assert estimated_tokens(peticion["messages"]) <= CONTEXTO_DE_PRUEBA
     # El último Turno sigue llegando entero al LLM.
     assert voz.peticiones_llm[-1]["messages"][-1] == {
         "role": "user", "content": _frase(30, "usuario")
@@ -58,7 +58,7 @@ async def test_las_tools_tambien_cuentan_y_la_respuesta_sigue_cabiendo(config_de
 
     for peticion in voz.peticiones_llm:
         assert peticion["tools"]
-        ocupado = tokens_estimados(peticion["messages"]) + tokens_estimados(peticion["tools"])
+        ocupado = estimated_tokens(peticion["messages"]) + estimated_tokens(peticion["tools"])
         assert ocupado + CONTEXT_RESERVED_FOR_RESPONSE <= contexto
 
 
