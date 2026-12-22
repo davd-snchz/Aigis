@@ -1,7 +1,7 @@
 # Aigis en un contenedor: `docker compose up -d`. Instrucciones en despliegue/README.md.
 #
 # Se interpola con el entorno de quien lanza `docker compose` (HOME) y con `.env`
-# (AIGIS_UID, AIGIS_GID, AIGIS_RENDER_GID, opcionales).
+# (AIGIS_UID, AIGIS_GID, AIGIS_RENDER_GID, AIGIS_JOURNAL_GID, opcionales).
 
 services:
   aigis:
@@ -27,7 +27,11 @@ services:
     # El grupo `render` del host (`getent group render`), por si sus nodos no son 0666.
     group_add:
       - "${AIGIS_RENDER_GID:-987}"
-    # Secretos (ANTHROPIC_API_KEY): solo en tiempo de ejecución, nunca en la imagen.
+      # El grupo `systemd-journal` del host (`getent group systemd-journal`): el Agente
+      # delegado lee el journal del sistema con `journalctl`.
+      - "${AIGIS_JOURNAL_GID:-981}"
+    # Secretos (CLAUDE_CODE_OAUTH_TOKEN o ANTHROPIC_API_KEY, según `credencial`): solo en
+    # tiempo de ejecución, nunca en la imagen.
     env_file: .env
     environment:
       # El mismo HOME que en el host, para que los `~/...` de config.toml apunten a los montajes.
@@ -46,6 +50,10 @@ services:
       - ${HOME}/bench/parakeet.cpp/build:${HOME}/bench/parakeet.cpp/build:ro
       - ${HOME}/qwentts.cpp/build:${HOME}/qwentts.cpp/build:ro
       - ${HOME}/models:${HOME}/models:ro
+      # El journal del host, para el `journalctl` del Agente delegado (`Bash(journalctl:*)`).
+      # Con el machine-id del host, journalctl lo lee como el journal local.
+      - /var/log/journal:/var/log/journal:ro
+      - /etc/machine-id:/etc/machine-id:ro
     # Logs a journald: `journalctl -t aigis -f` (o `docker compose logs -f`).
     logging:
       driver: journald

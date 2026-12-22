@@ -64,7 +64,8 @@ tipo = "claude"                              # "claude" | "falso"
 credencial = "suscripcion"
 max_turns = 30
 max_budget_usd = 2.0
-herramientas_permitidas = ["Read", "Grep", "Glob", "WebSearch", "WebFetch"]
+# Herramientas o reglas de permiso: "Bash(journalctl:*)" deja usar Bash solo para journalctl.
+herramientas_permitidas = ["Read", "Grep", "Glob", "WebSearch", "WebFetch", "Bash(journalctl:*)"]
 
 [web]
 host = "127.0.0.1"
