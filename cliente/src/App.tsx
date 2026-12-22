@@ -281,30 +281,35 @@ function tiempo(d: Delegacion, ahora: number): string {
   return "";
 }
 
-/** Una fila por Delegación; tocarla despliega el encargo y el resultado completo. */
+/**
+ * Una fila por Delegación; tocarla despliega o pliega el encargo y el resultado
+ * completo. La más reciente con resultado sale desplegada: el aviso de voz dice
+ * que el detalle está en la app, y ahí tiene que verse sin buscarlo.
+ */
 function ListaDeDelegaciones({ delegaciones }: { delegaciones: Delegacion[] }) {
-  const [abiertas, setAbiertas] = useState<Set<string>>(() => new Set());
+  // Lo que el usuario ha abierto o cerrado a mano; el resto sigue lo de por defecto.
+  const [elegidas, setElegidas] = useState<Map<string, boolean>>(() => new Map());
   const ahora = useAhora(delegaciones.some((d) => d.estado === "en_curso"));
-  const alternar = (clave: string) =>
-    setAbiertas((a) => {
-      const nuevas = new Set(a);
-      if (!nuevas.delete(clave)) nuevas.add(clave);
-      return nuevas;
-    });
+  const ultimaConResultado = delegaciones.find((d) => d.resultado);
+  const clave = (d: Delegacion) => `${d.arranque}:${d.id}`;
+  const estaAbierta = (d: Delegacion) => elegidas.get(clave(d)) ?? d === ultimaConResultado;
+  const alternar = (d: Delegacion) => setElegidas((e) => new Map(e).set(clave(d), !estaAbierta(d)));
   return (
     <ul className="delegaciones">
       {delegaciones.map((d) => {
-        const clave = `${d.arranque}:${d.id}`;
-        const abierta = abiertas.has(clave);
+        const abierta = estaAbierta(d);
         return (
-          <li key={clave} className={`delegacion ${d.estado}`} data-situacion={situacion(d)}>
-            <button className="cabecera" onClick={() => alternar(clave)} aria-expanded={abierta}>
+          <li key={clave(d)} className={`delegacion ${d.estado}`} data-situacion={situacion(d)}>
+            <button className="cabecera" onClick={() => alternar(d)} aria-expanded={abierta}>
               <IconoDeDelegacion delegacion={d} />
               <span className="descripcion">{d.descripcion || d.encargo}</span>
               <span className="mono tiempo">{tiempo(d, ahora)}</span>
               <span />
               <span className="mono meta">
                 {[d.agente, d.estado === "fallida" ? "fallida" : null, situacion(d)].filter(Boolean).join(" · ")}
+              </span>
+              <span className="mono meta desplegar" aria-hidden>
+                {abierta ? "ocultar" : d.resultado ? "ver resultado" : "detalle"}
               </span>
             </button>
             {abierta && <DetalleDeDelegacion delegacion={d} />}

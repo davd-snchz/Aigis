@@ -603,6 +603,15 @@ button {
   color: var(--texto-2);
 }
 
+.delegacion .tiempo,
+.delegacion .desplegar {
+  justify-self: end;
+}
+
+.delegacion .cabecera:hover .desplegar {
+  color: var(--texto);
+}
+
 .delegacion.cancelada .descripcion {
   color: var(--texto-2);
   text-decoration: line-through;
