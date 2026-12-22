@@ -6,7 +6,7 @@ manda s16le a 24 kHz, mono, a trozos según lo genera. Pipecat trae
 
 - rechaza (con un `ErrorFrame`, sin llegar a pedir nada) cualquier `voice` fuera
   de la lista fija de OpenAI (`alloy`, `marin`…), y la de la Persona se registra
-  en tts-server con otro nombre (`model_servers.VOZ_PERSONA`);
+  en tts-server con otro nombre (`model_servers.PERSONA_VOICE`);
 - está obsoleto desde Pipecat 1.18 y desaparece en la 2.0.
 
 Por eso el adaptador es una subclase propia de `TTSService` con el mismo
@@ -22,7 +22,7 @@ from pipecat.services.tts_service import TTSService
 
 from eclipse.adaptadores import plazo
 from eclipse.adaptadores.plazo import AlAgotarPlazo, plazo_agotado
-from eclipse.model_servers import VOZ_PERSONA
+from eclipse.model_servers import PERSONA_VOICE
 
 FRECUENCIA = 24000
 """La de Qwen3-TTS: PCM s16le mono a 24 kHz."""
@@ -36,7 +36,7 @@ class TtsQwentts(TTSService):
             push_start_frame=True,
             push_stop_frames=True,
             sample_rate=FRECUENCIA,
-            settings=TTSSettings(model=None, voice=VOZ_PERSONA, language=None),
+            settings=TTSSettings(model=None, voice=PERSONA_VOICE, language=None),
         )
         self._cliente = httpx.AsyncClient(base_url=url, timeout=plazo.PLAZO_S)
         self._al_agotar_plazo = al_agotar_plazo

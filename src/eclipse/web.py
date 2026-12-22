@@ -25,7 +25,7 @@ from pipecat.transports.smallwebrtc.request_handler import (
 from eclipse import conexion
 from eclipse.config import Config
 from eclipse.delegacion import GestorDeDelegaciones, crear_agente_delegado
-from eclipse.supervisor import Esperar, Supervisor
+from eclipse.supervisor import Supervisor, Wait
 
 
 CLIENTE = Path(__file__).resolve().parents[2] / "cliente" / "dist"
@@ -35,11 +35,11 @@ CLIENTE = Path(__file__).resolve().parents[2] / "cliente" / "dist"
 def crear_app(
     configuracion: Config,
     *,
-    esperar: Esperar = asyncio.sleep,
+    esperar: Wait = asyncio.sleep,
     ahora: Callable[[], float] = time.monotonic,
     cliente: Path | None = None,
 ) -> FastAPI:
-    supervisor = Supervisor(configuracion, esperar=esperar, ahora=ahora)
+    supervisor = Supervisor(configuracion, wait=esperar, now=ahora)
     # Las Delegaciones son del proceso: siguen sin conexión y con el asistente Dormido.
     delegaciones = GestorDeDelegaciones(crear_agente_delegado(configuracion.delegated_agent))
     conversacion = conexion.Conversacion(supervisor, configuracion, delegaciones)
@@ -51,7 +51,7 @@ def crear_app(
     async def ciclo_de_vida(_app):
         yield
         await senalizacion.close()
-        await supervisor.cerrar()
+        await supervisor.close()
         await delegaciones.cerrar()
 
     app = FastAPI(title=configuracion.product_name, lifespan=ciclo_de_vida)
@@ -62,9 +62,9 @@ def crear_app(
     @app.get("/api/estado")
     async def estado() -> dict:
         return {
-            "estado": supervisor.estado,
-            "motivo": supervisor.cambio.motivo,
-            "acepta_voz": supervisor.acepta_voz,
+            "estado": supervisor.state,
+            "motivo": supervisor.change.reason,
+            "acepta_voz": supervisor.accepts_voice,
         }
 
     @app.get("/api/delegaciones")
@@ -74,13 +74,13 @@ def crear_app(
 
     @app.post("/api/dormir")
     async def dormir() -> dict:
-        await supervisor.dormir()
-        return {"estado": supervisor.estado}
+        await supervisor.sleep()
+        return {"estado": supervisor.state}
 
     @app.post("/api/reintentar")
     async def reintentar() -> dict:
-        supervisor.reintentar()
-        return {"estado": supervisor.estado}
+        supervisor.retry()
+        return {"estado": supervisor.state}
 
     @app.post("/api/pulsar")
     async def pulsar() -> dict:

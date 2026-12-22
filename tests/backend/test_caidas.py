@@ -160,7 +160,7 @@ async def test_un_timeout_del_adaptador_cuenta_como_caida(instalacion):
         colgado = arranques_de(instalacion, "tts-server")[-1]["pid"]
         instalacion.controlar("tts-server", "cuelga")
 
-        backend.supervisor.servidor_caido("tts", "el TTS no contestó a tiempo")
+        backend.supervisor.server_crashed("tts", "el TTS no contestó a tiempo")
 
         await backend.esperar_estado("despertando")
         await esperar_hasta(lambda: not vivo(colgado))
@@ -179,7 +179,7 @@ async def test_los_timeouts_del_adaptador_tambien_llevan_a_la_averia(instalacion
         await caer_y_reiniciar(backend, instalacion, "llama-server")
         await caer_y_reiniciar(backend, instalacion, "llama-server")
 
-        backend.supervisor.servidor_caido("llm", "el LLM no contestó a tiempo")
+        backend.supervisor.server_crashed("llm", "el LLM no contestó a tiempo")
 
         await backend.esperar_estado("averia")
         assert "el LLM no contestó a tiempo" in (await backend.estado())["motivo"]

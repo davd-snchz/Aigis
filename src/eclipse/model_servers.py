@@ -1,7 +1,7 @@
-"""Servidores de modelos como procesos hijos: cómo se lanzan, cuándo están listos y cómo se paran.
+"""Model servers as child processes: how they are launched, when they are ready and how they stop.
 
-La línea de comandos sale de la subsección `servidor` de cada puerto más unos
-flags fijos en el código por `tipo`. Los puertos con `tipo = "falso"` no lanzan nada.
+The command line comes from each port's `server` subsection plus some flags
+fixed in the code per `type`. Ports with `type = "fake"` launch nothing.
 """
 
 import asyncio
@@ -23,161 +23,161 @@ from eclipse.config import (
     TtsQwentts,
 )
 
-ConServidor = LlmOpenai | SttParakeet | TtsQwentts
-"""La configuración de un puerto con un servidor de modelos de verdad (no `falso`)."""
+WithServer = LlmOpenai | SttParakeet | TtsQwentts
+"""The configuration of a port with a real model server (not `fake`)."""
 
-VOZ_PERSONA = "persona"
-"""Nombre con el que se registra en tts-server la voz clonada de la Persona."""
+PERSONA_VOICE = "persona"
+"""The name the Persona's cloned voice is registered with in tts-server."""
 
-INTERVALO_DE_SONDEO_S = 0.1
-"""Cada cuánto se pregunta a un servidor si ya está listo mientras carga el modelo."""
+POLL_INTERVAL_S = 0.1
+"""How often a server is asked whether it is ready while it loads the model."""
 
 
 @dataclass(frozen=True)
-class Lanzamiento:
-    """Lo necesario para lanzar un servidor y saber cuándo está listo."""
+class Launch:
+    """What it takes to launch a server and know when it is ready."""
 
-    nombre: ServerPort
+    name: ServerPort
     argv: list[str]
-    entorno: dict[str, str]
+    env: dict[str, str]
     url: str
-    salud: tuple[str, ...]
-    """Rutas que deben responder 200 para darlo por listo."""
+    health: tuple[str, ...]
+    """Paths that must answer 200 for it to count as ready."""
 
 
-def lanzamientos(configuracion: Config) -> list[Lanzamiento]:
-    """Los servidores que hay que lanzar para Despertar, uno por puerto de modelo real."""
+def launches(config: Config) -> list[Launch]:
+    """The servers to launch to Wake, one per real model port."""
     return [
-        _lanzamiento(nombre, puerto)
-        for nombre in ServerPort
-        if isinstance(puerto := getattr(configuracion, nombre), ConServidor)
+        _launch(name, port)
+        for name in ServerPort
+        if isinstance(port := getattr(config, name), WithServer)
     ]
 
 
-LLAMA_FIJOS = [
+LLAMA_FIXED_FLAGS = [
     "-ngl", "99", "-fa", "on", "--jinja",
     "--reasoning", "off", "--reasoning-budget", "0", "--reasoning-format", "deepseek",
 ]  # fmt: skip
-"""Flags de llama-server que no se configuran: todas las capas en la GPU y sin razonamiento.
+"""llama-server flags that are not configurable: every layer on the GPU and no reasoning.
 
-El contexto (`-c`) sale de `[llm].contexto`, el mismo límite que usa el recorte del historial."""
+The context (`-c`) comes from `[llm].context`, the same limit Context trimming uses."""
 
-# `dispositivo` traducido a cada servidor. Con dos dispositivos Vulkan (la dGPU y
-# la iGPU) hay que fijar `Vulkan0`; si no, llama.cpp reparte capas con la iGPU.
-LLAMA_DISPOSITIVO = {"vulkan": ["-dev", "Vulkan0"], "cpu": ["-dev", "none"]}
-PARAKEET_DISPOSITIVO = {"vulkan": "Vulkan0", "cpu": "cpu"}  # entorno PARAKEET_DEVICE
-QWENTTS_DISPOSITIVO = {"vulkan": "Vulkan0", "cpu": "CPU"}  # entorno GGML_BACKEND
+# `device` translated for each server. With two Vulkan devices (the dGPU and the
+# iGPU) `Vulkan0` must be pinned; otherwise llama.cpp splits layers with the iGPU.
+LLAMA_DEVICE = {"vulkan": ["-dev", "Vulkan0"], "cpu": ["-dev", "none"]}
+PARAKEET_DEVICE = {"vulkan": "Vulkan0", "cpu": "cpu"}  # PARAKEET_DEVICE env var
+QWENTTS_DEVICE = {"vulkan": "Vulkan0", "cpu": "CPU"}  # GGML_BACKEND env var
 
 
-def _lanzamiento(nombre: ServerPort, puerto: ConServidor) -> Lanzamiento:
-    servidor = puerto.server
-    escucha = ["--host", puerto.url.host, "--port", str(puerto.url.port)]
-    match puerto:
+def _launch(name: ServerPort, port: WithServer) -> Launch:
+    server = port.server
+    listen = ["--host", port.url.host, "--port", str(port.url.port)]
+    match port:
         case LlmOpenai():
-            argv = ["-m", str(servidor.model), *escucha, "-c", str(puerto.context), *LLAMA_FIJOS]
-            argv += LLAMA_DISPOSITIVO[servidor.device]
-            entorno = {}
-            salud = ("/health", "/v1/models")
+            argv = ["-m", str(server.model), *listen, "-c", str(port.context), *LLAMA_FIXED_FLAGS]
+            argv += LLAMA_DEVICE[server.device]
+            env = {}
+            health = ("/health", "/v1/models")
         case SttParakeet():
-            argv = ["--model", str(servidor.model), *escucha]
-            entorno = {"PARAKEET_DEVICE": PARAKEET_DISPOSITIVO[servidor.device]}
-            salud = ("/health",)  # parakeet-server no tiene /v1/models
+            argv = ["--model", str(server.model), *listen]
+            env = {"PARAKEET_DEVICE": PARAKEET_DEVICE[server.device]}
+            health = ("/health",)  # parakeet-server has no /v1/models
         case TtsQwentts():
-            argv = ["--model", str(servidor.model), "--codec", str(servidor.codec), *escucha]
-            entorno = {"GGML_BACKEND": QWENTTS_DISPOSITIVO[servidor.device]}
-            salud = ("/health", "/v1/models")
-    return Lanzamiento(
-        nombre=nombre,
-        argv=[str(servidor.binary), *argv, *servidor.extra_args],
-        entorno=entorno | servidor.env,
-        url=str(puerto.url).rstrip("/"),
-        salud=salud,
+            argv = ["--model", str(server.model), "--codec", str(server.codec), *listen]
+            env = {"GGML_BACKEND": QWENTTS_DEVICE[server.device]}
+            health = ("/health", "/v1/models")
+    return Launch(
+        name=name,
+        argv=[str(server.binary), *argv, *server.extra_args],
+        env=env | server.env,
+        url=str(port.url).rstrip("/"),
+        health=health,
     )
 
 
-class Proceso:
-    """Un servidor de modelos lanzado como proceso hijo del backend."""
+class Process:
+    """A model server launched as a child process of the backend."""
 
-    def __init__(self, lanzamiento: Lanzamiento, proceso: asyncio.subprocess.Process):
-        self.lanzamiento = lanzamiento
-        self._proceso = proceso
+    def __init__(self, launch: Launch, process: asyncio.subprocess.Process):
+        self.launch = launch
+        self._process = process
 
     @classmethod
-    async def lanzar(cls, lanzamiento: Lanzamiento) -> "Proceso":
-        proceso = await asyncio.create_subprocess_exec(
-            *lanzamiento.argv,
-            env=os.environ | lanzamiento.entorno,
+    async def start(cls, launch: Launch) -> "Process":
+        process = await asyncio.create_subprocess_exec(
+            *launch.argv,
+            env=os.environ | launch.env,
             stdin=asyncio.subprocess.DEVNULL,
-            preexec_fn=_morir_con_el_backend,
+            preexec_fn=_die_with_the_backend,
         )
-        return cls(lanzamiento, proceso)
+        return cls(launch, process)
 
-    async def esperar_listo(self) -> None:
-        """Vuelve cuando todas sus rutas de salud responden 200."""
-        async with httpx.AsyncClient(base_url=self.lanzamiento.url, timeout=2) as cliente:
-            for ruta in self.lanzamiento.salud:
-                while not await _responde(cliente, ruta):
-                    await asyncio.sleep(INTERVALO_DE_SONDEO_S)
+    async def wait_ready(self) -> None:
+        """Returns when every health path answers 200."""
+        async with httpx.AsyncClient(base_url=self.launch.url, timeout=2) as client:
+            for path in self.launch.health:
+                while not await _responds(client, path):
+                    await asyncio.sleep(POLL_INTERVAL_S)
 
-    async def esperar_fin(self) -> int:
-        """Vuelve cuando el proceso termina, con su código de salida."""
-        return await self._proceso.wait()
+    async def wait_exit(self) -> int:
+        """Returns when the process exits, with its exit code."""
+        return await self._process.wait()
 
     @property
-    def terminado(self) -> bool:
-        return self._proceso.returncode is not None
+    def exited(self) -> bool:
+        return self._process.returncode is not None
 
-    def matar(self) -> None:
-        """SIGKILL sin más: para un servidor colgado, que quizá no atienda a SIGTERM."""
-        if self._proceso.returncode is None:
-            self._proceso.kill()
+    def kill(self) -> None:
+        """Plain SIGKILL: for a hung server, which may not heed SIGTERM."""
+        if self._process.returncode is None:
+            self._process.kill()
 
-    async def parar(self, esperar) -> None:
-        """SIGTERM y, si no ha terminado a los 5 s (medidos con `esperar`), SIGKILL."""
-        if self._proceso.returncode is None:
-            self._proceso.terminate()
-        terminado = asyncio.ensure_future(self._proceso.wait())
-        plazo = asyncio.ensure_future(esperar(thresholds.SIGTERM_TO_SIGKILL_S))
-        await asyncio.wait({terminado, plazo}, return_when=asyncio.FIRST_COMPLETED)
-        plazo.cancel()
-        if not terminado.done():
-            self._proceso.kill()
-        await terminado
+    async def stop(self, wait) -> None:
+        """SIGTERM and, if it has not exited after 5 s (measured with `wait`), SIGKILL."""
+        if self._process.returncode is None:
+            self._process.terminate()
+        exited = asyncio.ensure_future(self._process.wait())
+        deadline = asyncio.ensure_future(wait(thresholds.SIGTERM_TO_SIGKILL_S))
+        await asyncio.wait({exited, deadline}, return_when=asyncio.FIRST_COMPLETED)
+        deadline.cancel()
+        if not exited.done():
+            self._process.kill()
+        await exited
 
 
 _PR_SET_PDEATHSIG = 1
 
 _prctl = ctypes.CDLL(None, use_errno=True).prctl
-"""Resuelto aquí, en el padre: en el hijo de un `fork` de un proceso con hilos solo
-se puede llamar a lo que no toma locks, y `dlopen` los toma (podría bloquearse)."""
+"""Resolved here, in the parent: in the child of a `fork` of a threaded process only
+what takes no locks can be called, and `dlopen` takes them (it could deadlock)."""
 
 
-def _morir_con_el_backend() -> None:
-    """En el hijo, antes de `exec`: si el backend muere (incluso por SIGKILL), el
-    kernel le manda SIGKILL al servidor. Así no quedan huérfanos ocupando VRAM.
+def _die_with_the_backend() -> None:
+    """In the child, before `exec`: if the backend dies (even by SIGKILL), the
+    kernel sends SIGKILL to the server. So no orphans are left holding VRAM.
 
-    Ojo: Linux lo dispara al morir el *hilo* que lanzó el hijo; hay que lanzarlos
-    desde el hilo del bucle de eventos, que vive tanto como el backend."""
-    padre = os.getppid()
+    Careful: Linux fires it when the *thread* that launched the child dies; they
+    must be launched from the event loop's thread, which lives as long as the backend."""
+    parent = os.getppid()
     _prctl(_PR_SET_PDEATHSIG, signal.SIGKILL)
-    if os.getppid() != padre:  # el backend murió antes del prctl
+    if os.getppid() != parent:  # the backend died before the prctl
         os._exit(1)
 
 
-async def _responde(cliente: httpx.AsyncClient, ruta: str) -> bool:
+async def _responds(client: httpx.AsyncClient, path: str) -> bool:
     try:
-        return (await cliente.get(ruta)).status_code == 200
+        return (await client.get(path)).status_code == 200
     except httpx.TransportError:
         return False
 
 
-async def registrar_voz(tts: TtsQwentts, persona: Persona) -> None:
-    """Registra en tts-server la voz de la Persona. El registro vive solo en su memoria."""
-    voz = {
-        "name": VOZ_PERSONA,
+async def register_voice(tts: TtsQwentts, persona: Persona) -> None:
+    """Registers the Persona's voice in tts-server. The registration lives only in its memory."""
+    voice = {
+        "name": PERSONA_VOICE,
         "ref_text": persona.reference_transcript.read_text().strip(),
         "wav_b64": base64.b64encode(persona.reference_audio.read_bytes()).decode(),
     }
-    async with httpx.AsyncClient(base_url=str(tts.url), timeout=60) as cliente:
-        respuesta = await cliente.post("/v1/audio/voices", json=voz)
-    respuesta.raise_for_status()
+    async with httpx.AsyncClient(base_url=str(tts.url), timeout=60) as client:
+        response = await client.post("/v1/audio/voices", json=voice)
+    response.raise_for_status()

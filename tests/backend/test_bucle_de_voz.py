@@ -8,7 +8,7 @@ dispositivo WebRTC que pulsa, habla y suelta.
 import asyncio
 
 from eclipse.adaptadores import plazo
-from eclipse.model_servers import VOZ_PERSONA
+from eclipse.model_servers import PERSONA_VOICE
 from eclipse.thresholds import CONTEXT_RESERVED_FOR_RESPONSE
 from tests.backend.backend import backend_en_marcha, esperar_hasta
 from tests.backend.test_caidas import matar
@@ -53,7 +53,7 @@ async def test_la_respuesta_del_llm_se_oye_con_la_voz_de_la_persona(instalacion)
     assert peticion["max_tokens"] == CONTEXT_RESERVED_FOR_RESPONSE
     habla = instalacion.registro("habla")
     assert [h["input"] for h in habla] == ["Hola.", "Todo bien por aquí."]
-    assert all(h["voice"] == VOZ_PERSONA and h["response_format"] == "pcm" for h in habla)
+    assert all(h["voice"] == PERSONA_VOICE and h["response_format"] == "pcm" for h in habla)
     assert dispositivo.estados()[-3:] == ["pensando", "hablando", "reposo"]
     assert dispositivo.muestras_con_sonido > 0
 

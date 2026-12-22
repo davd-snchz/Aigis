@@ -21,7 +21,7 @@ from pipecat.workers.runner import WorkerRunner
 from eclipse import bucle_de_voz, protocolo
 from eclipse.config import Config
 from eclipse.delegacion import GestorDeDelegaciones
-from eclipse.supervisor import CambioDeEstado, Estado, Supervisor
+from eclipse.supervisor import State, StateChange, Supervisor
 
 
 @dataclass
@@ -102,43 +102,43 @@ class Conversacion:
 
         async def pulsar_sin_voz():
             # Pulsar estando Dormido (tras `dormir`) Despierta; despertando, no hace nada.
-            if supervisor.estado is Estado.DORMIDO:
-                worker.create_task(supervisor.despertar())
+            if supervisor.state is State.ASLEEP:
+                worker.create_task(supervisor.wake())
 
         bucle = bucle_de_voz.montar_bucle_de_voz(
             self._configuracion,
             transporte,
             delegaciones=self._delegaciones,
             contexto=self.contexto,
-            acepta_voz=lambda: supervisor.acepta_voz,
+            acepta_voz=lambda: supervisor.accepts_voice,
             al_pulsar_sin_voz=pulsar_sin_voz,
-            al_caer=supervisor.servidor_caido,
+            al_caer=supervisor.server_crashed,
         )
         worker = bucle.worker
 
-        cambios: asyncio.Queue[CambioDeEstado] = asyncio.Queue()
+        cambios: asyncio.Queue[StateChange] = asyncio.Queue()
         darse_de_baja = None
         reenvio: asyncio.Task | None = None
 
         async def reenviar_cambios():
-            anterior = supervisor.cambio.estado
+            anterior = supervisor.change.state
             while True:
                 cambio = await cambios.get()
-                if anterior is Estado.DESPIERTO and cambio.estado is not Estado.DESPIERTO:
+                if anterior is State.AWAKE and cambio.state is not State.AWAKE:
                     await bucle.perder_turno()
-                anterior = cambio.estado
+                anterior = cambio.state
                 await bucle.enviar_al_cliente(mensaje_de_estado(cambio))
 
         @transporte.event_handler("on_client_connected")
         async def _conectado(_transporte, _cliente):
             nonlocal darse_de_baja, reenvio
-            cambios.put_nowait(supervisor.cambio)
+            cambios.put_nowait(supervisor.change)
             # Las Delegaciones son del proceso: el dispositivo que llega las ve todas.
             for mensaje in self._delegaciones.mensajes_hasta_ahora():
                 await bucle.enviar_al_cliente(mensaje)
-            darse_de_baja = supervisor.suscribir(cambios.put_nowait)
+            darse_de_baja = supervisor.subscribe(cambios.put_nowait)
             reenvio = worker.create_task(reenviar_cambios())
-            supervisor.dispositivo_conectado()
+            supervisor.device_connected()
 
         @transporte.event_handler("on_client_disconnected")
         async def _desconectado(_transporte, _cliente):
@@ -146,7 +146,7 @@ class Conversacion:
                 darse_de_baja()
             if reenvio:
                 await worker.cancel_task(reenvio)
-            supervisor.dispositivo_desconectado()
+            supervisor.device_disconnected()
             await worker.cancel()
 
         return bucle
@@ -163,11 +163,11 @@ async def _ceder(anterior: DispositivoActivo) -> None:
     await anterior.conexion.disconnect()
 
 
-def mensaje_de_estado(cambio: CambioDeEstado) -> dict:
+def mensaje_de_estado(cambio: StateChange) -> dict:
     """El estado del supervisor con la misma forma que los del Bucle de voz.
 
     Despierto se anuncia como Reposo: al terminar de Despertar nadie tiene la
     palabra, y desde ahí el Bucle de voz cuenta si escucha, piensa o habla.
     """
-    estado = protocolo.Actividad.REPOSO if cambio.estado is Estado.DESPIERTO else cambio.estado
-    return protocolo.mensaje_de_estado(estado, cambio.motivo)
+    estado = protocolo.Actividad.REPOSO if cambio.state is State.AWAKE else cambio.state
+    return protocolo.mensaje_de_estado(estado, cambio.reason)

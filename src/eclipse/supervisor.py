@@ -1,4 +1,4 @@
-"""Supervisor de servidores de modelos: Dormido, despertando, despierto y avería."""
+"""Model server supervisor: Asleep, waking, awake and Fault."""
 
 import asyncio
 import time
@@ -11,267 +11,267 @@ import httpx
 from eclipse import model_servers, thresholds
 from eclipse.config import Config, ServerPort, TtsQwentts
 
-Esperar = Callable[[float], Awaitable[None]]
-"""Cómo espera el supervisor en sus temporizadores. En producción, `asyncio.sleep`."""
+Wait = Callable[[float], Awaitable[None]]
+"""How the supervisor waits in its timers. In production, `asyncio.sleep`."""
 
 
-class Estado(StrEnum):
-    DORMIDO = "dormido"
-    DESPERTANDO = "despertando"
-    DESPIERTO = "despierto"
-    AVERIA = "averia"
+class State(StrEnum):
+    ASLEEP = "dormido"
+    WAKING = "despertando"
+    AWAKE = "despierto"
+    FAULT = "averia"
 
 
 @dataclass(frozen=True)
-class CambioDeEstado:
-    estado: Estado
-    motivo: str | None = None
-    """Por qué está en avería; en los demás estados, `None`."""
+class StateChange:
+    state: State
+    reason: str | None = None
+    """Why it is in Fault; in the other states, `None`."""
 
 
-AlCambiarEstado = Callable[[CambioDeEstado], None]
+OnStateChange = Callable[[StateChange], None]
 
 
 class Supervisor:
-    """Lanza, vigila y descarga los servidores de modelos.
+    """Launches, watches and unloads the model servers.
 
-    Interfaz para el resto del backend:
-    - `dispositivo_conectado()` / `dispositivo_desconectado()`: los llama la conexión
-      WebRTC al empezar y acabar;
-    - `despertar()` / `dormir()`: pulsar estando Dormido, y el endpoint o el CLI `dormir`;
-    - `reintentar()`: el endpoint de reintentar tras una avería (reconectar también saca de ella);
-    - `suscribir(callback)`: cada cambio de estado, para reenviarlo por RTVI;
-    - `acepta_voz`: el Bucle de voz descarta la voz mientras sea falso;
-    - `servidor_caido(puerto, motivo)`: un adaptador ha dado un timeout (cuenta como caída);
-    - `cerrar()`: al parar el backend, descarga todo.
+    Interface for the rest of the backend:
+    - `device_connected()` / `device_disconnected()`: called by the WebRTC
+      connection when it starts and ends;
+    - `wake()` / `sleep()`: pressing while Asleep, and the endpoint or the `sleep` CLI;
+    - `retry()`: the retry endpoint after a Fault (reconnecting also gets out of it);
+    - `subscribe(callback)`: every state change, to forward it over RTVI;
+    - `accepts_voice`: the Voice loop drops the voice while it is false;
+    - `server_crashed(port, reason)`: an adapter timed out (it counts as a crash);
+    - `close()`: when the backend stops, unloads everything.
     """
 
     def __init__(
         self,
-        configuracion: Config,
+        config: Config,
         *,
-        esperar: Esperar = asyncio.sleep,
-        ahora: Callable[[], float] = time.monotonic,
+        wait: Wait = asyncio.sleep,
+        now: Callable[[], float] = time.monotonic,
     ):
-        self._configuracion = configuracion
-        self._esperar = esperar
-        self._ahora = ahora
-        self._cambio = CambioDeEstado(Estado.DORMIDO)
-        self._suscritos: list[AlCambiarEstado] = []
-        self._procesos: dict[ServerPort, model_servers.Proceso] = {}
-        self._vigilantes: list[asyncio.Task] = []
-        self._listos: dict[ServerPort, bool] = {}
-        self._voz_pendiente = False
-        self._listos_cambiaron = asyncio.Event()
-        self._motivos_de_caida: dict[ServerPort, str] = {}
-        self._caidas: list[float] = []
-        """Cuándo se cayó un servidor, dentro de la ventana."""
-        self._conectados = 0
-        self._temporizador: asyncio.Task | None = None
-        self._despertar: asyncio.Task | None = None
-        self._averia: asyncio.Task | None = None
-        self._transicion = asyncio.Lock()
+        self._config = config
+        self._wait = wait
+        self._now = now
+        self._change = StateChange(State.ASLEEP)
+        self._subscribers: list[OnStateChange] = []
+        self._processes: dict[ServerPort, model_servers.Process] = {}
+        self._watchers: list[asyncio.Task] = []
+        self._ready: dict[ServerPort, bool] = {}
+        self._voice_pending = False
+        self._ready_changed = asyncio.Event()
+        self._crash_reasons: dict[ServerPort, str] = {}
+        self._crashes: list[float] = []
+        """When a server crashed, within the window."""
+        self._connected = 0
+        self._timer: asyncio.Task | None = None
+        self._waking: asyncio.Task | None = None
+        self._fault: asyncio.Task | None = None
+        self._transition = asyncio.Lock()
 
     @property
-    def estado(self) -> Estado:
-        return self._cambio.estado
+    def state(self) -> State:
+        return self._change.state
 
     @property
-    def cambio(self) -> CambioDeEstado:
-        """El último cambio de estado: el estado actual y su motivo."""
-        return self._cambio
+    def change(self) -> StateChange:
+        """The last state change: the current state and its reason."""
+        return self._change
 
-    def suscribir(self, al_cambiar: AlCambiarEstado) -> Callable[[], None]:
-        """Llama a `al_cambiar` en cada cambio de estado. Devuelve cómo darse de baja."""
-        self._suscritos.append(al_cambiar)
-        return lambda: self._suscritos.remove(al_cambiar)
+    def subscribe(self, on_change: OnStateChange) -> Callable[[], None]:
+        """Calls `on_change` on every state change. Returns how to unsubscribe."""
+        self._subscribers.append(on_change)
+        return lambda: self._subscribers.remove(on_change)
 
-    def _cambiar(self, estado: Estado, motivo: str | None = None) -> None:
-        if self._cambio == (cambio := CambioDeEstado(estado, motivo)):
+    def _set(self, state: State, reason: str | None = None) -> None:
+        if self._change == (change := StateChange(state, reason)):
             return
-        self._cambio = cambio
-        for al_cambiar in list(self._suscritos):
-            al_cambiar(cambio)
+        self._change = change
+        for on_change in list(self._subscribers):
+            on_change(change)
 
     @property
-    def acepta_voz(self) -> bool:
-        return self.estado is Estado.DESPIERTO
+    def accepts_voice(self) -> bool:
+        return self.state is State.AWAKE
 
-    def dispositivo_conectado(self) -> None:
-        """Un dispositivo pasa a ser el Dispositivo activo. Si está Dormido, Despierta."""
-        self._conectados += 1
-        self._cancelar_temporizador()
-        if self.estado is not Estado.DESPIERTO:
-            self._empezar_a_despertar()
+    def device_connected(self) -> None:
+        """A device becomes the Active device. If Asleep, it Wakes."""
+        self._connected += 1
+        self._cancel_timer()
+        if self.state is not State.AWAKE:
+            self._start_waking()
 
-    def reintentar(self) -> None:
-        """El botón de reintentar: si está en avería, vuelve a Despertar."""
-        if self.estado is Estado.AVERIA:
-            self._empezar_a_despertar()
+    def retry(self) -> None:
+        """The retry button: in Fault, it Wakes again."""
+        if self.state is State.FAULT:
+            self._start_waking()
 
-    def _empezar_a_despertar(self) -> None:
-        if self._despertar is None:
-            self._despertar = asyncio.create_task(self.despertar())
-            self._despertar.add_done_callback(self._al_terminar_despertar)
+    def _start_waking(self) -> None:
+        if self._waking is None:
+            self._waking = asyncio.create_task(self.wake())
+            self._waking.add_done_callback(self._on_waking_done)
 
-    def _al_terminar_despertar(self, _tarea: asyncio.Task) -> None:
-        self._despertar = None
+    def _on_waking_done(self, _task: asyncio.Task) -> None:
+        self._waking = None
 
-    def dispositivo_desconectado(self) -> None:
-        """Se va el Dispositivo activo: si no llega otro en 10 minutos, se duerme."""
-        self._conectados = max(0, self._conectados - 1)
-        if self._conectados == 0:
-            self._cancelar_temporizador()
-            self._temporizador = asyncio.create_task(self._dormir_por_inactividad())
+    def device_disconnected(self) -> None:
+        """The Active device leaves: if no other arrives in 10 minutes, it goes to Sleep."""
+        self._connected = max(0, self._connected - 1)
+        if self._connected == 0:
+            self._cancel_timer()
+            self._timer = asyncio.create_task(self._sleep_on_inactivity())
 
-    async def _dormir_por_inactividad(self) -> None:
-        await self._esperar(thresholds.INACTIVITY_BEFORE_SLEEP_S)
-        self._temporizador = None
-        await self.dormir()
+    async def _sleep_on_inactivity(self) -> None:
+        await self._wait(thresholds.INACTIVITY_BEFORE_SLEEP_S)
+        self._timer = None
+        await self.sleep()
 
-    def _cancelar_temporizador(self) -> None:
-        if self._temporizador is not None:
-            self._temporizador.cancel()
-            self._temporizador = None
+    def _cancel_timer(self) -> None:
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
 
-    async def despertar(self) -> None:
-        """Lanza los servidores, espera a que estén listos y registra la voz.
+    async def wake(self) -> None:
+        """Launches the servers, waits for them to be ready and registers the voice.
 
-        Despertar y Dormir no se solapan: si hay una descarga en marcha, espera a
-        que termine y después Despierta.
+        Wake and Sleep don't overlap: if an unload is under way, it waits for it
+        to finish and then Wakes.
         """
-        async with self._transicion:
-            if self.estado is Estado.DESPIERTO or self._vigilantes:
+        async with self._transition:
+            if self.state is State.AWAKE or self._watchers:
                 return
-            self._cambiar(Estado.DESPERTANDO)
-            self._caidas = []
-            self._voz_pendiente = isinstance(self._configuracion.tts, TtsQwentts)
-            lanzamientos = model_servers.lanzamientos(self._configuracion)
-            self._listos = {l.nombre: False for l in lanzamientos}
-            self._vigilantes = [asyncio.create_task(self._vigilar(l)) for l in lanzamientos]
-            self._vigilantes.append(asyncio.create_task(self._completar_despertar()))
-            self._listos_cambiaron.set()
-        while self.estado is Estado.DESPERTANDO:
-            await self._esperar_cambio()
+            self._set(State.WAKING)
+            self._crashes = []
+            self._voice_pending = isinstance(self._config.tts, TtsQwentts)
+            launches = model_servers.launches(self._config)
+            self._ready = {l.name: False for l in launches}
+            self._watchers = [asyncio.create_task(self._watch(l)) for l in launches]
+            self._watchers.append(asyncio.create_task(self._finish_waking()))
+            self._ready_changed.set()
+        while self.state is State.WAKING:
+            await self._wait_for_change()
 
-    async def _esperar_cambio(self) -> None:
-        cambio = asyncio.get_running_loop().create_future()
-        darse_de_baja = self.suscribir(lambda _c: cambio.done() or cambio.set_result(None))
+    async def _wait_for_change(self) -> None:
+        change = asyncio.get_running_loop().create_future()
+        unsubscribe = self.subscribe(lambda _c: change.done() or change.set_result(None))
         try:
-            await cambio
+            await change
         finally:
-            darse_de_baja()
+            unsubscribe()
 
-    async def _vigilar(self, lanzamiento: model_servers.Lanzamiento) -> None:
-        """Lleva un servidor: lo lanza, espera a que esté listo y lo relanza si se cae."""
-        nombre = lanzamiento.nombre
+    async def _watch(self, launch: model_servers.Launch) -> None:
+        """Looks after a server: launches it, waits for it to be ready and relaunches it if it crashes."""
+        name = launch.name
         while True:
-            proceso = await model_servers.Proceso.lanzar(lanzamiento)
-            self._procesos[nombre] = proceso
-            fin = asyncio.ensure_future(proceso.esperar_fin())
-            listo = asyncio.ensure_future(proceso.esperar_listo())
+            process = await model_servers.Process.start(launch)
+            self._processes[name] = process
+            ended = asyncio.ensure_future(process.wait_exit())
+            ready = asyncio.ensure_future(process.wait_ready())
             try:
                 await asyncio.wait(
-                    {fin, listo},
+                    {ended, ready},
                     timeout=thresholds.READY_TIMEOUT_S,
                     return_when=asyncio.FIRST_COMPLETED,
                 )
-                if not fin.done() and not listo.done():
-                    # Colgado al cargar: nadie más lo mataría, porque aún no acepta voz.
-                    self._motivos_de_caida[nombre] = (
-                        f"el servidor del {nombre} no ha estado listo en "
+                if not ended.done() and not ready.done():
+                    # Hung while loading: nobody else would kill it, since it doesn't accept voice yet.
+                    self._crash_reasons[name] = (
+                        f"el servidor del {name} no ha estado listo en "
                         f"{thresholds.READY_TIMEOUT_S:g} s"
                     )
-                    proceso.matar()
-                elif not fin.done():
-                    self._marcar_listo(nombre, True)
-                await fin
+                    process.kill()
+                elif not ended.done():
+                    self._mark_ready(name, True)
+                await ended
             finally:
-                listo.cancel()
-                fin.cancel()
-            self._marcar_listo(nombre, False)
-            if nombre is ServerPort.TTS:
-                self._voz_pendiente = isinstance(self._configuracion.tts, TtsQwentts)
-            motivo = self._motivos_de_caida.pop(nombre, None) or (
-                f"el servidor del {nombre} ha terminado con el código {fin.result()}"
+                ready.cancel()
+                ended.cancel()
+            self._mark_ready(name, False)
+            if name is ServerPort.TTS:
+                self._voice_pending = isinstance(self._config.tts, TtsQwentts)
+            reason = self._crash_reasons.pop(name, None) or (
+                f"el servidor del {name} ha terminado con el código {ended.result()}"
             )
-            if not self._contar_caida():
-                # Fuera de los vigilantes: la avería los cancela a todos.
-                self._averia = asyncio.create_task(self._averiar(motivo))
+            if not self._count_crash():
+                # Outside the watchers: the Fault cancels all of them.
+                self._fault = asyncio.create_task(self._enter_fault(reason))
                 return
-            self._cambiar(Estado.DESPERTANDO)
-            await self._esperar(thresholds.RESTART_BACKOFF_S * 2 ** (len(self._caidas) - 1))
+            self._set(State.WAKING)
+            await self._wait(thresholds.RESTART_BACKOFF_S * 2 ** (len(self._crashes) - 1))
 
-    def _contar_caida(self) -> bool:
-        """Apunta una caída. Falso si con ella se llega a la avería."""
-        ahora = self._ahora()
-        self._caidas = [t for t in self._caidas if ahora - t < thresholds.CRASH_WINDOW_S]
-        self._caidas.append(ahora)
-        return len(self._caidas) < thresholds.CRASHES_BEFORE_FAULT
+    def _count_crash(self) -> bool:
+        """Records a crash. False if it leads to the Fault."""
+        now = self._now()
+        self._crashes = [t for t in self._crashes if now - t < thresholds.CRASH_WINDOW_S]
+        self._crashes.append(now)
+        return len(self._crashes) < thresholds.CRASHES_BEFORE_FAULT
 
-    async def _averiar(self, motivo: str) -> None:
-        """Demasiadas caídas: descarga los servidores y se queda en avería."""
-        async with self._transicion:
-            if self.estado not in (Estado.DESPERTANDO, Estado.DESPIERTO):
+    async def _enter_fault(self, reason: str) -> None:
+        """Too many crashes: unloads the servers and stays in Fault."""
+        async with self._transition:
+            if self.state not in (State.WAKING, State.AWAKE):
                 return
-            n, minutos = thresholds.CRASHES_BEFORE_FAULT, thresholds.CRASH_WINDOW_S // 60
-            self._cambiar(Estado.AVERIA, f"{n} caídas en {minutos} minutos; la última, {motivo}")
-            await self._descargar()
+            n, minutes = thresholds.CRASHES_BEFORE_FAULT, thresholds.CRASH_WINDOW_S // 60
+            self._set(State.FAULT, f"{n} caídas en {minutes} minutos; la última, {reason}")
+            await self._unload()
 
-    def servidor_caido(self, puerto: ServerPort, motivo: str) -> None:
-        """El adaptador de `puerto` ha dado un timeout.
+    def server_crashed(self, port: ServerPort, reason: str) -> None:
+        """The adapter of `port` timed out.
 
-        Cuenta como caída: se mata el servidor (puede estar colgado) y se reinicia
-        como si hubiera terminado solo. Si ya está caído o no hay servidor que
-        vigilar (Dormido, avería o `tipo = "falso"`), no hace nada.
+        It counts as a crash: the server is killed (it may be hung) and restarted
+        as if it had exited on its own. If it is already down or there is no
+        server to watch (Asleep, Fault or `type = "fake"`), it does nothing.
         """
-        proceso = self._procesos.get(puerto)
-        if proceso is None or proceso.terminado or not self._listos.get(puerto):
+        process = self._processes.get(port)
+        if process is None or process.exited or not self._ready.get(port):
             return
-        self._motivos_de_caida[puerto] = motivo
-        proceso.matar()
+        self._crash_reasons[port] = reason
+        process.kill()
 
-    def _marcar_listo(self, nombre: ServerPort, listo: bool) -> None:
-        self._listos[nombre] = listo
-        self._listos_cambiaron.set()
+    def _mark_ready(self, name: ServerPort, ready: bool) -> None:
+        self._ready[name] = ready
+        self._ready_changed.set()
 
-    async def _completar_despertar(self) -> None:
-        """Cuando todos están listos, registra la voz si hace falta y pasa a despierto."""
+    async def _finish_waking(self) -> None:
+        """When all are ready, registers the voice if needed and goes awake."""
         while True:
-            await self._listos_cambiaron.wait()
-            self._listos_cambiaron.clear()
-            if not all(self._listos.values()) or self.estado is not Estado.DESPERTANDO:
+            await self._ready_changed.wait()
+            self._ready_changed.clear()
+            if not all(self._ready.values()) or self.state is not State.WAKING:
                 continue
-            if self._voz_pendiente and isinstance(tts := self._configuracion.tts, TtsQwentts):
-                # Si el TTS se cae mientras tanto, su vigilante lo vuelve a marcar.
-                self._voz_pendiente = False
+            if self._voice_pending and isinstance(tts := self._config.tts, TtsQwentts):
+                # If the TTS crashes meanwhile, its watcher marks it again.
+                self._voice_pending = False
                 try:
-                    await model_servers.registrar_voz(tts, self._configuracion.persona)
+                    await model_servers.register_voice(tts, self._config.persona)
                 except httpx.HTTPError as error:
-                    self._voz_pendiente = True
-                    self.servidor_caido(ServerPort.TTS, f"no se pudo registrar la voz: {error!r}")
+                    self._voice_pending = True
+                    self.server_crashed(ServerPort.TTS, f"no se pudo registrar la voz: {error!r}")
                     continue
-                if not all(self._listos.values()):
+                if not all(self._ready.values()):
                     continue
-            self._cambiar(Estado.DESPIERTO)
+            self._set(State.AWAKE)
 
-    async def cerrar(self) -> None:
-        """Al parar el backend: sin temporizadores y sin servidores de modelos."""
-        self._cancelar_temporizador()
-        await self.dormir()
+    async def close(self) -> None:
+        """When the backend stops: no timers and no model servers."""
+        self._cancel_timer()
+        await self.sleep()
 
-    async def dormir(self) -> None:
-        """Descarga los servidores de modelos, haya o no Dispositivo activo."""
-        if self._despertar is not None:
-            self._despertar.cancel()
-        async with self._transicion:
-            self._cambiar(Estado.DORMIDO)
-            await self._descargar()
+    async def sleep(self) -> None:
+        """Unloads the model servers, whether or not there is an Active device."""
+        if self._waking is not None:
+            self._waking.cancel()
+        async with self._transition:
+            self._set(State.ASLEEP)
+            await self._unload()
 
-    async def _descargar(self) -> None:
-        vigilantes, self._vigilantes = self._vigilantes, []
-        for vigilante in vigilantes:
-            vigilante.cancel()
-        await asyncio.gather(*vigilantes, return_exceptions=True)
-        procesos, self._procesos = list(self._procesos.values()), {}
-        await asyncio.gather(*(p.parar(self._esperar) for p in procesos))
+    async def _unload(self) -> None:
+        watchers, self._watchers = self._watchers, []
+        for watcher in watchers:
+            watcher.cancel()
+        await asyncio.gather(*watchers, return_exceptions=True)
+        processes, self._processes = list(self._processes.values()), {}
+        await asyncio.gather(*(p.stop(self._wait) for p in processes))

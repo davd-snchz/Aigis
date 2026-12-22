@@ -8,7 +8,7 @@ WebRTC. El tiempo de los temporizadores lo controla el test.
 import asyncio
 import base64
 
-from eclipse.model_servers import VOZ_PERSONA
+from eclipse.model_servers import PERSONA_VOICE
 from tests.backend.backend import backend_en_marcha, esperar_hasta, vivo
 
 
@@ -52,7 +52,7 @@ async def test_registra_la_voz_de_la_persona_cuando_los_tres_estan_listos(instal
 
     [registro] = instalacion.registro("voz")
     assert registro["servidor"] == "tts-server"
-    assert registro["voz"]["name"] == VOZ_PERSONA
+    assert registro["voz"]["name"] == PERSONA_VOICE
     assert registro["voz"]["ref_text"] == "Hola, ¿qué tal?"
     assert base64.b64decode(registro["voz"]["wav_b64"]) == b"RIFF"
 
