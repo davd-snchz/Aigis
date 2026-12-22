@@ -8,7 +8,7 @@ dispositivo WebRTC que pulsa, habla y suelta.
 import asyncio
 
 from eclipse.adaptadores import plazo
-from eclipse.servidores import VOZ_PERSONA
+from eclipse.model_servers import VOZ_PERSONA
 from eclipse.thresholds import CONTEXT_RESERVED_FOR_RESPONSE
 from tests.backend.backend import backend_en_marcha, esperar_hasta
 from tests.backend.test_caidas import matar

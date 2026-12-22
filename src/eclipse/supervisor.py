@@ -8,7 +8,7 @@ from enum import StrEnum
 
 import httpx
 
-from eclipse import servidores, thresholds
+from eclipse import model_servers, thresholds
 from eclipse.config import Config, ServerPort, TtsQwentts
 
 Esperar = Callable[[float], Awaitable[None]]
@@ -58,7 +58,7 @@ class Supervisor:
         self._ahora = ahora
         self._cambio = CambioDeEstado(Estado.DORMIDO)
         self._suscritos: list[AlCambiarEstado] = []
-        self._procesos: dict[ServerPort, servidores.Proceso] = {}
+        self._procesos: dict[ServerPort, model_servers.Proceso] = {}
         self._vigilantes: list[asyncio.Task] = []
         self._listos: dict[ServerPort, bool] = {}
         self._voz_pendiente = False
@@ -146,7 +146,7 @@ class Supervisor:
             self._cambiar(Estado.DESPERTANDO)
             self._caidas = []
             self._voz_pendiente = isinstance(self._configuracion.tts, TtsQwentts)
-            lanzamientos = servidores.lanzamientos(self._configuracion)
+            lanzamientos = model_servers.lanzamientos(self._configuracion)
             self._listos = {l.nombre: False for l in lanzamientos}
             self._vigilantes = [asyncio.create_task(self._vigilar(l)) for l in lanzamientos]
             self._vigilantes.append(asyncio.create_task(self._completar_despertar()))
@@ -162,11 +162,11 @@ class Supervisor:
         finally:
             darse_de_baja()
 
-    async def _vigilar(self, lanzamiento: servidores.Lanzamiento) -> None:
+    async def _vigilar(self, lanzamiento: model_servers.Lanzamiento) -> None:
         """Lleva un servidor: lo lanza, espera a que esté listo y lo relanza si se cae."""
         nombre = lanzamiento.nombre
         while True:
-            proceso = await servidores.Proceso.lanzar(lanzamiento)
+            proceso = await model_servers.Proceso.lanzar(lanzamiento)
             self._procesos[nombre] = proceso
             fin = asyncio.ensure_future(proceso.esperar_fin())
             listo = asyncio.ensure_future(proceso.esperar_listo())
@@ -246,7 +246,7 @@ class Supervisor:
                 # Si el TTS se cae mientras tanto, su vigilante lo vuelve a marcar.
                 self._voz_pendiente = False
                 try:
-                    await servidores.registrar_voz(tts, self._configuracion.persona)
+                    await model_servers.registrar_voz(tts, self._configuracion.persona)
                 except httpx.HTTPError as error:
                     self._voz_pendiente = True
                     self.servidor_caido(ServerPort.TTS, f"no se pudo registrar la voz: {error!r}")
