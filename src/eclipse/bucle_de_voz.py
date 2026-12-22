@@ -92,7 +92,7 @@ from eclipse.protocolo import (
     mensaje_de_corte,
     mensaje_de_estado,
 )
-from eclipse.umbrales import RETRASO_FIN_DE_VOZ_S, UMBRAL_VAD
+from eclipse.thresholds import RETRASO_FIN_DE_VOZ_S, UMBRAL_VAD
 
 FRECUENCIA_ENTRADA = 16000
 """Silero y Parakeet trabajan a 16 kHz."""

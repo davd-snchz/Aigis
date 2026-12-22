@@ -1,8 +1,8 @@
 """Configuración del backend: un único `config.toml`, validado al arrancar.
 
 Cada puerto es una sección con un `tipo` contra un registro cerrado (una unión
-discriminada): cambiar de pieza es cambiar ese valor. Los umbrales del dominio
-no son configuración; viven en `eclipse.umbrales`.
+discriminada): cambiar de pieza es cambiar ese valor. Los thresholds del dominio
+no son configuración; viven en `eclipse.thresholds`.
 """
 
 import os
@@ -25,7 +25,7 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
-from eclipse.umbrales import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
+from eclipse.thresholds import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
 
 RUTA_POR_DEFECTO = Path("config.toml")
 

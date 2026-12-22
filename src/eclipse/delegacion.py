@@ -50,7 +50,7 @@ from eclipse.protocolo import (
     estado_del_mensaje,
     mensaje_de_delegacion,
 )
-from eclipse.umbrales import CARACTERES_DEL_RESULTADO_PARA_EL_LLM, REPOSO_ANTES_DE_UN_AVISO_S
+from eclipse.thresholds import CARACTERES_DEL_RESULTADO_PARA_EL_LLM, REPOSO_ANTES_DE_UN_AVISO_S
 
 VIGILANCIA_DEL_REPOSO_S = 0.1
 """Cada cuánto mira el Anunciador si lleva bastante Reposo para decir un aviso.

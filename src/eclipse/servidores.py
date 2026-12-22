@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 import httpx
 
-from eclipse import umbrales
+from eclipse import thresholds
 from eclipse.configuracion import (
     Configuracion,
     LlmOpenai,
@@ -137,7 +137,7 @@ class Proceso:
         if self._proceso.returncode is None:
             self._proceso.terminate()
         terminado = asyncio.ensure_future(self._proceso.wait())
-        plazo = asyncio.ensure_future(esperar(umbrales.ESPERA_ENTRE_SIGTERM_Y_SIGKILL_S))
+        plazo = asyncio.ensure_future(esperar(thresholds.ESPERA_ENTRE_SIGTERM_Y_SIGKILL_S))
         await asyncio.wait({terminado, plazo}, return_when=asyncio.FIRST_COMPLETED)
         plazo.cancel()
         if not terminado.done():

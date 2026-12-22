@@ -17,7 +17,7 @@ from pipecat.services.nvidia.llm import NvidiaLLMService
 
 from eclipse.adaptadores import plazo
 from eclipse.adaptadores.plazo import AlAgotarPlazo, plazo_agotado
-from eclipse.umbrales import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
+from eclipse.thresholds import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
 
 MODELO = "local"
 """llama-server sirve un único modelo e ignora el `model` de la petición."""

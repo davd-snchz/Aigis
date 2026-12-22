@@ -8,7 +8,7 @@ Delegaciones son del proceso, no de la conexión.
 import asyncio
 import json
 
-from eclipse.umbrales import INACTIVIDAD_HASTA_DORMIR_S
+from eclipse.thresholds import INACTIVIDAD_HASTA_DORMIR_S
 from tests.backend.backend import backend_en_marcha, esperar_hasta
 
 

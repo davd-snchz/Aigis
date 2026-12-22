@@ -9,7 +9,7 @@ import asyncio
 
 from eclipse.adaptadores import plazo
 from eclipse.servidores import VOZ_PERSONA
-from eclipse.umbrales import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
+from eclipse.thresholds import RESERVA_DE_CONTEXTO_PARA_LA_RESPUESTA
 from tests.backend.backend import backend_en_marcha, esperar_hasta
 from tests.backend.test_caidas import matar
 

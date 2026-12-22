@@ -9,7 +9,7 @@ import asyncio
 import os
 import signal
 
-from eclipse import umbrales
+from eclipse import thresholds
 from tests.backend.backend import backend_en_marcha, esperar_hasta, vivo
 
 
@@ -204,7 +204,7 @@ async def test_si_un_servidor_muere_mientras_despierta_tambien_se_reinicia(insta
 async def test_un_servidor_que_no_esta_listo_a_tiempo_al_despertar_cuenta_como_caida(
     instalacion, monkeypatch
 ):
-    monkeypatch.setattr(umbrales, "PLAZO_PARA_ESTAR_LISTO_S", 0.5)
+    monkeypatch.setattr(thresholds, "PLAZO_PARA_ESTAR_LISTO_S", 0.5)
     instalacion.controlar("llama-server", "cuelga")
     async with backend_en_marcha(instalacion) as backend:
         await backend.conectar_dispositivo()
