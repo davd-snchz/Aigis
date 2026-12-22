@@ -1,100 +1,100 @@
-"""Tecla global de push-to-talk: los endpoints locales de pulsar y soltar.
+"""The push-to-talk global key: the local press and release endpoints.
 
-Costura 2: el backend en marcha con los servidores de modelos falsos. La tecla
-actúa sobre el Dispositivo activo, aunque la app no tenga el foco: el
-dispositivo no manda ni pulsar ni soltar.
+Seam 2: the running backend with the fake model servers. The key acts on the
+Active device, even if the app doesn't have the focus: the device sends neither
+press nor release.
 """
 
 import asyncio
 
-from tests.backend.backend import backend_en_marcha, esperar_hasta
-from tests.backend.cli import ejecutar_cli
+from tests.backend.backend import running_backend, wait_until
+from tests.backend.cli import run_cli
 
 
-async def en_reposo(backend):
-    dispositivo = await backend.conectar_dispositivo()
-    await backend.esperar_estado("despierto")
-    await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["reposo"])
-    return dispositivo
+async def idle(backend):
+    device = await backend.connect_device()
+    await backend.wait_for_state("despierto")
+    await wait_until(lambda: device.states()[-1:] == ["reposo"])
+    return device
 
 
-async def test_pulsar_y_soltar_la_tecla_producen_un_turno_en_el_dispositivo_activo(instalacion):
-    instalacion.crear_fichero("control/llama-server.respuesta", "Hola.")
-    async with backend_en_marcha(instalacion) as backend:
-        pc = await en_reposo(backend)
-        instalacion.crear_fichero("control/parakeet-server.texto", "qué hora es")
+async def test_pressing_and_releasing_the_key_make_a_turn_on_the_active_device(installation):
+    installation.create_file("control/llama-server.response", "Hola.")
+    async with running_backend(installation) as backend:
+        pc = await idle(backend)
+        installation.create_file("control/parakeet-server.text", "qué hora es")
 
         (await backend.http.post("/api/pulsar")).raise_for_status()
-        await esperar_hasta(lambda: pc.estados()[-1:] == ["escuchando"])
+        await wait_until(lambda: pc.states()[-1:] == ["escuchando"])
         (await backend.http.post("/api/soltar")).raise_for_status()
-        await esperar_hasta(
-            lambda: len(instalacion.registro("chat")) == 1 and pc.estados()[-1:] == ["reposo"]
+        await wait_until(
+            lambda: len(installation.log("chat")) == 1 and pc.states()[-1:] == ["reposo"]
         )
 
-    peticion = instalacion.registro("chat")[0]
-    assert [(m["role"], m["content"].strip()) for m in peticion["messages"][1:]] == [
+    request = installation.log("chat")[0]
+    assert [(m["role"], m["content"].strip()) for m in request["messages"][1:]] == [
         ("user", "qué hora es")
     ]
-    assert pc.estados()[-4:] == ["escuchando", "pensando", "hablando", "reposo"]
+    assert pc.states()[-4:] == ["escuchando", "pensando", "hablando", "reposo"]
 
 
-def avisos_de_vaciar(dispositivo) -> list:
+def flush_notices(device) -> list:
     return [
         m
-        for m in dispositivo.mensajes_rtvi("server-message")
+        for m in device.rtvi_messages("server-message")
         if m.get("tipo") == "vaciar_reproduccion"
     ]
 
 
-async def test_pulsar_la_tecla_pide_al_cliente_que_vacie_la_reproduccion(instalacion):
-    async with backend_en_marcha(instalacion) as backend:
-        pc = await en_reposo(backend)
+async def test_pressing_the_key_asks_the_client_to_flush_its_playback(installation):
+    async with running_backend(installation) as backend:
+        pc = await idle(backend)
 
         (await backend.http.post("/api/pulsar")).raise_for_status()
-        await esperar_hasta(lambda: avisos_de_vaciar(pc))
+        await wait_until(lambda: flush_notices(pc))
         (await backend.http.post("/api/soltar")).raise_for_status()
-        await esperar_hasta(lambda: pc.estados()[-1:] == ["reposo"])
+        await wait_until(lambda: pc.states()[-1:] == ["reposo"])
 
-    assert avisos_de_vaciar(pc) == [{"tipo": "vaciar_reproduccion"}]
+    assert flush_notices(pc) == [{"tipo": "vaciar_reproduccion"}]
 
 
-async def test_sin_dispositivo_activo_la_tecla_no_hace_nada_ni_despierta(instalacion):
-    async with backend_en_marcha(instalacion) as backend:
+async def test_without_an_active_device_the_key_does_nothing_and_does_not_wake(installation):
+    async with running_backend(installation) as backend:
         for endpoint in ("/api/pulsar", "/api/soltar"):
-            respuesta = await backend.http.post(endpoint)
-            assert respuesta.status_code == 200
-            assert respuesta.json() == {"dispositivo_activo": False}
+            response = await backend.http.post(endpoint)
+            assert response.status_code == 200
+            assert response.json() == {"dispositivo_activo": False}
 
-        assert (await backend.estado())["estado"] == "dormido"
-        assert instalacion.registro("arranque") == []
+        assert (await backend.state())["estado"] == "dormido"
+        assert installation.log("start") == []
 
 
-async def ptt(instalacion, accion: str):
+async def ptt(installation, action: str):
     return await asyncio.to_thread(
-        ejecutar_cli, "--config", str(instalacion.raiz / "config.toml"), "ptt", accion
+        run_cli, "--config", str(installation.root / "config.toml"), "ptt", action
     )
 
 
-async def test_ptt_press_y_release_llaman_a_los_endpoints_de_la_tecla(instalacion):
-    instalacion.crear_fichero("control/llama-server.respuesta", "Hola.")
-    async with backend_en_marcha(instalacion) as backend:
-        pc = await en_reposo(backend)
-        instalacion.crear_fichero("control/parakeet-server.texto", "qué hora es")
+async def test_ptt_press_and_release_call_the_key_endpoints(installation):
+    installation.create_file("control/llama-server.response", "Hola.")
+    async with running_backend(installation) as backend:
+        pc = await idle(backend)
+        installation.create_file("control/parakeet-server.text", "qué hora es")
 
-        pulsar = await ptt(instalacion, "press")
-        await esperar_hasta(lambda: pc.estados()[-1:] == ["escuchando"])
-        soltar = await ptt(instalacion, "release")
-        await esperar_hasta(lambda: len(instalacion.registro("chat")) == 1)
+        press = await ptt(installation, "press")
+        await wait_until(lambda: pc.states()[-1:] == ["escuchando"])
+        release = await ptt(installation, "release")
+        await wait_until(lambda: len(installation.log("chat")) == 1)
 
-    assert (pulsar.codigo, soltar.codigo) == (0, 0), pulsar.texto + soltar.texto
+    assert (press.code, release.code) == (0, 0), press.text + release.text
 
 
-async def test_ptt_sin_backend_solo_deja_el_error_en_el_log(instalacion):
-    instalacion.con_puertos_libres()
-    instalacion.escribir_config()
+async def test_ptt_without_a_backend_only_leaves_the_error_in_the_log(installation):
+    installation.with_free_ports()
+    installation.write_config()
 
-    salida = await ptt(instalacion, "press")
+    output = await ptt(installation, "press")
 
-    assert salida.codigo == 1
-    assert "/api/pulsar" in salida.texto
-    assert "Traceback" not in salida.texto
+    assert output.code == 1
+    assert "/api/pulsar" in output.text
+    assert "Traceback" not in output.text

@@ -1,4 +1,4 @@
-"""El backend como proceso: `eclipse servir`, `eclipse dormir` y que no deje huérfanos."""
+"""The backend as a process: `eclipse servir`, `eclipse dormir` and that it leaves no orphans."""
 
 import asyncio
 import signal
@@ -6,83 +6,83 @@ from contextlib import asynccontextmanager
 
 import httpx
 
-from tests.backend.backend import Dispositivo, esperar_hasta, vivo
-from tests.backend.cli import ejecutar_cli, lanzar_cli
+from tests.backend.backend import Device, alive, wait_until
+from tests.backend.cli import launch_cli, run_cli
 
 
 @asynccontextmanager
-async def servir(instalacion):
-    instalacion.con_puertos_libres()
-    instalacion.config["delegated_agent"] = {"type": "fake"}
-    config = instalacion.escribir_config()
-    proceso = lanzar_cli("--config", str(config), "servir", entorno=instalacion.entorno)
-    url = f"http://127.0.0.1:{instalacion.config['web']['port']}"
+async def serve(installation):
+    installation.with_free_ports()
+    installation.config["delegated_agent"] = {"type": "fake"}
+    config = installation.write_config()
+    process = launch_cli("--config", str(config), "servir", env=installation.env)
+    url = f"http://127.0.0.1:{installation.config['web']['port']}"
 
-    async def estado() -> str | None:
+    async def state() -> str | None:
         try:
-            async with httpx.AsyncClient(base_url=url) as cliente:
-                return (await cliente.get("/api/estado")).json()["estado"]
+            async with httpx.AsyncClient(base_url=url) as client:
+                return (await client.get("/api/estado")).json()["estado"]
         except httpx.TransportError:
             return None
 
-    limite = asyncio.get_running_loop().time() + 30
-    while await estado() is None:
-        assert proceso.poll() is None, "el backend terminó al arrancar"
-        assert asyncio.get_running_loop().time() < limite, "el backend no responde"
+    limit = asyncio.get_running_loop().time() + 30
+    while await state() is None:
+        assert process.poll() is None, "the backend exited on start"
+        assert asyncio.get_running_loop().time() < limit, "the backend doesn't answer"
         await asyncio.sleep(0.1)
     try:
-        yield proceso, url, estado
+        yield process, url, state
     finally:
-        if proceso.poll() is None:
-            proceso.kill()
-            proceso.wait()
+        if process.poll() is None:
+            process.kill()
+            process.wait()
 
 
-def servidores_vivos(instalacion) -> list[int]:
-    return [e["pid"] for e in instalacion.registro("arranque") if vivo(e["pid"])]
+def servers_alive(installation) -> list[int]:
+    return [e["pid"] for e in installation.log("start") if alive(e["pid"])]
 
 
-async def despertar(url, estado) -> Dispositivo:
-    dispositivo = await Dispositivo(url).conectar()
-    limite = asyncio.get_running_loop().time() + 10
-    while await estado() != "despierto":
-        assert asyncio.get_running_loop().time() < limite
+async def wake(url, state) -> Device:
+    device = await Device(url).connect()
+    limit = asyncio.get_running_loop().time() + 10
+    while await state() != "despierto":
+        assert asyncio.get_running_loop().time() < limit
         await asyncio.sleep(0.05)
-    return dispositivo
+    return device
 
 
-async def test_dormir_desde_el_cli_descarga_los_servidores_con_un_dispositivo(instalacion):
-    async with servir(instalacion) as (_, url, estado):
-        dispositivo = await despertar(url, estado)
-        assert len(servidores_vivos(instalacion)) == 3
+async def test_sleep_from_the_cli_unloads_the_servers_with_a_device(installation):
+    async with serve(installation) as (_, url, state):
+        device = await wake(url, state)
+        assert len(servers_alive(installation)) == 3
 
-        salida = await asyncio.to_thread(
-            ejecutar_cli, "--config", str(instalacion.raiz / "config.toml"), "dormir"
+        output = await asyncio.to_thread(
+            run_cli, "--config", str(installation.root / "config.toml"), "dormir"
         )
 
-        assert salida.codigo == 0, salida.texto
-        assert await estado() == "dormido"
-        assert servidores_vivos(instalacion) == []
-        await dispositivo.desconectar()
+        assert output.code == 0, output.text
+        assert await state() == "dormido"
+        assert servers_alive(installation) == []
+        await device.disconnect()
 
 
-async def test_si_el_backend_se_para_no_quedan_servidores(instalacion):
-    async with servir(instalacion) as (proceso, url, estado):
-        dispositivo = await despertar(url, estado)
+async def test_if_the_backend_stops_no_servers_are_left(installation):
+    async with serve(installation) as (process, url, state):
+        device = await wake(url, state)
 
-        proceso.send_signal(signal.SIGTERM)
-        await asyncio.to_thread(proceso.wait, 15)
-        await dispositivo.desconectar()
+        process.send_signal(signal.SIGTERM)
+        await asyncio.to_thread(process.wait, 15)
+        await device.disconnect()
 
-    assert servidores_vivos(instalacion) == []
+    assert servers_alive(installation) == []
 
 
-async def test_si_el_backend_muere_no_quedan_servidores(instalacion):
-    async with servir(instalacion) as (proceso, url, estado):
-        dispositivo = await despertar(url, estado)
+async def test_if_the_backend_dies_no_servers_are_left(installation):
+    async with serve(installation) as (process, url, state):
+        device = await wake(url, state)
 
-        proceso.kill()
-        await asyncio.to_thread(proceso.wait, 15)
-        await dispositivo.desconectar()
+        process.kill()
+        await asyncio.to_thread(process.wait, 15)
+        await device.disconnect()
 
-    await esperar_hasta(lambda: servidores_vivos(instalacion) == [], plazo_s=5)
+    await wait_until(lambda: servers_alive(installation) == [], timeout_s=5)

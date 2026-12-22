@@ -1,14 +1,13 @@
-"""Un portal XDG GlobalShortcuts de mentira en un bus de sesión privado.
+"""A fake XDG GlobalShortcuts portal on a private session bus.
 
-Sigue la interfaz documentada en `org.freedesktop.portal.GlobalShortcuts.xml`,
-`org.freedesktop.portal.Request.xml` y `org.freedesktop.host.portal.Registry.xml`
-(xdg-desktop-portal): cada método devuelve el handle de su petición y el
-resultado llega después, en la señal `Response` de esa petición. El test decide
-cuándo se activa y se desactiva un atajo, como haría el compositor.
+It follows the interface documented in `org.freedesktop.portal.GlobalShortcuts.xml`,
+`org.freedesktop.portal.Request.xml` and `org.freedesktop.host.portal.Registry.xml`
+(xdg-desktop-portal): each method returns its request's handle and the result
+arrives later, in that request's `Response` signal. The test decides when a
+shortcut is activated and deactivated, as the compositor would.
 """
 
 import asyncio
-import os
 import shutil
 import subprocess
 from contextlib import asynccontextmanager
@@ -16,102 +15,102 @@ from contextlib import asynccontextmanager
 from dbus_fast import Message, MessageType, Variant
 from dbus_fast.aio import MessageBus
 
-DESTINO = "org.freedesktop.portal.Desktop"
-RUTA = "/org/freedesktop/portal/desktop"
-ATAJOS = "org.freedesktop.portal.GlobalShortcuts"
-REGISTRO = "org.freedesktop.host.portal.Registry"
-PETICION = "org.freedesktop.portal.Request"
+DESTINATION = "org.freedesktop.portal.Desktop"
+PATH = "/org/freedesktop/portal/desktop"
+SHORTCUTS = "org.freedesktop.portal.GlobalShortcuts"
+REGISTRY = "org.freedesktop.host.portal.Registry"
+REQUEST = "org.freedesktop.portal.Request"
 
 
 @asynccontextmanager
-async def bus_privado():
-    """Un `dbus-daemon` de sesión propio: devuelve su dirección."""
+async def private_bus():
+    """A session `dbus-daemon` of its own: yields its address."""
     if shutil.which("dbus-daemon") is None:
         import pytest
 
-        pytest.skip("hace falta dbus-daemon")
-    demonio = subprocess.Popen(
+        pytest.skip("dbus-daemon is needed")
+    daemon = subprocess.Popen(
         ["dbus-daemon", "--session", "--nofork", "--print-address"],
         stdout=subprocess.PIPE,
         text=True,
     )
     try:
-        direccion = (await asyncio.to_thread(demonio.stdout.readline)).strip()
-        yield direccion
+        address = (await asyncio.to_thread(daemon.stdout.readline)).strip()
+        yield address
     finally:
-        demonio.terminate()
-        demonio.wait()
+        daemon.terminate()
+        daemon.wait()
 
 
-class PortalFalso:
-    def __init__(self, direccion: str):
-        self._direccion = direccion
+class FakePortal:
+    def __init__(self, address: str):
+        self._address = address
         self._bus: MessageBus | None = None
         self.app_id: str | None = None
-        """El que ha registrado el cliente con `Registry.Register`, si lo ha hecho."""
-        self.atajos: list[tuple[str, dict]] = []
-        """Los atajos vinculados con `BindShortcuts`, con sus opciones ya sin `Variant`."""
-        self.sesion: str | None = None
-        self._sesiones = 0
+        """The one the client registered with `Registry.Register`, if it did."""
+        self.shortcuts: list[tuple[str, dict]] = []
+        """The shortcuts bound with `BindShortcuts`, with their options already without `Variant`."""
+        self.session: str | None = None
+        self._sessions = 0
 
-    async def arrancar(self) -> "PortalFalso":
-        self._bus = await MessageBus(bus_address=self._direccion).connect()
-        self._bus.add_message_handler(self._atender)
-        await self._bus.request_name(DESTINO)
+    async def start(self) -> "FakePortal":
+        self._bus = await MessageBus(bus_address=self._address).connect()
+        self._bus.add_message_handler(self._handle)
+        await self._bus.request_name(DESTINATION)
         return self
 
-    async def cerrar(self) -> None:
+    async def close(self) -> None:
         self._bus.disconnect()
 
-    def _atender(self, mensaje: Message):
-        if mensaje.message_type is not MessageType.METHOD_CALL or mensaje.path != RUTA:
+    def _handle(self, message: Message):
+        if message.message_type is not MessageType.METHOD_CALL or message.path != PATH:
             return None
-        remitente = mensaje.sender[1:].replace(".", "_")
-        match (mensaje.interface, mensaje.member):
-            case (r, "Register") if r == REGISTRO:
-                self.app_id = mensaje.body[0]
-                return Message.new_method_return(mensaje)
-            case (a, "CreateSession") if a == ATAJOS:
-                opciones = mensaje.body[0]
-                self._sesiones += 1
-                token = opciones.get("session_handle_token", Variant("s", f"s{self._sesiones}")).value
-                self.sesion = f"{RUTA}/session/{remitente}/{token}"
-                return self._responder(
-                    mensaje, remitente, opciones, {"session_handle": Variant("s", self.sesion)}
+        sender = message.sender[1:].replace(".", "_")
+        match (message.interface, message.member):
+            case (r, "Register") if r == REGISTRY:
+                self.app_id = message.body[0]
+                return Message.new_method_return(message)
+            case (s, "CreateSession") if s == SHORTCUTS:
+                options = message.body[0]
+                self._sessions += 1
+                token = options.get("session_handle_token", Variant("s", f"s{self._sessions}")).value
+                self.session = f"{PATH}/session/{sender}/{token}"
+                return self._respond(
+                    message, sender, options, {"session_handle": Variant("s", self.session)}
                 )
-            case (a, "BindShortcuts") if a == ATAJOS:
-                sesion, atajos, _ventana, opciones = mensaje.body
-                self.atajos = [(i, {k: v.value for k, v in o.items()}) for i, o in atajos]
-                vinculados = [
+            case (s, "BindShortcuts") if s == SHORTCUTS:
+                session, shortcuts, _window, options = message.body
+                self.shortcuts = [(i, {k: v.value for k, v in o.items()}) for i, o in shortcuts]
+                bound = [
                     [i, {"description": o["description"], "trigger_description": Variant("s", "F13")}]
-                    for i, o in atajos
+                    for i, o in shortcuts
                 ]
-                return self._responder(
-                    mensaje, remitente, opciones, {"shortcuts": Variant("a(sa{sv})", vinculados)}
+                return self._respond(
+                    message, sender, options, {"shortcuts": Variant("a(sa{sv})", bound)}
                 )
         return None
 
-    def _responder(self, mensaje, remitente, opciones, resultados) -> Message:
-        token = opciones["handle_token"].value
-        peticion = f"{RUTA}/request/{remitente}/{token}"
+    def _respond(self, message, sender, options, results) -> Message:
+        token = options["handle_token"].value
+        request = f"{PATH}/request/{sender}/{token}"
 
-        async def responder():
-            # Como el portal de verdad: el resultado llega después de devolver el handle.
+        async def respond():
+            # Like the real portal: the result arrives after returning the handle.
             await asyncio.sleep(0.01)
             await self._bus.send(
-                Message.new_signal(peticion, PETICION, "Response", "ua{sv}", [0, resultados])
+                Message.new_signal(request, REQUEST, "Response", "ua{sv}", [0, results])
             )
 
-        asyncio.get_running_loop().create_task(responder())
-        return Message.new_method_return(mensaje, "o", [peticion])
+        asyncio.get_running_loop().create_task(respond())
+        return Message.new_method_return(message, "o", [request])
 
-    async def activar(self, atajo: str) -> None:
-        await self._emitir("Activated", atajo)
+    async def activate(self, shortcut: str) -> None:
+        await self._emit("Activated", shortcut)
 
-    async def desactivar(self, atajo: str) -> None:
-        await self._emitir("Deactivated", atajo)
+    async def deactivate(self, shortcut: str) -> None:
+        await self._emit("Deactivated", shortcut)
 
-    async def _emitir(self, senal: str, atajo: str) -> None:
+    async def _emit(self, signal: str, shortcut: str) -> None:
         await self._bus.send(
-            Message.new_signal(RUTA, ATAJOS, senal, "osta{sv}", [self.sesion, atajo, 0, {}])
+            Message.new_signal(PATH, SHORTCUTS, signal, "osta{sv}", [self.session, shortcut, 0, {}])
         )

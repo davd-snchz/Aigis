@@ -1,287 +1,287 @@
-"""Supervisor de servidores de modelos: Dormido, despertando, despierto y avería.
+"""The model server supervisor: Asleep, waking, awake and Fault.
 
-Costura 2: el backend en marcha, con servidores de modelos falsos lanzados
-como binarios desde `servidor`, visto por su API HTTP y por un dispositivo
-WebRTC. El tiempo de los temporizadores lo controla el test.
+Seam 2: the running backend, with fake model servers launched as binaries from
+`server`, seen through its HTTP API and a WebRTC device. The test controls the
+timers' time.
 """
 
 import asyncio
 import base64
 
 from eclipse.model_servers import PERSONA_VOICE
-from tests.backend.backend import backend_en_marcha, esperar_hasta, vivo
+from tests.backend.backend import alive, running_backend, wait_until
 
 
-async def test_al_arrancar_esta_dormido_y_no_lanza_ningun_servidor(instalacion):
-    async with backend_en_marcha(instalacion) as backend:
-        estado = await backend.estado()
+async def test_on_start_it_is_asleep_and_launches_no_server(installation):
+    async with running_backend(installation) as backend:
+        state = await backend.state()
 
-    assert estado["estado"] == "dormido"
-    assert estado["acepta_voz"] is False
-    assert instalacion.registro("arranque") == []
-
-
-SERVIDORES = ("llama-server", "parakeet-server", "tts-server")
+    assert state["estado"] == "dormido"
+    assert state["acepta_voz"] is False
+    assert installation.log("start") == []
 
 
-def arrancados(instalacion) -> set[str]:
-    return {e["servidor"] for e in instalacion.registro("arranque")}
+SERVERS = ("llama-server", "parakeet-server", "tts-server")
 
 
-async def test_conectar_un_dispositivo_lanza_los_tres_servidores_a_la_vez(instalacion):
-    for servidor in SERVIDORES:
-        instalacion.controlar(servidor, "cargando")
-    async with backend_en_marcha(instalacion) as backend:
-        await backend.conectar_dispositivo()
-
-        await esperar_hasta(lambda: arrancados(instalacion) == set(SERVIDORES))
-        assert (await backend.estado())["estado"] == "despertando"
+def started(installation) -> set[str]:
+    return {e["server"] for e in installation.log("start")}
 
 
-async def test_registra_la_voz_de_la_persona_cuando_los_tres_estan_listos(instalacion):
-    instalacion.controlar("llama-server", "cargando")
-    async with backend_en_marcha(instalacion) as backend:
-        await backend.conectar_dispositivo()
-        await esperar_hasta(lambda: arrancados(instalacion) == set(SERVIDORES))
-        await asyncio.sleep(0.3)  # tiempo de sobra para que se registre antes de tiempo
-        assert instalacion.registro("voz") == []
-        assert (await backend.estado())["estado"] == "despertando"
+async def test_connecting_a_device_launches_the_three_servers_at_once(installation):
+    for server in SERVERS:
+        installation.control(server, "loading")
+    async with running_backend(installation) as backend:
+        await backend.connect_device()
 
-        instalacion.controlar("llama-server", "cargando", activo=False)
-        await backend.esperar_estado("despierto")
-
-    [registro] = instalacion.registro("voz")
-    assert registro["servidor"] == "tts-server"
-    assert registro["voz"]["name"] == PERSONA_VOICE
-    assert registro["voz"]["ref_text"] == "Hola, ¿qué tal?"
-    assert base64.b64decode(registro["voz"]["wav_b64"]) == b"RIFF"
+        await wait_until(lambda: started(installation) == set(SERVERS))
+        assert (await backend.state())["estado"] == "despertando"
 
 
-def contiene(argv: list[str], *trozo: str) -> bool:
-    """`trozo` aparece seguido dentro de `argv`."""
-    n = len(trozo)
-    return any(argv[i : i + n] == list(trozo) for i in range(len(argv) - n + 1))
+async def test_it_registers_the_persona_voice_when_the_three_are_ready(installation):
+    installation.control("llama-server", "loading")
+    async with running_backend(installation) as backend:
+        await backend.connect_device()
+        await wait_until(lambda: started(installation) == set(SERVERS))
+        await asyncio.sleep(0.3)  # plenty of time for it to register too early
+        assert installation.log("voice") == []
+        assert (await backend.state())["estado"] == "despertando"
+
+        installation.control("llama-server", "loading", on=False)
+        await backend.wait_for_state("despierto")
+
+    [registration] = installation.log("voice")
+    assert registration["server"] == "tts-server"
+    assert registration["voice"]["name"] == PERSONA_VOICE
+    assert registration["voice"]["ref_text"] == "Hola, ¿qué tal?"
+    assert base64.b64decode(registration["voice"]["wav_b64"]) == b"RIFF"
 
 
-async def despertar_y_leer_arranques(instalacion) -> dict[str, dict]:
-    async with backend_en_marcha(instalacion) as backend:
-        await backend.conectar_dispositivo()
-        await backend.esperar_estado("despierto")
-    return {e["servidor"]: e for e in instalacion.registro("arranque")}
+def contains(argv: list[str], *piece: str) -> bool:
+    """`piece` appears contiguously inside `argv`."""
+    n = len(piece)
+    return any(argv[i : i + n] == list(piece) for i in range(len(argv) - n + 1))
 
 
-LLAMA_FIJOS = (
+async def wake_and_read_starts(installation) -> dict[str, dict]:
+    async with running_backend(installation) as backend:
+        await backend.connect_device()
+        await backend.wait_for_state("despierto")
+    return {e["server"]: e for e in installation.log("start")}
+
+
+LLAMA_FIXED = (
     "-ngl 99 -fa on --jinja --reasoning off --reasoning-budget 0 --reasoning-format deepseek"
 )
 
 
-async def test_la_linea_de_comandos_lleva_los_flags_fijos_el_dispositivo_y_lo_extra(instalacion):
-    instalacion.config["llm"]["server"].update(
+async def test_the_command_line_carries_the_fixed_flags_the_device_and_the_extras(installation):
+    installation.config["llm"]["server"].update(
         device="vulkan", extra_args=["-np", "1"], env={"LLAMA_X": "1"}
     )
-    instalacion.config["stt"]["server"].update(device="cpu", extra_args=["--threads", "8"])
-    instalacion.config["tts"]["server"].update(
+    installation.config["stt"]["server"].update(device="cpu", extra_args=["--threads", "8"])
+    installation.config["tts"]["server"].update(
         device="vulkan",
         extra_args=["--lang", "spanish"],
         env={"GGML_VK_VISIBLE_DEVICES": "0"},
     )
 
-    arranques = await despertar_y_leer_arranques(instalacion)
+    starts = await wake_and_read_starts(installation)
 
-    raiz, config = instalacion.raiz, instalacion.config
-    llama = arranques["llama-server"]
-    assert llama["argv"][0] == str(raiz / "bin/llama-server")
-    assert contiene(llama["argv"], "-m", str(raiz / "modelos/llm.gguf"))
-    assert contiene(llama["argv"], *LLAMA_FIJOS.split())
-    assert contiene(llama["argv"], "-c", "8192")
-    assert contiene(llama["argv"], "-dev", "Vulkan0")
-    host, puerto = config["llm"]["url"].removeprefix("http://").split(":")
-    assert contiene(llama["argv"], "--host", host, "--port", puerto)
+    root, config = installation.root, installation.config
+    llama = starts["llama-server"]
+    assert llama["argv"][0] == str(root / "bin/llama-server")
+    assert contains(llama["argv"], "-m", str(root / "models/llm.gguf"))
+    assert contains(llama["argv"], *LLAMA_FIXED.split())
+    assert contains(llama["argv"], "-c", "8192")
+    assert contains(llama["argv"], "-dev", "Vulkan0")
+    host, port = config["llm"]["url"].removeprefix("http://").split(":")
+    assert contains(llama["argv"], "--host", host, "--port", port)
     assert llama["argv"][-2:] == ["-np", "1"]
-    assert llama["entorno"]["LLAMA_X"] == "1"
+    assert llama["env"]["LLAMA_X"] == "1"
 
-    parakeet = arranques["parakeet-server"]
-    assert contiene(parakeet["argv"], "--model", str(raiz / "modelos/stt.gguf"))
-    assert parakeet["entorno"]["PARAKEET_DEVICE"] == "cpu"
+    parakeet = starts["parakeet-server"]
+    assert contains(parakeet["argv"], "--model", str(root / "models/stt.gguf"))
+    assert parakeet["env"]["PARAKEET_DEVICE"] == "cpu"
     assert parakeet["argv"][-2:] == ["--threads", "8"]
 
-    tts = arranques["tts-server"]
-    assert contiene(tts["argv"], "--model", str(raiz / "modelos/tts.gguf"))
-    assert contiene(tts["argv"], "--codec", str(raiz / "modelos/codec.gguf"))
-    assert tts["entorno"]["GGML_BACKEND"] == "Vulkan0"
-    assert tts["entorno"]["GGML_VK_VISIBLE_DEVICES"] == "0"
+    tts = starts["tts-server"]
+    assert contains(tts["argv"], "--model", str(root / "models/tts.gguf"))
+    assert contains(tts["argv"], "--codec", str(root / "models/codec.gguf"))
+    assert tts["env"]["GGML_BACKEND"] == "Vulkan0"
+    assert tts["env"]["GGML_VK_VISIBLE_DEVICES"] == "0"
     assert tts["argv"][-2:] == ["--lang", "spanish"]
 
 
-async def test_llama_server_se_lanza_con_el_contexto_de_la_configuracion(instalacion):
-    instalacion.config["llm"]["context"] = 4096
+async def test_llama_server_is_launched_with_the_context_of_the_config(installation):
+    installation.config["llm"]["context"] = 4096
 
-    arranques = await despertar_y_leer_arranques(instalacion)
+    starts = await wake_and_read_starts(installation)
 
-    argv = arranques["llama-server"]["argv"]
-    assert contiene(argv, "-c", "4096")
+    argv = starts["llama-server"]["argv"]
+    assert contains(argv, "-c", "4096")
     assert "8192" not in argv
 
 
-async def test_el_dispositivo_cpu_se_traduce_para_cada_servidor(instalacion):
-    instalacion.config["llm"]["server"]["device"] = "cpu"
-    instalacion.config["stt"]["server"]["device"] = "vulkan"
-    instalacion.config["tts"]["server"]["device"] = "cpu"
+async def test_the_cpu_device_is_translated_for_each_server(installation):
+    installation.config["llm"]["server"]["device"] = "cpu"
+    installation.config["stt"]["server"]["device"] = "vulkan"
+    installation.config["tts"]["server"]["device"] = "cpu"
 
-    arranques = await despertar_y_leer_arranques(instalacion)
+    starts = await wake_and_read_starts(installation)
 
-    assert contiene(arranques["llama-server"]["argv"], "-dev", "none")
-    assert "Vulkan0" not in arranques["llama-server"]["argv"]
-    assert arranques["parakeet-server"]["entorno"]["PARAKEET_DEVICE"] == "Vulkan0"
-    assert arranques["tts-server"]["entorno"]["GGML_BACKEND"] == "CPU"
-
-
-async def test_el_entorno_de_la_configuracion_va_encima_de_la_traduccion(instalacion):
-    instalacion.config["stt"]["server"]["env"] = {"PARAKEET_DEVICE": "Vulkan1"}
-
-    arranques = await despertar_y_leer_arranques(instalacion)
-
-    assert arranques["parakeet-server"]["entorno"]["PARAKEET_DEVICE"] == "Vulkan1"
+    assert contains(starts["llama-server"]["argv"], "-dev", "none")
+    assert "Vulkan0" not in starts["llama-server"]["argv"]
+    assert starts["parakeet-server"]["env"]["PARAKEET_DEVICE"] == "Vulkan0"
+    assert starts["tts-server"]["env"]["GGML_BACKEND"] == "CPU"
 
 
-async def test_los_puertos_falsos_no_lanzan_nada(instalacion):
-    instalacion.config["stt"] = {"type": "fake"}
-    instalacion.config["tts"] = {"type": "fake"}
+async def test_the_env_of_the_config_goes_on_top_of_the_translation(installation):
+    installation.config["stt"]["server"]["env"] = {"PARAKEET_DEVICE": "Vulkan1"}
 
-    arranques = await despertar_y_leer_arranques(instalacion)
+    starts = await wake_and_read_starts(installation)
 
-    assert set(arranques) == {"llama-server"}
-
-
-def pids(instalacion) -> list[int]:
-    return [e["pid"] for e in instalacion.registro("arranque")]
+    assert starts["parakeet-server"]["env"]["PARAKEET_DEVICE"] == "Vulkan1"
 
 
-async def test_dormir_descarga_los_servidores_aunque_haya_un_dispositivo(instalacion):
-    async with backend_en_marcha(instalacion) as backend:
-        await backend.conectar_dispositivo()
-        await backend.esperar_estado("despierto")
+async def test_fake_ports_launch_nothing(installation):
+    installation.config["stt"] = {"type": "fake"}
+    installation.config["tts"] = {"type": "fake"}
 
-        respuesta = await backend.http.post("/api/dormir")
+    starts = await wake_and_read_starts(installation)
 
-        assert respuesta.status_code == 200
-        assert (await backend.estado())["estado"] == "dormido"
-        assert not any(vivo(pid) for pid in pids(instalacion))
-        assert {e["servidor"] for e in instalacion.registro("sigterm")} == set(SERVIDORES)
+    assert set(starts) == {"llama-server"}
 
 
-def pid_de(instalacion, servidor: str) -> int:
-    return next(e["pid"] for e in reversed(instalacion.registro("arranque")) if e["servidor"] == servidor)
+def pids(installation) -> list[int]:
+    return [e["pid"] for e in installation.log("start")]
 
 
-async def test_si_sigterm_no_basta_recibe_sigkill_a_los_cinco_segundos(instalacion):
-    instalacion.controlar("tts-server", "ignora-sigterm")
-    async with backend_en_marcha(instalacion) as backend:
-        await backend.conectar_dispositivo()
-        await backend.esperar_estado("despierto")
-        tts = pid_de(instalacion, "tts-server")
+async def test_sleep_unloads_the_servers_even_with_a_device(installation):
+    async with running_backend(installation) as backend:
+        await backend.connect_device()
+        await backend.wait_for_state("despierto")
 
-        dormir = asyncio.create_task(backend.http.post("/api/dormir"))
-        await esperar_hasta(lambda: len(instalacion.registro("sigterm")) == 3)
-        await esperar_hasta(backend.reloj.hay_esperas)
-        backend.reloj.avanzar(4.9)
+        response = await backend.http.post("/api/dormir")
+
+        assert response.status_code == 200
+        assert (await backend.state())["estado"] == "dormido"
+        assert not any(alive(pid) for pid in pids(installation))
+        assert {e["server"] for e in installation.log("sigterm")} == set(SERVERS)
+
+
+def pid_of(installation, server: str) -> int:
+    return next(e["pid"] for e in reversed(installation.log("start")) if e["server"] == server)
+
+
+async def test_if_sigterm_is_not_enough_it_gets_sigkill_after_five_seconds(installation):
+    installation.control("tts-server", "ignores-sigterm")
+    async with running_backend(installation) as backend:
+        await backend.connect_device()
+        await backend.wait_for_state("despierto")
+        tts = pid_of(installation, "tts-server")
+
+        sleep = asyncio.create_task(backend.http.post("/api/dormir"))
+        await wait_until(lambda: len(installation.log("sigterm")) == 3)
+        await wait_until(backend.clock.has_waits)
+        backend.clock.advance(4.9)
         await asyncio.sleep(0.2)
-        assert vivo(tts)
-        assert not dormir.done()
+        assert alive(tts)
+        assert not sleep.done()
 
-        backend.reloj.avanzar(0.1)
-        assert (await dormir).status_code == 200
-        assert not vivo(tts)
-
-
-DIEZ_MINUTOS = 10 * 60
+        backend.clock.advance(0.1)
+        assert (await sleep).status_code == 200
+        assert not alive(tts)
 
 
-async def test_se_duerme_a_los_diez_minutos_sin_dispositivo_activo(instalacion):
-    async with backend_en_marcha(instalacion) as backend:
-        dispositivo = await backend.conectar_dispositivo()
-        await backend.esperar_estado("despierto")
+TEN_MINUTES = 10 * 60
 
-        await dispositivo.desconectar()
-        await esperar_hasta(backend.reloj.hay_esperas)
-        backend.reloj.avanzar(DIEZ_MINUTOS - 1)
+
+async def test_it_sleeps_after_ten_minutes_without_an_active_device(installation):
+    async with running_backend(installation) as backend:
+        device = await backend.connect_device()
+        await backend.wait_for_state("despierto")
+
+        await device.disconnect()
+        await wait_until(backend.clock.has_waits)
+        backend.clock.advance(TEN_MINUTES - 1)
         await asyncio.sleep(0.2)
-        assert (await backend.estado())["estado"] == "despierto"
+        assert (await backend.state())["estado"] == "despierto"
 
-        backend.reloj.avanzar(1)
-        await backend.esperar_estado("dormido")
-        await esperar_hasta(lambda: not any(vivo(pid) for pid in pids(instalacion)))
-
-
-async def test_con_un_dispositivo_conectado_no_se_duerme(instalacion):
-    async with backend_en_marcha(instalacion) as backend:
-        await backend.conectar_dispositivo()
-        await backend.esperar_estado("despierto")
-
-        backend.reloj.avanzar(10 * DIEZ_MINUTOS)
-        await asyncio.sleep(0.2)
-
-        assert (await backend.estado())["estado"] == "despierto"
+        backend.clock.advance(1)
+        await backend.wait_for_state("dormido")
+        await wait_until(lambda: not any(alive(pid) for pid in pids(installation)))
 
 
-async def test_reconectar_cancela_el_temporizador_de_dormir(instalacion):
-    async with backend_en_marcha(instalacion) as backend:
-        primero = await backend.conectar_dispositivo()
-        await backend.esperar_estado("despierto")
-        await primero.desconectar()
-        await esperar_hasta(backend.reloj.hay_esperas)
-        backend.reloj.avanzar(DIEZ_MINUTOS / 2)
+async def test_with_a_device_connected_it_does_not_sleep(installation):
+    async with running_backend(installation) as backend:
+        await backend.connect_device()
+        await backend.wait_for_state("despierto")
 
-        await backend.conectar_dispositivo()
-        await esperar_hasta(lambda: not backend.reloj.hay_esperas())
-        backend.reloj.avanzar(DIEZ_MINUTOS)
+        backend.clock.advance(10 * TEN_MINUTES)
         await asyncio.sleep(0.2)
 
-        assert (await backend.estado())["estado"] == "despierto"
-        assert all(vivo(pid) for pid in pids(instalacion))
+        assert (await backend.state())["estado"] == "despierto"
 
 
-async def test_si_se_conecta_durante_la_descarga_espera_y_vuelve_a_despertar(instalacion):
-    instalacion.controlar("tts-server", "ignora-sigterm")
-    async with backend_en_marcha(instalacion) as backend:
-        await backend.conectar_dispositivo()
-        await backend.esperar_estado("despierto")
-        viejos = pids(instalacion)
-        dormir = asyncio.create_task(backend.http.post("/api/dormir"))
-        await esperar_hasta(lambda: len(instalacion.registro("sigterm")) == 3)
-        await esperar_hasta(backend.reloj.hay_esperas)
+async def test_reconnecting_cancels_the_sleep_timer(installation):
+    async with running_backend(installation) as backend:
+        first = await backend.connect_device()
+        await backend.wait_for_state("despierto")
+        await first.disconnect()
+        await wait_until(backend.clock.has_waits)
+        backend.clock.advance(TEN_MINUTES / 2)
 
-        await backend.conectar_dispositivo()
+        await backend.connect_device()
+        await wait_until(lambda: not backend.clock.has_waits())
+        backend.clock.advance(TEN_MINUTES)
+        await asyncio.sleep(0.2)
+
+        assert (await backend.state())["estado"] == "despierto"
+        assert all(alive(pid) for pid in pids(installation))
+
+
+async def test_if_it_connects_during_the_unload_it_waits_and_wakes_again(installation):
+    installation.control("tts-server", "ignores-sigterm")
+    async with running_backend(installation) as backend:
+        await backend.connect_device()
+        await backend.wait_for_state("despierto")
+        old = pids(installation)
+        sleep = asyncio.create_task(backend.http.post("/api/dormir"))
+        await wait_until(lambda: len(installation.log("sigterm")) == 3)
+        await wait_until(backend.clock.has_waits)
+
+        await backend.connect_device()
         await asyncio.sleep(0.3)
-        assert len(pids(instalacion)) == 3, "no lanza nada hasta terminar la descarga"
+        assert len(pids(installation)) == 3, "it launches nothing until the unload ends"
 
-        backend.reloj.avanzar(5)
-        await dormir
-        await backend.esperar_estado("despierto")
-        assert not any(vivo(pid) for pid in viejos)
-        assert arrancados(instalacion) == set(SERVIDORES)
-        assert len(pids(instalacion)) == 6
+        backend.clock.advance(5)
+        await sleep
+        await backend.wait_for_state("despierto")
+        assert not any(alive(pid) for pid in old)
+        assert started(installation) == set(SERVERS)
+        assert len(pids(installation)) == 6
 
 
-async def test_los_cambios_de_estado_llegan_al_cliente_por_rtvi(instalacion):
-    async with backend_en_marcha(instalacion) as backend:
-        dispositivo = await backend.conectar_dispositivo()
-        await backend.esperar_estado("despierto")
-        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["reposo"])
+async def test_state_changes_reach_the_client_over_rtvi(installation):
+    async with running_backend(installation) as backend:
+        device = await backend.connect_device()
+        await backend.wait_for_state("despierto")
+        await wait_until(lambda: device.states()[-1:] == ["reposo"])
 
         await backend.http.post("/api/dormir")
-        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["dormido"])
+        await wait_until(lambda: device.states()[-1:] == ["dormido"])
 
-    assert dispositivo.estados() == ["dormido", "despertando", "reposo", "dormido"]
+    assert device.states() == ["dormido", "despertando", "reposo", "dormido"]
 
 
-async def test_mientras_despierta_no_acepta_voz(instalacion):
-    instalacion.controlar("llama-server", "cargando")
-    async with backend_en_marcha(instalacion) as backend:
-        await backend.conectar_dispositivo()
-        await backend.esperar_estado("despertando")
-        assert (await backend.estado())["acepta_voz"] is False
+async def test_while_waking_it_does_not_accept_voice(installation):
+    installation.control("llama-server", "loading")
+    async with running_backend(installation) as backend:
+        await backend.connect_device()
+        await backend.wait_for_state("despertando")
+        assert (await backend.state())["acepta_voz"] is False
 
-        instalacion.controlar("llama-server", "cargando", activo=False)
-        await backend.esperar_estado("despierto")
-        assert (await backend.estado())["acepta_voz"] is True
+        installation.control("llama-server", "loading", on=False)
+        await backend.wait_for_state("despierto")
+        assert (await backend.state())["acepta_voz"] is True

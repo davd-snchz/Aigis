@@ -1,7 +1,7 @@
-"""El demonio de la tecla global: registra la tecla con el portal XDG GlobalShortcuts.
+"""The global key daemon: registers the key with the XDG GlobalShortcuts portal.
 
-Costura 2: el backend en marcha, un dispositivo conectado, un portal de mentira
-en un bus de sesión privado y el demonio como proceso (`eclipse tecla-global`).
+Seam 2: the running backend, a connected device, a fake portal on a private
+session bus and the daemon as a process (`eclipse tecla-global`).
 """
 
 import asyncio
@@ -9,48 +9,48 @@ import signal
 import subprocess
 import sys
 
-from tests.backend.cli import entorno_sin_secretos
-from tests.backend.backend import backend_en_marcha, esperar_hasta
-from tests.backend.fake_portal import PortalFalso, bus_privado
-from tests.backend.test_global_key import en_reposo
+from tests.backend.backend import running_backend, wait_until
+from tests.backend.cli import env_without_secrets
+from tests.backend.fake_portal import FakePortal, private_bus
+from tests.backend.test_global_key import idle
 
 
-def lanzar_demonio(instalacion, direccion: str) -> subprocess.Popen:
-    entorno = entorno_sin_secretos()
-    entorno["DBUS_SESSION_BUS_ADDRESS"] = direccion
+def launch_daemon(installation, address: str) -> subprocess.Popen:
+    env = env_without_secrets()
+    env["DBUS_SESSION_BUS_ADDRESS"] = address
     return subprocess.Popen(
-        [sys.executable, "-m", "eclipse", "--config", str(instalacion.raiz / "config.toml"), "tecla-global"],
+        [sys.executable, "-m", "eclipse", "--config", str(installation.root / "config.toml"), "tecla-global"],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
-        env=entorno,
+        env=env,
     )
 
 
-async def test_la_tecla_del_portal_produce_un_turno_en_el_dispositivo_activo(instalacion):
-    instalacion.crear_fichero("control/llama-server.respuesta", "Hola.")
-    async with bus_privado() as direccion, backend_en_marcha(instalacion) as backend:
-        portal = await PortalFalso(direccion).arrancar()
-        pc = await en_reposo(backend)
-        instalacion.crear_fichero("control/parakeet-server.texto", "qué hora es")
-        demonio = lanzar_demonio(instalacion, direccion)
+async def test_the_portal_key_makes_a_turn_on_the_active_device(installation):
+    installation.create_file("control/llama-server.response", "Hola.")
+    async with private_bus() as address, running_backend(installation) as backend:
+        portal = await FakePortal(address).start()
+        pc = await idle(backend)
+        installation.create_file("control/parakeet-server.text", "qué hora es")
+        daemon = launch_daemon(installation, address)
         try:
-            await esperar_hasta(lambda: portal.atajos or demonio.poll() is not None)
-            [(atajo, opciones)] = portal.atajos
+            await wait_until(lambda: portal.shortcuts or daemon.poll() is not None)
+            [(shortcut, options)] = portal.shortcuts
 
-            await portal.activar(atajo)
-            await esperar_hasta(lambda: pc.estados()[-1:] == ["escuchando"])
-            await portal.desactivar(atajo)
-            await esperar_hasta(lambda: len(instalacion.registro("chat")) == 1)
+            await portal.activate(shortcut)
+            await wait_until(lambda: pc.states()[-1:] == ["escuchando"])
+            await portal.deactivate(shortcut)
+            await wait_until(lambda: len(installation.log("chat")) == 1)
 
-            demonio.send_signal(signal.SIGTERM)
-            codigo = await asyncio.to_thread(demonio.wait, 5)
+            daemon.send_signal(signal.SIGTERM)
+            code = await asyncio.to_thread(daemon.wait, 5)
         finally:
-            if demonio.poll() is None:
-                demonio.kill()
-            salida = demonio.stdout.read()
-            await portal.cerrar()
+            if daemon.poll() is None:
+                daemon.kill()
+            output = daemon.stdout.read()
+            await portal.close()
 
-    assert codigo == 0, salida
-    assert opciones["description"]
+    assert code == 0, output
+    assert options["description"]
     assert portal.app_id

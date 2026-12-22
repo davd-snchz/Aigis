@@ -1,8 +1,8 @@
-"""Push-to-talk de punta a punta con los adaptadores reales.
+"""Push-to-talk end to end with the real adapters.
 
-Costura 2: el backend en marcha con los servidores de modelos falsos, que
-hablan la API de los reales (parakeet-server, llama-server y tts-server), y un
-dispositivo WebRTC que pulsa, habla y suelta.
+Seam 2: the running backend with the fake model servers, which speak the API of
+the real ones (parakeet-server, llama-server and tts-server), and a WebRTC
+device that presses, speaks and releases.
 """
 
 import asyncio
@@ -10,144 +10,144 @@ import asyncio
 from eclipse.adapters import deadline
 from eclipse.model_servers import PERSONA_VOICE
 from eclipse.thresholds import CONTEXT_RESERVED_FOR_RESPONSE
-from tests.backend.backend import backend_en_marcha, esperar_hasta
-from tests.backend.test_crashes import matar
+from tests.backend.backend import running_backend, wait_until
+from tests.backend.test_crashes import kill
 
 
-async def turno(instalacion, backend):
-    dispositivo = await backend.conectar_dispositivo()
-    await backend.esperar_estado("despierto")
-    await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["reposo"])
-    dispositivo.pulsar()
-    await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["escuchando"])
-    dispositivo.soltar()
-    return dispositivo
+async def turn(installation, backend):
+    device = await backend.connect_device()
+    await backend.wait_for_state("despierto")
+    await wait_until(lambda: device.states()[-1:] == ["reposo"])
+    device.press()
+    await wait_until(lambda: device.states()[-1:] == ["escuchando"])
+    device.release()
+    return device
 
 
-async def test_al_soltar_el_cliente_recibe_la_frase_transcrita(instalacion):
-    instalacion.config["llm"] = {"type": "fake"}
-    instalacion.config["tts"] = {"type": "fake"}
-    instalacion.crear_fichero("control/parakeet-server.texto", "hola qué tal")
-    async with backend_en_marcha(instalacion) as backend:
-        dispositivo = await turno(instalacion, backend)
-        await esperar_hasta(lambda: dispositivo.mensajes_rtvi("user-transcription"))
+async def test_on_release_the_client_receives_the_transcribed_phrase(installation):
+    installation.config["llm"] = {"type": "fake"}
+    installation.config["tts"] = {"type": "fake"}
+    installation.create_file("control/parakeet-server.text", "hola qué tal")
+    async with running_backend(installation) as backend:
+        device = await turn(installation, backend)
+        await wait_until(lambda: device.rtvi_messages("user-transcription"))
 
-    [transcripcion] = dispositivo.mensajes_rtvi("user-transcription")
-    assert transcripcion["text"] == "hola qué tal"
-    [peticion] = instalacion.registro("transcripcion")
-    assert peticion["formato"] == "wav"
-
-
-async def test_la_respuesta_del_llm_se_oye_con_la_voz_de_la_persona(instalacion):
-    instalacion.crear_fichero("control/parakeet-server.texto", "hola qué tal")
-    instalacion.crear_fichero("control/llama-server.respuesta", "Hola. Todo bien por aquí.")
-    async with backend_en_marcha(instalacion) as backend:
-        dispositivo = await turno(instalacion, backend)
-        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["reposo"] and len(instalacion.registro("habla")) == 2)
-
-    [peticion] = instalacion.registro("chat")
-    assert peticion["messages"][0]["role"] == "system"
-    assert peticion["messages"][-1] == {"role": "user", "content": "hola qué tal"}
-    assert peticion["stream"] is True
-    # La respuesta cabe en lo que el recorte del contexto le deja libre.
-    assert peticion["max_tokens"] == CONTEXT_RESERVED_FOR_RESPONSE
-    habla = instalacion.registro("habla")
-    assert [h["input"] for h in habla] == ["Hola.", "Todo bien por aquí."]
-    assert all(h["voice"] == PERSONA_VOICE and h["response_format"] == "pcm" for h in habla)
-    assert dispositivo.estados()[-3:] == ["pensando", "hablando", "reposo"]
-    assert dispositivo.muestras_con_sonido > 0
+    [transcript] = device.rtvi_messages("user-transcription")
+    assert transcript["text"] == "hola qué tal"
+    [request] = installation.log("transcription")
+    assert request["format"] == "wav"
 
 
-async def test_mientras_despierta_pulsar_y_hablar_no_hacen_nada(instalacion):
-    instalacion.crear_fichero("control/parakeet-server.texto", "hola qué tal")
-    instalacion.controlar("llama-server", "cargando")
-    async with backend_en_marcha(instalacion) as backend:
-        dispositivo = await backend.conectar_dispositivo()
-        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["despertando"])
-        await esperar_hasta(lambda: dispositivo._canal.readyState == "open")
-        dispositivo.pulsar()
+async def test_the_llm_response_is_heard_in_the_persona_voice(installation):
+    installation.create_file("control/parakeet-server.text", "hola qué tal")
+    installation.create_file("control/llama-server.response", "Hola. Todo bien por aquí.")
+    async with running_backend(installation) as backend:
+        device = await turn(installation, backend)
+        await wait_until(lambda: device.states()[-1:] == ["reposo"] and len(installation.log("speech")) == 2)
+
+    [request] = installation.log("chat")
+    assert request["messages"][0]["role"] == "system"
+    assert request["messages"][-1] == {"role": "user", "content": "hola qué tal"}
+    assert request["stream"] is True
+    # The response fits in what Context trimming leaves free.
+    assert request["max_tokens"] == CONTEXT_RESERVED_FOR_RESPONSE
+    speech = installation.log("speech")
+    assert [s["input"] for s in speech] == ["Hola.", "Todo bien por aquí."]
+    assert all(s["voice"] == PERSONA_VOICE and s["response_format"] == "pcm" for s in speech)
+    assert device.states()[-3:] == ["pensando", "hablando", "reposo"]
+    assert device.samples_with_sound > 0
+
+
+async def test_while_waking_press_and_speak_do_nothing(installation):
+    installation.create_file("control/parakeet-server.text", "hola qué tal")
+    installation.control("llama-server", "loading")
+    async with running_backend(installation) as backend:
+        device = await backend.connect_device()
+        await wait_until(lambda: device.states()[-1:] == ["despertando"])
+        await wait_until(lambda: device._channel.readyState == "open")
+        device.press()
         await asyncio.sleep(0.3)
-        dispositivo.soltar()
+        device.release()
         await asyncio.sleep(0.5)
 
-        assert instalacion.registro("transcripcion") == []
-        assert dispositivo.estados()[-1:] == ["despertando"]
+        assert installation.log("transcription") == []
+        assert device.states()[-1:] == ["despertando"]
 
 
-async def test_pulsar_estando_dormido_despierta(instalacion):
-    async with backend_en_marcha(instalacion) as backend:
-        dispositivo = await backend.conectar_dispositivo()
-        await backend.esperar_estado("despierto")
+async def test_pressing_while_asleep_wakes(installation):
+    async with running_backend(installation) as backend:
+        device = await backend.connect_device()
+        await backend.wait_for_state("despierto")
         await backend.http.post("/api/dormir")
-        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["dormido"])
+        await wait_until(lambda: device.states()[-1:] == ["dormido"])
 
-        dispositivo.pulsar()
+        device.press()
 
-        await backend.esperar_estado("despierto")
+        await backend.wait_for_state("despierto")
 
 
-async def test_si_se_cae_un_servidor_mientras_habla_el_turno_se_pierde(instalacion):
-    frase = "Esta es una frase bastante larga que tarda varios segundos en decirse entera. "
-    instalacion.crear_fichero("control/parakeet-server.texto", "cuéntame algo")
-    instalacion.crear_fichero("control/llama-server.respuesta", frase * 4)
-    async with backend_en_marcha(instalacion) as backend:
-        dispositivo = await turno(instalacion, backend)
-        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["hablando"])
+async def test_if_a_server_crashes_while_it_speaks_the_turn_is_lost(installation):
+    phrase = "Esta es una frase bastante larga que tarda varios segundos en decirse entera. "
+    installation.create_file("control/parakeet-server.text", "cuéntame algo")
+    installation.create_file("control/llama-server.response", phrase * 4)
+    async with running_backend(installation) as backend:
+        device = await turn(installation, backend)
+        await wait_until(lambda: device.states()[-1:] == ["hablando"])
 
-        matar(instalacion, "parakeet-server")
-        await backend.esperar_estado("despertando")
-        # La respuesta entera dura más de 5 s; callarse no.
-        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["reposo"], plazo_s=1)
+        kill(installation, "parakeet-server")
+        await backend.wait_for_state("despertando")
+        # The whole response lasts more than 5 s; going quiet doesn't.
+        await wait_until(lambda: device.states()[-1:] == ["reposo"], timeout_s=1)
         await asyncio.sleep(0.3)
-        sonado = dispositivo.muestras_con_sonido
+        played = device.samples_with_sound
         await asyncio.sleep(1)
 
-        assert dispositivo.muestras_con_sonido == sonado, "el asistente se ha callado"
-        assert len(instalacion.registro("chat")) == 1, "y no retoma el Turno"
+        assert device.samples_with_sound == played, "the assistant has gone quiet"
+        assert len(installation.log("chat")) == 1, "and doesn't resume the Turn"
 
 
-async def test_si_el_stt_no_contesta_a_tiempo_cuenta_como_caida(instalacion, monkeypatch):
+async def test_if_the_stt_does_not_answer_in_time_it_counts_as_a_crash(installation, monkeypatch):
     monkeypatch.setattr(deadline, "DEADLINE_S", 0.3)
-    async with backend_en_marcha(instalacion) as backend:
-        dispositivo = await backend.conectar_dispositivo()
-        await backend.esperar_estado("despierto")
-        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["reposo"])
-        instalacion.controlar("parakeet-server", "cuelga")
+    async with running_backend(installation) as backend:
+        device = await backend.connect_device()
+        await backend.wait_for_state("despierto")
+        await wait_until(lambda: device.states()[-1:] == ["reposo"])
+        installation.control("parakeet-server", "hangs")
 
-        dispositivo.pulsar()
-        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["escuchando"])
-        dispositivo.soltar()
+        device.press()
+        await wait_until(lambda: device.states()[-1:] == ["escuchando"])
+        device.release()
 
-        await backend.esperar_estado("despertando")
+        await backend.wait_for_state("despertando")
 
 
-async def test_si_el_tts_no_contesta_a_tiempo_cuenta_como_caida(instalacion, monkeypatch):
+async def test_if_the_tts_does_not_answer_in_time_it_counts_as_a_crash(installation, monkeypatch):
     monkeypatch.setattr(deadline, "DEADLINE_S", 0.3)
-    instalacion.crear_fichero("control/parakeet-server.texto", "hola")
-    async with backend_en_marcha(instalacion) as backend:
-        dispositivo = await backend.conectar_dispositivo()
-        await backend.esperar_estado("despierto")
-        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["reposo"])
-        instalacion.controlar("tts-server", "cuelga")
+    installation.create_file("control/parakeet-server.text", "hola")
+    async with running_backend(installation) as backend:
+        device = await backend.connect_device()
+        await backend.wait_for_state("despierto")
+        await wait_until(lambda: device.states()[-1:] == ["reposo"])
+        installation.control("tts-server", "hangs")
 
-        dispositivo.pulsar()
-        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["escuchando"])
-        dispositivo.soltar()
+        device.press()
+        await wait_until(lambda: device.states()[-1:] == ["escuchando"])
+        device.release()
 
-        await backend.esperar_estado("despertando")
+        await backend.wait_for_state("despertando")
 
 
-async def test_si_el_llm_no_contesta_a_tiempo_cuenta_como_caida(instalacion, monkeypatch):
+async def test_if_the_llm_does_not_answer_in_time_it_counts_as_a_crash(installation, monkeypatch):
     monkeypatch.setattr(deadline, "DEADLINE_S", 0.3)
-    instalacion.crear_fichero("control/parakeet-server.texto", "hola")
-    async with backend_en_marcha(instalacion) as backend:
-        dispositivo = await backend.conectar_dispositivo()
-        await backend.esperar_estado("despierto")
-        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["reposo"])
-        instalacion.controlar("llama-server", "cuelga")
+    installation.create_file("control/parakeet-server.text", "hola")
+    async with running_backend(installation) as backend:
+        device = await backend.connect_device()
+        await backend.wait_for_state("despierto")
+        await wait_until(lambda: device.states()[-1:] == ["reposo"])
+        installation.control("llama-server", "hangs")
 
-        dispositivo.pulsar()
-        await esperar_hasta(lambda: dispositivo.estados()[-1:] == ["escuchando"])
-        dispositivo.soltar()
+        device.press()
+        await wait_until(lambda: device.states()[-1:] == ["escuchando"])
+        device.release()
 
-        await backend.esperar_estado("despertando")
+        await backend.wait_for_state("despertando")

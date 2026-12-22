@@ -1,57 +1,57 @@
-"""Lo que el cliente web necesita del backend además del Bucle de voz.
+"""What the web client needs from the backend besides the Voice loop.
 
-Costura 2: el backend en marcha, visto por HTTP.
+Seam 2: the running backend, seen over HTTP.
 """
 
-from tests.backend.backend import backend_en_marcha
+from tests.backend.backend import running_backend
 
 
-async def test_el_cliente_manda_sus_candidatos_ice_a_la_conexion_abierta(instalacion):
-    async with backend_en_marcha(instalacion) as backend:
-        dispositivo = await backend.conectar_dispositivo()
+async def test_the_client_sends_its_ice_candidates_to_the_open_connection(installation):
+    async with running_backend(installation) as backend:
+        device = await backend.connect_device()
 
-        respuesta = await backend.http.patch(
+        response = await backend.http.patch(
             "/api/offer",
-            json={"pc_id": dispositivo.pc_id, "candidates": [{"candidate": "", "sdp_mid": "0", "sdp_mline_index": 0}]},
+            json={"pc_id": device.pc_id, "candidates": [{"candidate": "", "sdp_mid": "0", "sdp_mline_index": 0}]},
         )
 
-    assert respuesta.status_code == 200
+    assert response.status_code == 200
 
 
-async def test_candidatos_ice_de_una_conexion_desconocida_dan_404(instalacion):
-    async with backend_en_marcha(instalacion) as backend:
-        respuesta = await backend.http.patch("/api/offer", json={"pc_id": "nadie", "candidates": []})
+async def test_ice_candidates_for_an_unknown_connection_give_404(installation):
+    async with running_backend(installation) as backend:
+        response = await backend.http.patch("/api/offer", json={"pc_id": "nobody", "candidates": []})
 
-    assert respuesta.status_code == 404
+    assert response.status_code == 404
 
 
-async def test_sirve_el_build_del_cliente_en_el_mismo_origen(instalacion, tmp_path):
-    cliente = tmp_path / "dist"
-    (cliente / "assets").mkdir(parents=True)
-    (cliente / "index.html").write_text("<title>cliente</title>")
-    (cliente / "assets" / "app.js").write_text("console.log('hola')")
-    async with backend_en_marcha(instalacion, cliente=cliente) as backend:
-        portada = await backend.http.get("/")
+async def test_it_serves_the_client_build_from_the_same_origin(installation, tmp_path):
+    client = tmp_path / "dist"
+    (client / "assets").mkdir(parents=True)
+    (client / "index.html").write_text("<title>client</title>")
+    (client / "assets" / "app.js").write_text("console.log('hola')")
+    async with running_backend(installation, client=client) as backend:
+        home = await backend.http.get("/")
         script = await backend.http.get("/assets/app.js")
-        estado = await backend.http.get("/api/estado")
+        state = await backend.http.get("/api/estado")
 
-    assert portada.text == "<title>cliente</title>"
+    assert home.text == "<title>client</title>"
     assert script.text == "console.log('hola')"
-    assert estado.json()["estado"] == "dormido"
+    assert state.json()["estado"] == "dormido"
 
 
-async def test_el_manifest_de_la_app_lleva_el_nombre_del_producto(instalacion, tmp_path):
-    cliente = tmp_path / "dist"
-    cliente.mkdir()
-    (cliente / "manifest.webmanifest").write_text(
+async def test_the_app_manifest_carries_the_product_name(installation, tmp_path):
+    client = tmp_path / "dist"
+    client.mkdir()
+    (client / "manifest.webmanifest").write_text(
         '{"name": "", "display": "standalone",'
         ' "icons": [{"src": "/iconos/icono-512.png", "sizes": "512x512", "type": "image/png"}]}'
     )
-    async with backend_en_marcha(instalacion, cliente=cliente) as backend:
-        respuesta = await backend.http.get("/manifest.webmanifest")
+    async with running_backend(installation, client=client) as backend:
+        response = await backend.http.get("/manifest.webmanifest")
 
-    assert respuesta.headers["content-type"] == "application/manifest+json"
-    manifest = respuesta.json()
+    assert response.headers["content-type"] == "application/manifest+json"
+    manifest = response.json()
     assert manifest["name"] == manifest["short_name"] == "Producto"
     assert manifest["display"] == "standalone"
     assert manifest["icons"] == [
@@ -59,13 +59,13 @@ async def test_el_manifest_de_la_app_lleva_el_nombre_del_producto(instalacion, t
     ]
 
 
-async def test_la_app_pide_las_delegaciones_y_tras_reiniciar_el_backend_el_arranque_es_otro(
-    instalacion,
+async def test_the_app_asks_for_the_delegations_and_after_restarting_the_backend_the_boot_is_another(
+    installation,
 ):
-    async with backend_en_marcha(instalacion) as backend:
-        antes = (await backend.http.get("/api/delegaciones")).json()
-    async with backend_en_marcha(instalacion) as backend:
-        despues = (await backend.http.get("/api/delegaciones")).json()
+    async with running_backend(installation) as backend:
+        before = (await backend.http.get("/api/delegaciones")).json()
+    async with running_backend(installation) as backend:
+        after = (await backend.http.get("/api/delegaciones")).json()
 
-    assert antes["delegaciones"] == despues["delegaciones"] == []
-    assert antes["arranque"] != despues["arranque"]
+    assert before["delegaciones"] == after["delegaciones"] == []
+    assert before["arranque"] != after["arranque"]

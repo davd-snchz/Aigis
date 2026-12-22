@@ -1,8 +1,8 @@
-"""El backend en marcha dentro del test, con el tiempo en manos del test.
+"""The backend running inside the test, with time in the test's hands.
 
-Se monta con la misma fábrica que `eclipse servir` (`eclipse.web.create_app`) y se le
-habla como lo haría el cliente: HTTP para los endpoints y WebRTC para conectar
-un dispositivo. Los servidores de modelos son los falsos de la instalación.
+It is built with the same factory as `eclipse servir` (`eclipse.web.create_app`)
+and spoken to as the client would: HTTP for the endpoints and WebRTC to connect
+a device. The model servers are the installation's fakes.
 """
 
 import asyncio
@@ -24,41 +24,41 @@ from eclipse.supervisor import Supervisor
 from eclipse.web import create_app
 
 
-class RelojFalso:
-    """Sustituye a `asyncio.sleep` en los temporizadores del dominio."""
+class FakeClock:
+    """Replaces `asyncio.sleep` in the domain's timers."""
 
     def __init__(self):
-        self.ahora = 0.0
-        self._esperas: list[tuple[float, int, asyncio.Future]] = []
-        self._orden = itertools.count()
+        self.now = 0.0
+        self._waits: list[tuple[float, int, asyncio.Future]] = []
+        self._order = itertools.count()
 
-    async def esperar(self, segundos: float) -> None:
-        futuro = asyncio.get_running_loop().create_future()
-        heapq.heappush(self._esperas, (self.ahora + segundos, next(self._orden), futuro))
-        await futuro
+    async def wait(self, seconds: float) -> None:
+        future = asyncio.get_running_loop().create_future()
+        heapq.heappush(self._waits, (self.now + seconds, next(self._order), future))
+        await future
 
-    def avanzar(self, segundos: float) -> None:
-        self.ahora += segundos
-        while self._esperas and self._esperas[0][0] <= self.ahora:
-            _, _, futuro = heapq.heappop(self._esperas)
-            if not futuro.done():
-                futuro.set_result(None)
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
+        while self._waits and self._waits[0][0] <= self.now:
+            _, _, future = heapq.heappop(self._waits)
+            if not future.done():
+                future.set_result(None)
 
-    def hay_esperas(self) -> bool:
-        return any(not futuro.done() for _, _, futuro in self._esperas)
+    def has_waits(self) -> bool:
+        return any(not future.done() for _, _, future in self._waits)
 
 
-async def esperar_hasta(condicion: Callable[[], bool], plazo_s: float = 10) -> None:
-    """Espera en tiempo real a que algo que pasa en otro proceso se cumpla."""
-    limite = time.monotonic() + plazo_s
-    while not condicion():
-        if time.monotonic() > limite:
-            raise AssertionError(f"no se cumplió en {plazo_s} s: {condicion.__doc__ or condicion}")
+async def wait_until(condition: Callable[[], bool], timeout_s: float = 10) -> None:
+    """Waits in real time for something happening in another process to hold."""
+    limit = time.monotonic() + timeout_s
+    while not condition():
+        if time.monotonic() > limit:
+            raise AssertionError(f"did not hold within {timeout_s} s: {condition.__doc__ or condition}")
         await asyncio.sleep(0.02)
 
 
-def vivo(pid: int) -> bool:
-    """El proceso existe y no es un zombi."""
+def alive(pid: int) -> bool:
+    """The process exists and is not a zombie."""
     try:
         with open(f"/proc/{pid}/status") as status:
             return not any(l.startswith("State:") and "Z" in l.split()[1] for l in status)
@@ -66,168 +66,168 @@ def vivo(pid: int) -> bool:
         return False
 
 
-class Dispositivo:
-    """Un cliente WebRTC mínimo, como la app: micro (silencio), mensajes RTVI y altavoz."""
+class Device:
+    """A minimal WebRTC client, like the app: mic (silence), RTVI messages and speaker."""
 
-    def __init__(self, url_base: str):
-        self.url_base = url_base
-        self.mensajes: list[dict] = []
-        self.muestras_con_sonido = 0
-        """Muestras no nulas que han llegado por la pista de audio del asistente."""
-        # Sin STUN: por defecto aiortc pregunta a uno público y tarda 5 s sin red.
+    def __init__(self, base_url: str):
+        self.base_url = base_url
+        self.messages: list[dict] = []
+        self.samples_with_sound = 0
+        """Non-zero samples that have arrived over the assistant's audio track."""
+        # No STUN: by default aiortc asks a public one and takes 5 s without a network.
         self._pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
-        self._canal = None
+        self._channel = None
         self._ids = itertools.count(1)
-        self._altavoz: asyncio.Task | None = None
+        self._speaker: asyncio.Task | None = None
 
-    async def conectar(self) -> "Dispositivo":
-        self._canal = canal = self._pc.createDataChannel("rtvi")
-        canal.on("message", lambda m: self.mensajes.append(json.loads(m)))
-        canal.on("open", lambda: self._mandar("client-ready", {"version": "1.2.0", "about": {}}))
+    async def connect(self) -> "Device":
+        self._channel = channel = self._pc.createDataChannel("rtvi")
+        channel.on("message", lambda m: self.messages.append(json.loads(m)))
+        channel.on("open", lambda: self._send("client-ready", {"version": "1.2.0", "about": {}}))
         self._pc.addTrack(AudioStreamTrack())
-        self._pc.on("track", self._escuchar)
+        self._pc.on("track", self._listen)
         await self._pc.setLocalDescription(await self._pc.createOffer())
-        async with httpx.AsyncClient(base_url=self.url_base) as cliente:
-            respuesta = await cliente.post(
+        async with httpx.AsyncClient(base_url=self.base_url) as client:
+            response = await client.post(
                 "/api/offer", json={"sdp": self._pc.localDescription.sdp, "type": "offer"}
             )
-        respuesta.raise_for_status()
-        respuesta = respuesta.json()
-        self.pc_id = respuesta["pc_id"]
+        response.raise_for_status()
+        response = response.json()
+        self.pc_id = response["pc_id"]
         await self._pc.setRemoteDescription(
-            RTCSessionDescription(sdp=respuesta["sdp"], type=respuesta["type"])
+            RTCSessionDescription(sdp=response["sdp"], type=response["type"])
         )
         return self
 
-    async def desconectar(self) -> None:
-        if self._altavoz:
-            self._altavoz.cancel()
+    async def disconnect(self) -> None:
+        if self._speaker:
+            self._speaker.cancel()
         await self._pc.close()
 
-    def conexion_cerrada(self) -> bool:
-        """El backend ha cerrado la conexión (o se ha cerrado desde aquí)."""
+    def connection_closed(self) -> bool:
+        """The backend has closed the connection (or it was closed from here)."""
         return self._pc.connectionState in ("closed", "failed")
 
-    def _mandar(self, tipo: str, datos: dict) -> None:
-        mensaje = {"label": "rtvi-ai", "type": tipo, "id": str(next(self._ids)), "data": datos}
-        self._canal.send(json.dumps(mensaje))
+    def _send(self, type: str, data: dict) -> None:
+        message = {"label": "rtvi-ai", "type": type, "id": str(next(self._ids)), "data": data}
+        self._channel.send(json.dumps(message))
 
-    def mensaje_cliente(self, tipo: str, datos: dict | None = None) -> None:
-        """Un `client-message` RTVI, como los que manda la app."""
-        self._mandar("client-message", {"t": tipo, "d": datos or {}})
+    def client_message(self, type: str, data: dict | None = None) -> None:
+        """An RTVI `client-message`, like those the app sends."""
+        self._send("client-message", {"t": type, "d": data or {}})
 
-    def pulsar(self) -> None:
-        self.mensaje_cliente("pulsar")
+    def press(self) -> None:
+        self.client_message("pulsar")
 
-    def soltar(self) -> None:
-        self.mensaje_cliente("soltar")
+    def release(self) -> None:
+        self.client_message("soltar")
 
-    def mensajes_rtvi(self, tipo: str) -> list:
-        """El campo `data` de los mensajes RTVI de un tipo."""
-        return [m.get("data") for m in self.mensajes if m.get("type") == tipo]
+    def rtvi_messages(self, type: str) -> list:
+        """The `data` field of the RTVI messages of one type."""
+        return [m.get("data") for m in self.messages if m.get("type") == type]
 
-    def _escuchar(self, pista) -> None:
-        if pista.kind == "audio":
-            self._altavoz = asyncio.create_task(self._reproducir(pista))
+    def _listen(self, track) -> None:
+        if track.kind == "audio":
+            self._speaker = asyncio.create_task(self._play(track))
 
-    async def _reproducir(self, pista) -> None:
+    async def _play(self, track) -> None:
         try:
             while True:
-                trama = await pista.recv()
-                self.muestras_con_sonido += int((trama.to_ndarray() != 0).sum())
+                frame = await track.recv()
+                self.samples_with_sound += int((frame.to_ndarray() != 0).sum())
         except MediaStreamError:
             pass
 
-    def estados(self) -> list[str]:
-        """Los estados del asistente que han llegado por RTVI, en orden."""
+    def states(self) -> list[str]:
+        """The assistant states that have arrived over RTVI, in order."""
         return [
             m["data"]["estado"]
-            for m in self.mensajes
+            for m in self.messages
             if m.get("type") == "server-message" and m["data"].get("tipo") == "estado"
         ]
 
 
 class Backend:
     supervisor: Supervisor
-    """El del backend, para lo que en producción le dice el Bucle de voz (no el cliente)."""
+    """The backend's own, for what the Voice loop (not the client) tells it in production."""
 
-    def __init__(self, url_base: str, reloj: RelojFalso):
-        self.url_base = url_base
-        self.reloj = reloj
-        self.http = httpx.AsyncClient(base_url=url_base)
-        self._dispositivos: list[Dispositivo] = []
+    def __init__(self, base_url: str, clock: FakeClock):
+        self.base_url = base_url
+        self.clock = clock
+        self.http = httpx.AsyncClient(base_url=base_url)
+        self._devices: list[Device] = []
 
-    async def estado(self) -> dict:
-        respuesta = await self.http.get("/api/estado")
-        respuesta.raise_for_status()
-        return respuesta.json()
+    async def state(self) -> dict:
+        response = await self.http.get("/api/estado")
+        response.raise_for_status()
+        return response.json()
 
-    async def esperar_estado(self, estado: str, plazo_s: float = 10) -> None:
-        limite = time.monotonic() + plazo_s
-        while (actual := (await self.estado())["estado"]) != estado:
-            if time.monotonic() > limite:
-                raise AssertionError(f"el estado sigue en {actual!r}, se esperaba {estado!r}")
+    async def wait_for_state(self, state: str, timeout_s: float = 10) -> None:
+        limit = time.monotonic() + timeout_s
+        while (current := (await self.state())["estado"]) != state:
+            if time.monotonic() > limit:
+                raise AssertionError(f"the state is still {current!r}, expected {state!r}")
             await asyncio.sleep(0.02)
 
-    async def conectar_dispositivo(self) -> Dispositivo:
-        dispositivo = await Dispositivo(self.url_base).conectar()
-        self._dispositivos.append(dispositivo)
-        return dispositivo
+    async def connect_device(self) -> Device:
+        device = await Device(self.base_url).connect()
+        self._devices.append(device)
+        return device
 
-    async def cerrar(self) -> None:
-        for dispositivo in self._dispositivos:
-            await dispositivo.desconectar()
+    async def close(self) -> None:
+        for device in self._devices:
+            await device.disconnect()
         await self.http.aclose()
 
 
 @asynccontextmanager
-async def backend_en_marcha(
-    instalacion, reloj: RelojFalso | None = None, cliente=None
+async def running_backend(
+    installation, clock: FakeClock | None = None, client=None
 ) -> AsyncIterator[Backend]:
-    reloj = reloj or RelojFalso()
-    instalacion.con_puertos_libres()
-    instalacion.config["delegated_agent"] = {"type": "fake"}
-    configuracion = load(instalacion.escribir_config())
-    app = create_app(configuracion, wait=reloj.esperar, now=lambda: reloj.ahora, client=cliente)
-    servidor = uvicorn.Server(
+    clock = clock or FakeClock()
+    installation.with_free_ports()
+    installation.config["delegated_agent"] = {"type": "fake"}
+    config = load(installation.write_config())
+    app = create_app(config, wait=clock.wait, now=lambda: clock.now, client=client)
+    server = uvicorn.Server(
         uvicorn.Config(
             app,
-            host=configuracion.web.host,
-            port=configuracion.web.port,
+            host=config.web.host,
+            port=config.web.port,
             log_level="warning",
         )
     )
-    tarea = asyncio.create_task(servidor.serve())
-    await esperar_hasta(lambda: servidor.started or tarea.done())
-    backend = Backend(f"http://{configuracion.web.host}:{configuracion.web.port}", reloj)
+    task = asyncio.create_task(server.serve())
+    await wait_until(lambda: server.started or task.done())
+    backend = Backend(f"http://{config.web.host}:{config.web.port}", clock)
     backend.supervisor = app.state.supervisor
     try:
         yield backend
     except BaseException:
-        await _apagar(backend, servidor, tarea)
-        _matar_huerfanos(instalacion)
+        await _shut_down(backend, server, task)
+        _kill_orphans(installation)
         raise
-    await _apagar(backend, servidor, tarea)
-    # El backend apagado no deja servidores de modelos vivos.
-    huerfanos = _matar_huerfanos(instalacion)
-    assert not huerfanos, f"servidores de modelos vivos tras apagar el backend: {huerfanos}"
+    await _shut_down(backend, server, task)
+    # A backend that has shut down leaves no model servers alive.
+    orphans = _kill_orphans(installation)
+    assert not orphans, f"model servers alive after shutting the backend down: {orphans}"
 
 
-async def _apagar(backend: Backend, servidor: uvicorn.Server, tarea: asyncio.Task) -> None:
-    await backend.cerrar()
-    # Que el apagado no se quede esperando un SIGKILL del reloj falso.
-    servidor.should_exit = True
-    while not tarea.done():
-        backend.reloj.avanzar(60)
+async def _shut_down(backend: Backend, server: uvicorn.Server, task: asyncio.Task) -> None:
+    await backend.close()
+    # So that shutting down doesn't wait for a SIGKILL from the fake clock.
+    server.should_exit = True
+    while not task.done():
+        backend.clock.advance(60)
         await asyncio.sleep(0.02)
-    await tarea
+    await task
 
 
-def _matar_huerfanos(instalacion) -> list[int]:
-    """Mata los servidores falsos que sigan vivos (para no dejarlos tras el test) y los devuelve."""
-    huerfanos = sorted(
-        pid for pid in {e["pid"] for e in instalacion.registro("arranque")} if vivo(pid)
+def _kill_orphans(installation) -> list[int]:
+    """Kills the fake servers still alive (so as not to leave them after the test) and returns them."""
+    orphans = sorted(
+        pid for pid in {e["pid"] for e in installation.log("start")} if alive(pid)
     )
-    for pid in huerfanos:
+    for pid in orphans:
         os.kill(pid, 9)
-    return huerfanos
+    return orphans

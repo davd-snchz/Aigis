@@ -1,186 +1,186 @@
-"""`validar-config`: valida la configuración sin arrancar nada."""
+"""`validar-config`: validates the configuration without starting anything."""
 
-from tests.backend.cli import ejecutar_cli
+from tests.backend.cli import run_cli
 
 
-def test_una_configuracion_valida_sale_con_cero(instalacion):
-    salida = instalacion.validar_config()
+def test_a_valid_config_exits_with_zero(installation):
+    output = installation.validate_config()
 
-    assert salida.codigo == 0, salida.texto
+    assert output.code == 0, output.text
 
 
-def test_una_errata_en_una_clave_se_rechaza_y_se_nombra(instalacion):
-    instalacion.config["tts"]["server"]["extra_arg"] = ["--lang", "spanish"]
+def test_a_typo_in_a_key_is_rejected_and_named(installation):
+    installation.config["tts"]["server"]["extra_arg"] = ["--lang", "spanish"]
 
-    salida = instalacion.validar_config()
+    output = installation.validate_config()
 
-    assert salida.codigo != 0
-    assert " tts.server.extra_arg:" in salida.texto
+    assert output.code != 0
+    assert " tts.server.extra_arg:" in output.text
 
 
-def test_una_seccion_desconocida_se_rechaza(instalacion):
-    instalacion.config["agent"] = {"type": "claude"}
+def test_an_unknown_section_is_rejected(installation):
+    installation.config["agent"] = {"type": "claude"}
 
-    salida = instalacion.validar_config()
+    output = installation.validate_config()
 
-    assert salida.codigo != 0
-    assert "agent" in salida.texto
+    assert output.code != 0
+    assert "agent" in output.text
 
 
-def test_un_tipo_desconocido_se_rechaza_y_se_listan_los_validos(instalacion):
-    instalacion.config["llm"]["type"] = "ollama"
+def test_an_unknown_type_is_rejected_and_the_valid_ones_are_listed(installation):
+    installation.config["llm"]["type"] = "ollama"
 
-    salida = instalacion.validar_config()
+    output = installation.validate_config()
 
-    assert salida.codigo != 0
-    assert "llm" in salida.texto
-    assert "ollama" in salida.texto
-    assert "'openai'" in salida.texto and "'fake'" in salida.texto
+    assert output.code != 0
+    assert "llm" in output.text
+    assert "ollama" in output.text
+    assert "'openai'" in output.text and "'fake'" in output.text
 
 
-def test_el_tipo_falso_no_pide_servidor(instalacion):
-    for puerto in ("llm", "stt", "tts", "delegated_agent"):
-        instalacion.config[puerto] = {"type": "fake"}
+def test_the_fake_type_needs_no_server(installation):
+    for port in ("llm", "stt", "tts", "delegated_agent"):
+        installation.config[port] = {"type": "fake"}
 
-    salida = instalacion.validar_config()
+    output = installation.validate_config()
 
-    assert salida.codigo == 0, salida.texto
+    assert output.code == 0, output.text
 
 
-def test_un_binario_que_falta_se_rechaza_con_su_ruta(instalacion):
-    instalacion.config["llm"]["server"]["binary"] = "bin/no-existe"
+def test_a_missing_binary_is_rejected_with_its_path(installation):
+    installation.config["llm"]["server"]["binary"] = "bin/missing"
 
-    salida = instalacion.validar_config()
+    output = installation.validate_config()
 
-    assert salida.codigo != 0
-    assert " llm.server.binary:" in salida.texto
-    assert str(instalacion.raiz / "bin/no-existe") in salida.texto
+    assert output.code != 0
+    assert " llm.server.binary:" in output.text
+    assert str(installation.root / "bin/missing") in output.text
 
 
-def test_un_binario_sin_permiso_de_ejecucion_se_rechaza(instalacion):
-    instalacion.crear_fichero("bin/no-ejecutable", "#!/bin/sh\n")
-    instalacion.config["stt"]["server"]["binary"] = "bin/no-ejecutable"
+def test_a_binary_without_execute_permission_is_rejected(installation):
+    installation.create_file("bin/not-executable", "#!/bin/sh\n")
+    installation.config["stt"]["server"]["binary"] = "bin/not-executable"
 
-    salida = instalacion.validar_config()
+    output = installation.validate_config()
 
-    assert salida.codigo != 0
-    assert " stt.server.binary:" in salida.texto
+    assert output.code != 0
+    assert " stt.server.binary:" in output.text
 
 
-def test_un_modelo_que_falta_se_rechaza_con_su_ruta(instalacion):
-    instalacion.config["tts"]["server"]["model"] = "modelos/qwen-tts-1.7B"
+def test_a_missing_model_is_rejected_with_its_path(installation):
+    installation.config["tts"]["server"]["model"] = "models/qwen-tts-1.7B"
 
-    salida = instalacion.validar_config()
+    output = installation.validate_config()
 
-    assert salida.codigo != 0
-    assert " tts.server.model:" in salida.texto
-    assert str(instalacion.raiz / "modelos/qwen-tts-1.7B") in salida.texto
+    assert output.code != 0
+    assert " tts.server.model:" in output.text
+    assert str(installation.root / "models/qwen-tts-1.7B") in output.text
 
 
-def test_las_rutas_son_relativas_al_fichero_de_configuracion_y_admiten_virgulilla(instalacion):
-    casa = instalacion.raiz / "casa"
-    instalacion.crear_binario("casa/llama.cpp/llama-server")
-    instalacion.entorno["HOME"] = str(casa)
-    instalacion.config["llm"]["server"]["binary"] = "~/llama.cpp/llama-server"
+def test_paths_are_relative_to_the_config_file_and_accept_a_tilde(installation):
+    home = installation.root / "home"
+    installation.create_binary("home/llama.cpp/llama-server")
+    installation.env["HOME"] = str(home)
+    installation.config["llm"]["server"]["binary"] = "~/llama.cpp/llama-server"
 
-    salida = instalacion.validar_config()
+    output = installation.validate_config()
 
-    assert salida.codigo == 0, salida.texto
+    assert output.code == 0, output.text
 
 
-def test_los_ficheros_de_la_persona_que_faltan_se_nombran_todos(instalacion):
-    (instalacion.raiz / "persona/referencia.wav").unlink()
-    (instalacion.raiz / "persona/referencia.txt").unlink()
+def test_the_missing_persona_files_are_all_named(installation):
+    (installation.root / "persona/referencia.wav").unlink()
+    (installation.root / "persona/referencia.txt").unlink()
 
-    salida = instalacion.validar_config()
+    output = installation.validate_config()
 
-    assert salida.codigo != 0
-    assert " persona.folder:" in salida.texto
-    assert "referencia.wav" in salida.texto
-    assert "referencia.txt" in salida.texto
-    assert "prompt.txt" not in salida.texto
+    assert output.code != 0
+    assert " persona.folder:" in output.text
+    assert "referencia.wav" in output.text
+    assert "referencia.txt" in output.text
+    assert "prompt.txt" not in output.text
 
 
-def test_una_carpeta_de_persona_que_no_existe_se_rechaza(instalacion):
-    instalacion.config["persona"]["folder"] = "otra-persona"
+def test_a_persona_folder_that_does_not_exist_is_rejected(installation):
+    installation.config["persona"]["folder"] = "other-persona"
 
-    salida = instalacion.validar_config()
+    output = installation.validate_config()
 
-    assert salida.codigo != 0
-    assert " persona.folder:" in salida.texto
-    assert str(instalacion.raiz / "otra-persona") in salida.texto
+    assert output.code != 0
+    assert " persona.folder:" in output.text
+    assert str(installation.root / "other-persona") in output.text
 
 
-def test_un_prompt_sin_el_hueco_del_nombre_se_rechaza(instalacion):
-    instalacion.crear_fichero("persona/prompt.txt", "Eres Eclipse, una asistente.")
+def test_a_prompt_without_the_name_placeholder_is_rejected(installation):
+    installation.create_file("persona/prompt.txt", "Eres Eclipse, una asistente.")
 
-    salida = instalacion.validar_config()
+    output = installation.validate_config()
 
-    assert salida.codigo != 0
-    assert " persona.folder:" in salida.texto
-    assert "{nombre}" in salida.texto
+    assert output.code != 0
+    assert " persona.folder:" in output.text
+    assert "{nombre}" in output.text
 
 
-def test_el_agente_claude_con_la_suscripcion_sin_token_se_rechaza(instalacion):
-    del instalacion.entorno["CLAUDE_CODE_OAUTH_TOKEN"]
-    instalacion.entorno["ANTHROPIC_API_KEY"] = "sk-de-prueba"
+def test_the_claude_agent_with_the_subscription_and_no_token_is_rejected(installation):
+    del installation.env["CLAUDE_CODE_OAUTH_TOKEN"]
+    installation.env["ANTHROPIC_API_KEY"] = "sk-de-prueba"
 
-    salida = instalacion.validar_config()
+    output = installation.validate_config()
 
-    assert salida.codigo != 0
-    assert " delegated_agent:" in salida.texto
-    assert "CLAUDE_CODE_OAUTH_TOKEN" in salida.texto
+    assert output.code != 0
+    assert " delegated_agent:" in output.text
+    assert "CLAUDE_CODE_OAUTH_TOKEN" in output.text
 
 
-def test_el_agente_claude_con_api_key_sin_api_key_se_rechaza(instalacion):
-    instalacion.config["delegated_agent"]["credential"] = "api_key"
+def test_the_claude_agent_with_api_key_and_no_api_key_is_rejected(installation):
+    installation.config["delegated_agent"]["credential"] = "api_key"
 
-    salida = instalacion.validar_config()
+    output = installation.validate_config()
 
-    assert salida.codigo != 0
-    assert " delegated_agent:" in salida.texto
-    assert "ANTHROPIC_API_KEY" in salida.texto
+    assert output.code != 0
+    assert " delegated_agent:" in output.text
+    assert "ANTHROPIC_API_KEY" in output.text
 
 
-def test_el_agente_claude_con_api_key_no_pide_el_token(instalacion):
-    instalacion.config["delegated_agent"]["credential"] = "api_key"
-    instalacion.entorno = {"ANTHROPIC_API_KEY": "sk-de-prueba"}
+def test_the_claude_agent_with_api_key_does_not_need_the_token(installation):
+    installation.config["delegated_agent"]["credential"] = "api_key"
+    installation.env = {"ANTHROPIC_API_KEY": "sk-de-prueba"}
 
-    salida = instalacion.validar_config()
+    output = installation.validate_config()
 
-    assert salida.codigo == 0, salida.texto
+    assert output.code == 0, output.text
 
 
-def test_el_agente_claude_sin_credencial_se_rechaza(instalacion):
-    del instalacion.config["delegated_agent"]["credential"]
+def test_the_claude_agent_without_a_credential_is_rejected(installation):
+    del installation.config["delegated_agent"]["credential"]
 
-    salida = instalacion.validar_config()
+    output = installation.validate_config()
 
-    assert salida.codigo != 0
-    assert " delegated_agent.credential:" in salida.texto
+    assert output.code != 0
+    assert " delegated_agent.credential:" in output.text
 
 
-def test_el_agente_falso_no_pide_credenciales(instalacion):
-    instalacion.entorno = {}
-    instalacion.config["delegated_agent"] = {"type": "fake"}
+def test_the_fake_agent_needs_no_credentials(installation):
+    installation.env = {}
+    installation.config["delegated_agent"] = {"type": "fake"}
 
-    salida = instalacion.validar_config()
+    output = installation.validate_config()
 
-    assert salida.codigo == 0, salida.texto
+    assert output.code == 0, output.text
 
 
-def test_todos_los_errores_salen_juntos(instalacion):
-    instalacion.config["llm"]["type"] = "ollama"
-    instalacion.config["stt"]["server"]["model"] = "modelos/no-existe.gguf"
-    instalacion.config["tts"]["server"]["device"] = "rocm"
-    instalacion.config["web"]["web_port"] = 8000
-    (instalacion.raiz / "persona/referencia.txt").unlink()
-    del instalacion.entorno["CLAUDE_CODE_OAUTH_TOKEN"]
+def test_all_the_errors_come_out_together(installation):
+    installation.config["llm"]["type"] = "ollama"
+    installation.config["stt"]["server"]["model"] = "models/missing.gguf"
+    installation.config["tts"]["server"]["device"] = "rocm"
+    installation.config["web"]["web_port"] = 8000
+    (installation.root / "persona/referencia.txt").unlink()
+    del installation.env["CLAUDE_CODE_OAUTH_TOKEN"]
 
-    salida = instalacion.validar_config()
+    output = installation.validate_config()
 
-    assert salida.codigo != 0
-    for clave in (
+    assert output.code != 0
+    for key in (
         " llm:",
         " stt.server.model:",
         " tts.server.device:",
@@ -188,40 +188,40 @@ def test_todos_los_errores_salen_juntos(instalacion):
         " persona.folder:",
         " delegated_agent:",
     ):
-        assert clave in salida.texto
+        assert key in output.text
 
 
-def test_un_fichero_de_configuracion_que_no_existe_se_rechaza(tmp_path):
+def test_a_config_file_that_does_not_exist_is_rejected(tmp_path):
 
-    salida = ejecutar_cli("validar-config", "--config", str(tmp_path / "no-existe.toml"))
+    output = run_cli("validar-config", "--config", str(tmp_path / "missing.toml"))
 
-    assert salida.codigo != 0
-    assert "no-existe.toml" in salida.texto
-
-
-def test_un_toml_mal_formado_se_rechaza(instalacion):
-    ruta = instalacion.crear_fichero("roto.toml", "[llm\ntype = 'fake'\n")
-
-    salida = ejecutar_cli("validar-config", "--config", str(ruta))
-
-    assert salida.codigo != 0
-    assert "roto.toml" in salida.texto
+    assert output.code != 0
+    assert "missing.toml" in output.text
 
 
-def test_el_tts_qwentts_pide_el_codec(instalacion):
-    del instalacion.config["tts"]["server"]["codec"]
+def test_a_malformed_toml_is_rejected(installation):
+    path = installation.create_file("broken.toml", "[llm\ntype = 'fake'\n")
 
-    salida = instalacion.validar_config()
+    output = run_cli("validar-config", "--config", str(path))
 
-    assert salida.codigo != 0
-    assert " tts.server.codec:" in salida.texto
+    assert output.code != 0
+    assert "broken.toml" in output.text
 
 
-def test_un_codec_que_falta_se_rechaza_con_su_ruta(instalacion):
-    instalacion.config["tts"]["server"]["codec"] = "modelos/no-existe.gguf"
+def test_the_qwentts_tts_needs_the_codec(installation):
+    del installation.config["tts"]["server"]["codec"]
 
-    salida = instalacion.validar_config()
+    output = installation.validate_config()
 
-    assert salida.codigo != 0
-    assert " tts.server.codec:" in salida.texto
-    assert str(instalacion.raiz / "modelos/no-existe.gguf") in salida.texto
+    assert output.code != 0
+    assert " tts.server.codec:" in output.text
+
+
+def test_a_missing_codec_is_rejected_with_its_path(installation):
+    installation.config["tts"]["server"]["codec"] = "models/missing.gguf"
+
+    output = installation.validate_config()
+
+    assert output.code != 0
+    assert " tts.server.codec:" in output.text
+    assert str(installation.root / "models/missing.gguf") in output.text

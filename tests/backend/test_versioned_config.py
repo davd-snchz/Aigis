@@ -1,32 +1,31 @@
-"""El `config.toml` versionado en la raíz sigue el esquema.
+"""The versioned `config.toml` at the root follows the schema.
 
-Las rutas de los servidores apuntan a la máquina del usuario, así que se
-sustituyen por las de una instalación de prueba. La Persona sí está versionada:
-se valida la de verdad.
+The servers' paths point at the user's machine, so they are replaced with those
+of a test installation. The Persona is versioned: the real one is validated.
 """
 
 import tomllib
 from pathlib import Path
 
-RAIZ = Path(__file__).parents[2]
-CONFIG_VERSIONADO = RAIZ / "config.toml"
+ROOT = Path(__file__).parents[2]
+VERSIONED_CONFIG = ROOT / "config.toml"
 
 
-def test_el_config_versionado_es_valido_con_la_persona_versionada(instalacion):
-    config = tomllib.loads(CONFIG_VERSIONADO.read_text())
-    for puerto in ("llm", "stt", "tts"):
-        servidor, de_prueba = config[puerto]["server"], instalacion.config[puerto]["server"]
-        servidor.update({k: de_prueba[k] for k in ("binary", "model", "codec") if k in servidor})
-    config["persona"]["folder"] = str(RAIZ / config["persona"]["folder"])
-    instalacion.config = config
+def test_the_versioned_config_is_valid_with_the_versioned_persona(installation):
+    config = tomllib.loads(VERSIONED_CONFIG.read_text())
+    for port in ("llm", "stt", "tts"):
+        server, for_tests = config[port]["server"], installation.config[port]["server"]
+        server.update({k: for_tests[k] for k in ("binary", "model", "codec") if k in server})
+    config["persona"]["folder"] = str(ROOT / config["persona"]["folder"])
+    installation.config = config
 
-    salida = instalacion.validar_config()
+    output = installation.validate_config()
 
-    assert salida.codigo == 0, salida.texto
+    assert output.code == 0, output.text
 
 
-def test_el_config_versionado_tiene_todas_las_secciones():
-    config = tomllib.loads(CONFIG_VERSIONADO.read_text())
+def test_the_versioned_config_has_every_section():
+    config = tomllib.loads(VERSIONED_CONFIG.read_text())
 
     assert {
         "llm", "stt", "tts", "vad", "turn", "transport", "delegated_agent", "web", "persona",
