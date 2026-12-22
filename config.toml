@@ -7,7 +7,7 @@
 # - No hay recarga en caliente: cualquier cambio pide reiniciar el backend.
 
 # Único sitio que nombra el producto. La Persona se presenta con este nombre.
-nombre_producto = "Aigis"
+nombre_producto = "Eclipse"
 
 [persona]
 # Carpeta con prompt.txt (con el hueco {nombre}), referencia.wav y referencia.txt.

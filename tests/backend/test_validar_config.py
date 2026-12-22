@@ -112,7 +112,7 @@ def test_una_carpeta_de_persona_que_no_existe_se_rechaza(instalacion):
 
 
 def test_un_prompt_sin_el_hueco_del_nombre_se_rechaza(instalacion):
-    instalacion.crear_fichero("persona/prompt.txt", "Eres Aigis, una androide.")
+    instalacion.crear_fichero("persona/prompt.txt", "Eres Eclipse, una asistente.")
 
     salida = instalacion.validar_config()
 
