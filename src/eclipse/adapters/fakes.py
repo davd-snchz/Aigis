@@ -36,7 +36,7 @@ from pipecat.services.tts_service import TTSService
 from pipecat.utils.time import time_now_iso8601
 
 from eclipse.adapters.llm import LocalLlm
-from eclipse.delegacion import Resultado
+from eclipse.delegation import Resultado
 
 DEFAULT_TRANSCRIPT = "Esto es una transcripción de prueba."
 DEFAULT_RESPONSE = "Esto es una respuesta de prueba."

@@ -82,7 +82,7 @@ from eclipse.adapters.fakes import (
 )
 from eclipse.adapters.llm import LocalLlm
 from eclipse.contexto import RecorteDelContexto, UnionDeTurnos
-from eclipse.delegacion import GestorDeDelegaciones
+from eclipse.delegation import GestorDeDelegaciones
 from eclipse.manos_libres import DetectorDeVoz, FinTrasSmartTurn, InicioDelTurno, ModoDeEscucha
 from eclipse.protocol import (
     HUSH,

@@ -16,7 +16,7 @@ from claude_agent_sdk import (
 )
 
 from eclipse import config as cfg
-from eclipse.delegacion import Resultado
+from eclipse.delegation import Resultado
 
 
 INSTRUCTIONS = (

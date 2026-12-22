@@ -20,7 +20,7 @@ from pipecat.workers.runner import WorkerRunner
 
 from eclipse import bucle_de_voz, protocol
 from eclipse.config import Config
-from eclipse.delegacion import GestorDeDelegaciones
+from eclipse.delegation import GestorDeDelegaciones
 from eclipse.supervisor import State, StateChange, Supervisor
 
 
