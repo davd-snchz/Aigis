@@ -37,7 +37,7 @@ from eclipse.adapters.fakes import (
     FakeTts,
     FakeVad,
 )
-from eclipse.bucle_de_voz import montar_bucle_de_voz
+from eclipse.voice_loop import montar_bucle_de_voz
 from eclipse.config import Config
 from eclipse.delegation import DelegationManager, create_delegated_agent
 

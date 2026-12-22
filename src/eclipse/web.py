@@ -22,7 +22,7 @@ from pipecat.transports.smallwebrtc.request_handler import (
     SmallWebRTCRequestHandler,
 )
 
-from eclipse import conexion
+from eclipse import connection
 from eclipse.config import Config
 from eclipse.delegation import DelegationManager, create_delegated_agent
 from eclipse.supervisor import Supervisor, Wait
@@ -42,7 +42,7 @@ def crear_app(
     supervisor = Supervisor(configuracion, wait=esperar, now=ahora)
     # Las Delegaciones son del proceso: siguen sin conexión y con el asistente Dormido.
     delegaciones = DelegationManager(create_delegated_agent(configuracion.delegated_agent))
-    conversacion = conexion.Conversacion(supervisor, configuracion, delegaciones)
+    conversacion = connection.Conversacion(supervisor, configuracion, delegaciones)
     # MULTIPLE: con SINGLE, Pipecat rechaza la conexión nueva (400) en vez de sustituir a la anterior.
     senalizacion = SmallWebRTCRequestHandler(connection_mode=ConnectionMode.MULTIPLE)
     conexiones: set[asyncio.Task] = set()

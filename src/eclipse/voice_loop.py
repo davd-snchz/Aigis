@@ -81,9 +81,9 @@ from eclipse.adapters.fakes import (
     FakeVad,
 )
 from eclipse.adapters.llm import LocalLlm
-from eclipse.contexto import RecorteDelContexto, UnionDeTurnos
+from eclipse.context import RecorteDelContexto, UnionDeTurnos
 from eclipse.delegation import DelegationManager
-from eclipse.manos_libres import DetectorDeVoz, FinTrasSmartTurn, InicioDelTurno, ModoDeEscucha
+from eclipse.hands_free import DetectorDeVoz, FinTrasSmartTurn, InicioDelTurno, ModoDeEscucha
 from eclipse.protocol import (
     HUSH,
     PRESS,

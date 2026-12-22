@@ -18,7 +18,7 @@ from pipecat.transports.smallwebrtc.connection import SmallWebRTCConnection
 from pipecat.transports.smallwebrtc.transport import SmallWebRTCTransport
 from pipecat.workers.runner import WorkerRunner
 
-from eclipse import bucle_de_voz, protocol
+from eclipse import protocol, voice_loop
 from eclipse.config import Config
 from eclipse.delegation import DelegationManager
 from eclipse.supervisor import State, StateChange, Supervisor
@@ -29,7 +29,7 @@ class DispositivoActivo:
     """El dispositivo desde el que se habla ahora: su conexión y su Bucle de voz."""
 
     conexion: SmallWebRTCConnection
-    bucle: bucle_de_voz.BucleDeVoz
+    bucle: voice_loop.BucleDeVoz
     """Para actuar sobre la pipeline del Dispositivo activo (p. ej. la tecla global)."""
 
 
@@ -93,7 +93,7 @@ class Conversacion:
             if self._activo is not None and self._activo.conexion is conexion:
                 self._activo = None
 
-    def _montar(self, conexion: SmallWebRTCConnection) -> bucle_de_voz.BucleDeVoz:
+    def _montar(self, conexion: SmallWebRTCConnection) -> voice_loop.BucleDeVoz:
         supervisor = self._supervisor
         transporte = SmallWebRTCTransport(
             webrtc_connection=conexion,
@@ -105,7 +105,7 @@ class Conversacion:
             if supervisor.state is State.ASLEEP:
                 worker.create_task(supervisor.wake())
 
-        bucle = bucle_de_voz.montar_bucle_de_voz(
+        bucle = voice_loop.montar_bucle_de_voz(
             self._configuracion,
             transporte,
             delegaciones=self._delegaciones,

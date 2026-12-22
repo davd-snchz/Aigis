@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from eclipse.adapters.fakes import ToolCall
 from eclipse.config import DEFAULT_CONTEXT_TOKENS
-from eclipse.contexto import tokens_estimados
+from eclipse.context import tokens_estimados
 from eclipse.delegation import DelegationManager, Result, create_delegated_agent
 from eclipse.thresholds import CONTEXT_RESERVED_FOR_RESPONSE
 from tests.bucle_de_voz.costura import Costura
