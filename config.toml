@@ -65,7 +65,7 @@ credencial = "suscripcion"
 max_turns = 30
 max_budget_usd = 2.0
 # Herramientas o reglas de permiso: "Bash(journalctl:*)" deja usar Bash solo para journalctl.
-herramientas_permitidas = ["Read", "Grep", "Glob", "WebSearch", "WebFetch", "Bash(journalctl:*)"]
+herramientas_permitidas = ["Read", "Grep", "Glob", "WebSearch", "WebFetch", "Bash(journalctl:*)", "Bash(ls:*)"]
 
 [web]
 host = "127.0.0.1"

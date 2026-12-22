@@ -42,8 +42,9 @@ Si tu usuario no es el 1000:1000, el grupo `render` no es el 987 o el grupo `sys
 
 El Agente delegado lee el journal del host con `journalctl` (montado de solo lectura): «pídele a Claude
 que revise los logs» funciona desde el contenedor. Cualquier otro comando de shell se le deniega.
-También ve `~/codes` en solo lectura, para leer y revisar tus proyectos: dile la ruta, por ejemplo
-«pídele a Claude que revise el supervisor de ~/codes/Aigis». Lo que lea, código o logs, se envía a Anthropic.
+También ve `~/codes` en solo lectura, para leer y revisar tus proyectos, y puede listar carpetas con
+`ls`. Trabaja desde tu home, así que vale con «pídele a Claude que revise el supervisor de Aigis en mi
+carpeta de código». Lo que lea, código o logs, se envía a Anthropic.
 
 Arranca Dormido. Al abrir la app se lanzan los tres servidores en la GPU. Tras 10 minutos sin
 dispositivo, o con `uv run aigis dormir` desde el host, se descargan.
