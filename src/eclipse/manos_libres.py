@@ -33,7 +33,7 @@ from pipecat.turns.user_stop import TurnAnalyzerUserTurnStopStrategy
 
 from pipecat.utils.text.word_count import count_spoken_words
 
-from eclipse.protocolo import (
+from eclipse.protocol import (
     MANOS_LIBRES,
     MODO,
     PUSH_TO_TALK,

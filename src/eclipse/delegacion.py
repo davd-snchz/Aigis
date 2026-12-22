@@ -42,7 +42,7 @@ from pipecat.processors.frameworks.rtvi.frames import RTVIServerMessageFrame
 from pipecat.services.llm_service import FunctionCallParams, LLMService
 
 from eclipse import config as cfg
-from eclipse.protocolo import (
+from eclipse.protocol import (
     ALTA,
     Actividad,
     ANUNCIADA,

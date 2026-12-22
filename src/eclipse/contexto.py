@@ -16,7 +16,7 @@ from pipecat.processors.aggregators.llm_context import LLMContextMessage
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.processors.frameworks.rtvi.frames import RTVIServerMessageFrame
 
-from eclipse.protocolo import mensaje_de_union
+from eclipse.protocol import mensaje_de_union
 from eclipse.thresholds import CHARS_PER_TOKEN, CONTEXT_RESERVED_FOR_RESPONSE
 
 

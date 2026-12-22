@@ -84,7 +84,7 @@ from eclipse.adaptadores.llm import LlmLocal
 from eclipse.contexto import RecorteDelContexto, UnionDeTurnos
 from eclipse.delegacion import GestorDeDelegaciones
 from eclipse.manos_libres import DetectorDeVoz, FinTrasSmartTurn, InicioDelTurno, ModoDeEscucha
-from eclipse.protocolo import (
+from eclipse.protocol import (
     CALLAR,
     PULSAR,
     SOLTAR,

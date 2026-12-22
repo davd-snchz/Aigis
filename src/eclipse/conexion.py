@@ -18,7 +18,7 @@ from pipecat.transports.smallwebrtc.connection import SmallWebRTCConnection
 from pipecat.transports.smallwebrtc.transport import SmallWebRTCTransport
 from pipecat.workers.runner import WorkerRunner
 
-from eclipse import bucle_de_voz, protocolo
+from eclipse import bucle_de_voz, protocol
 from eclipse.config import Config
 from eclipse.delegacion import GestorDeDelegaciones
 from eclipse.supervisor import State, StateChange, Supervisor
@@ -38,7 +38,7 @@ class Conversacion:
 
     Una conexión nueva sustituye a la anterior en vez de rechazarla: pasa a ser
     el Dispositivo activo, con el mismo historial y las mismas Delegaciones, y
-    el anterior recibe el aviso `protocolo.mensaje_de_otro_dispositivo` y se desconecta.
+    el anterior recibe el aviso `protocol.mensaje_de_otro_dispositivo` y se desconecta.
     """
 
     def __init__(
@@ -66,12 +66,12 @@ class Conversacion:
         Dispositivo activo no hace nada (ni Despierta) y devuelve `False`.
         """
         if (activo := self._activo) is not None:
-            await activo.bucle.enviar_al_cliente(protocolo.mensaje_de_vaciar_reproduccion())
-        return await self._tecla(protocolo.PULSAR)
+            await activo.bucle.enviar_al_cliente(protocol.mensaje_de_vaciar_reproduccion())
+        return await self._tecla(protocol.PULSAR)
 
     async def soltar(self) -> bool:
         """La tecla global: soltar en el Dispositivo activo. Sin él, no hace nada."""
-        return await self._tecla(protocolo.SOLTAR)
+        return await self._tecla(protocol.SOLTAR)
 
     async def _tecla(self, tipo: str) -> bool:
         if (activo := self._activo) is None:
@@ -158,7 +158,7 @@ async def _ceder(anterior: DispositivoActivo) -> None:
     El aviso va directo por el data channel, no por la pipeline, para que salga
     antes de cerrar la conexión.
     """
-    aviso = RTVI.ServerMessage(data=protocolo.mensaje_de_otro_dispositivo())
+    aviso = RTVI.ServerMessage(data=protocol.mensaje_de_otro_dispositivo())
     anterior.conexion.send_app_message(aviso.model_dump(exclude_none=True))
     await anterior.conexion.disconnect()
 
@@ -169,5 +169,5 @@ def mensaje_de_estado(cambio: StateChange) -> dict:
     Despierto se anuncia como Reposo: al terminar de Despertar nadie tiene la
     palabra, y desde ahí el Bucle de voz cuenta si escucha, piensa o habla.
     """
-    estado = protocolo.Actividad.REPOSO if cambio.state is State.AWAKE else cambio.state
-    return protocolo.mensaje_de_estado(estado, cambio.reason)
+    estado = protocol.Actividad.REPOSO if cambio.state is State.AWAKE else cambio.state
+    return protocol.mensaje_de_estado(estado, cambio.reason)
