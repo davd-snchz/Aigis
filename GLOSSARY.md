@@ -1,58 +1,70 @@
-# Glosario
+# Glossary
+
+The code and the docs use the English terms; the product (the Persona, the spoken text and the UI) speaks Spanish, so each term also gives the Spanish word it goes by there.
 
 **Eclipse**
-Nombre definitivo del producto: el asistente de voz local en su conjunto. Sustituyó a **Aigis** en el rebranding (#48): es el `nombre_producto`, el paquete y el CLI (`eclipse`).
-_Evitar_: usarlo como nombre de la personalidad del asistente.
+The product's final name: the local voice assistant as a whole. It replaced **Aigis** in the rebranding (#48): it is the `product_name`, the package and the CLI (`eclipse`).
+_Avoid_: using it as the name of the assistant's personality.
 
 **Aigis**
-Nombre de trabajo provisional del producto hasta el rebranding a **Eclipse** (#48). Solo lo conservan el repo (`davd-snchz/Aigis`), su carpeta y los documentos históricos; la **Persona** ya se presenta como Eclipse. No es el personaje de ficción del prototipo.
+The product's provisional working name until the rebranding to **Eclipse** (#48). Only the repo (`davd-snchz/Aigis`), its folder and the historical documents keep it; the **Persona** already introduces itself as Eclipse. It isn't the fictional character of the prototype.
 
 **Persona**
-Personalidad y voz del asistente: system prompt + voz de referencia que clona el TTS. Independiente del nombre del producto. No tiene nombre propio: se presenta con el nombre del producto.
-_Evitar_: personaje, avatar.
+The assistant's personality and voice: system prompt + reference voice the TTS clones. Independent of the product's name. It has no name of its own: it introduces itself with the product's name.
+_Spanish_: Persona. _Avoid_: character, avatar.
 
-**Modo push-to-talk**
-Modo de escucha por defecto: el usuario mantiene pulsado un control mientras habla; soltarlo marca el fin del turno, sin detector de turnos.
+**Push-to-talk mode**
+The default Listening mode: the user holds a control down while speaking; releasing it marks the end of the Turn, without a turn detector.
+_Spanish_: Modo push-to-talk.
 
-**Modo manos libres**
-Modo de escucha alternativo (toggle): el micro está siempre abierto y el VAD + detector de turnos deciden cuándo habla el usuario y cuándo ha terminado.
-_Evitar_: VAD abierto (el VAD es una pieza, no el modo).
+**Hands-free mode**
+The alternative Listening mode (a toggle): the mic is always open and the VAD + turn detector decide when the user speaks and when they have finished.
+_Spanish_: Modo manos libres. _Avoid_: open VAD (the VAD is a piece, not the mode).
 
-**Turno**
-Una intervención completa de un hablante (usuario o asistente).
+**Turn**
+One complete intervention of a speaker (user or assistant).
+_Spanish_: Turno.
 
-**Latencia de respuesta**
-Tiempo desde que el usuario termina de hablar (suelta el control o deja de hablar) hasta que oye el primer audio del asistente. Se mide desde el oído del usuario, no desde lo que marca el servidor.
+**Turn merge**
+When the user interrupts while the assistant is thinking, the response is discarded without a trace and two user Turns are left in a row: the new one completes the previous one, so both reach the LLM as a single Turn. The app shows what was merged after a «+».
+_Spanish_: unión de Turnos.
 
-**Interrupción**
-Cuando el usuario toma la palabra mientras el asistente piensa o habla; el asistente se calla y descarta lo que no llegó a decir. En push-to-talk la dispara pulsar el control; en manos libres, la voz detectada.
-_Evitar_: barge-in (en prosa en español).
+**Response latency**
+The time from when the user finishes speaking (releases the control or stops talking) until they hear the assistant's first audio. It is measured from the user's ear, not from what the server marks.
+_Spanish_: Latencia de respuesta.
 
-**Interrupción falsa**
-En manos libres, un ruido, una tos o un eco que parecía una **Interrupción** pero no contenía palabras. Mientras se decide, el asistente baja la voz sin callarse; si resulta falsa, recupera el volumen y sigue.
+**Interruption**
+When the user takes the floor while the assistant thinks or speaks; the assistant goes quiet and discards what it did not get to say. In push-to-talk, pressing the control triggers it; in hands-free, detected voice. **Hush** is the same Interruption without a user Turn.
+_Spanish_: Interrupción. _Avoid_: barge-in (in Spanish prose).
 
-**Bucle de voz**
-El ciclo que convierte lo que dice el usuario en la respuesta hablada del asistente: escuchar, transcribir, pensar y hablar, con la **Interrupción** incluida. La **Delegación** queda fuera: el Bucle de voz la lanza, pero no la contiene.
-_Evitar_: pipeline, orquestador (en prosa).
+**False interruption**
+In hands-free, a noise, a cough or an echo that looked like an **Interruption** but held no words. While it is being decided, the assistant lowers its voice without going quiet; if it turns out false, it gets its volume back and goes on.
+_Spanish_: Interrupción falsa.
 
-**Delegación**
-Cuando el LLM del asistente encarga una tarea a un **Agente delegado**. Siempre es asíncrona: el asistente acusa el encargo, la conversación sigue y el resultado se anuncia más tarde, en **Reposo**.
+**Voice loop**
+The cycle that turns what the user says into the assistant's spoken response: listen, transcribe, think and speak, Interruption included. **Delegation** stays outside: the Voice loop launches it, but doesn't contain it.
+_Spanish_: Bucle de voz. _Avoid_: pipeline, orchestrator (in prose).
 
-**Agente delegado**
-Agente externo, más capaz que el asistente, que recibe un encargo y devuelve un resultado sin preguntar nada a mitad de camino. Puede ser local o de la nube.
-_Evitar_: subagente, worker.
+**Delegation**
+When the assistant's LLM hands a task to a **Delegated agent**. It is always asynchronous: the assistant acknowledges the brief, the conversation goes on and the result is announced later, when **Idle**.
+_Spanish_: Delegación.
 
-**Dispositivo activo**
-El único dispositivo desde el que se habla con el asistente en un momento dado. Hay una sola conversación: al conectarse otro dispositivo, este pasa a ser el Dispositivo activo y el anterior se desconecta. La conversación y las **Delegaciones** en curso siguen en el nuevo.
-_Evitar_: sesión, cliente (en prosa).
+**Delegated agent**
+An external agent, more capable than the assistant, that receives a brief and returns a result without asking anything halfway. It can be local or in the cloud.
+_Spanish_: Agente delegado. _Avoid_: subagent, worker.
 
-**Reposo**
-Momento en que nadie tiene la palabra: el asistente no está hablando, el usuario no habla y no hay ningún control de push-to-talk pulsado. Solo en Reposo el asistente toma la palabra por iniciativa propia, por ejemplo para anunciar el resultado de una **Delegación**.
-_Evitar_: confundirlo con **Dormido**.
+**Active device**
+The only device the assistant is being spoken with at a given moment. There is a single conversation: when another device connects, it becomes the Active device and the previous one is disconnected. The conversation and the **Delegations** in progress go on in the new one.
+_Spanish_: Dispositivo activo. _Avoid_: session, client (in prose).
 
-**Dormido**
-Estado del asistente sin modelos cargados: no puede escuchar ni hablar, pero sigue llevando las **Delegaciones** en curso. Se duerme al pasar un tiempo sin **Dispositivo activo** o cuando el usuario lo pide.
-_Evitar_: confundirlo con **Reposo**, apagado.
+**Idle**
+The moment nobody has the floor: the assistant isn't speaking, the user isn't speaking and no push-to-talk control is held down. Only when Idle does the assistant take the floor on its own initiative, for example to announce the result of a **Delegation**.
+_Spanish_: Reposo. _Avoid_: confusing it with **Asleep**.
 
-**Despertar**
-Pasar de **Dormido** a poder conversar. Mientras despierta, el asistente no acepta voz.
+**Asleep**
+The assistant's state without models loaded: it can neither listen nor speak, but it keeps running the **Delegations** in progress. It goes to sleep after a while without an **Active device** or when the user asks.
+_Spanish_: Dormido. _Avoid_: confusing it with **Idle**, off.
+
+**Wake**
+Going from **Asleep** to being able to converse. While waking, the assistant doesn't accept voice.
+_Spanish_: Despertar.
