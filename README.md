@@ -1,4 +1,4 @@
-# Eclipse
+# Eclipse (formerly Aigis)
 
 A local voice assistant in Spanish. It was called Aigis while it was being built (a working name); the repo keeps that name.
 The spec is in issue #28 and the vocabulary in [`GLOSSARY.md`](GLOSSARY.md).
