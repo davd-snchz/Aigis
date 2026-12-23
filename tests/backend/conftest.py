@@ -35,6 +35,7 @@ class Installation:
         self.create_file("persona/referencia.txt", "Hola, ¿qué tal?")
         self.config = {
             "product_name": "Producto",
+            "source_url": "https://example.org/producto",
             "persona": {"folder": "persona"},
             "llm": {
                 "type": "openai",

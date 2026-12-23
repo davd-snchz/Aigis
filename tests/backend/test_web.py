@@ -40,7 +40,7 @@ async def test_it_serves_the_client_build_from_the_same_origin(installation, tmp
     assert state.json()["state"] == "asleep"
 
 
-async def test_the_app_manifest_carries_the_product_name(installation, tmp_path):
+async def test_the_app_manifest_carries_the_product_name_and_the_source_url(installation, tmp_path):
     client = tmp_path / "dist"
     client.mkdir()
     (client / "manifest.webmanifest").write_text(
@@ -53,6 +53,7 @@ async def test_the_app_manifest_carries_the_product_name(installation, tmp_path)
     assert response.headers["content-type"] == "application/manifest+json"
     manifest = response.json()
     assert manifest["name"] == manifest["short_name"] == "Producto"
+    assert manifest["source_url"] == "https://example.org/producto"
     assert manifest["display"] == "standalone"
     assert manifest["icons"] == [
         {"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png"}

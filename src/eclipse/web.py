@@ -118,13 +118,14 @@ def create_app(
 
     @app.get("/manifest.webmanifest")
     async def manifest() -> JSONResponse:
-        """The PWA manifest the build generates, with the product name.
+        """The PWA manifest the build generates, with the product name and `source_url`.
 
         That way a rebrand only changes `product_name`, without rebuilding the client.
         """
         file = client / "manifest.webmanifest"
         data = json.loads(file.read_text()) if file.is_file() else {}
         data["name"] = data["short_name"] = config.product_name
+        data["source_url"] = str(config.source_url)
         return JSONResponse(data, media_type="application/manifest+json")
 
     # Last: the API routes go before the client's files.

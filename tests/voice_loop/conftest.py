@@ -24,6 +24,7 @@ class ConfigForTests:
         self.prompt = "Eres {nombre}, una asistente de voz."
         self.data = {
             "product_name": "Producto",
+            "source_url": "https://example.org/producto",
             "persona": {"folder": "persona"},
             "llm": {"type": "fake"},
             "stt": {"type": "fake"},

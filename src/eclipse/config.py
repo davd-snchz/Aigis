@@ -236,6 +236,8 @@ class ServerPort(StrEnum):
 
 class Config(_Section):
     product_name: str = Field(min_length=1)
+    source_url: AnyHttpUrl
+    """Where the source code is: the client links to it (AGPL-3.0 §13)."""
     persona: Persona
     llm: Llm
     stt: Stt
