@@ -130,3 +130,26 @@ super + @F12
 "/path/to/repo/.venv/bin/eclipse --config /path/to/config.toml ptt release"
     release + Mod4 + F12
 ```
+
+## License
+
+Copyright (c) 2026 David Sánchez Palomino.
+
+Eclipse is free software, licensed under the GNU Affero General Public License, version 3 or (at your
+option) any later version (`AGPL-3.0-or-later`); the full text is in [`LICENSE`](LICENSE). It covers
+everything in this repo, `persona/` included: the reference voice is synthetic, made with Qwen3-TTS
+VoiceDesign (Apache-2.0), and the prompt is original text.
+
+Whoever uses the app over the network can get its source (AGPL-3.0 §13): the app shows a «código fuente»
+link to `source_url` in `config.toml`. If you run a modified version, point it at your source.
+
+## Third-party
+
+The license covers only Eclipse's own code. Dependencies, models and the contents of the Docker image keep
+their own licenses. Among them:
+
+- The Claude Code CLI, bundled by `claude-agent-sdk`, is proprietary. Eclipse runs it as a separate program
+  and doesn't link it.
+- Some wheels bundle FFmpeg, x264 and num2words, under the GPL or the LGPL.
+
+The Docker image is built locally and isn't distributed.
