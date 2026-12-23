@@ -3,6 +3,8 @@ name = "Eclipse"
 version = "0.1.0"
 description = "A local voice assistant in Spanish"
 readme = "README.md"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
 authors = [
     { name = "david", email = "davidsanchezpalomino200603@gmail.com" }
 ]

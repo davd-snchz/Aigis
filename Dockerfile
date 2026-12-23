@@ -37,7 +37,7 @@ WORKDIR /app
 # Dependencies first, so the layer survives code changes.
 # --no-config: ignores any uv.toml in the context, and with it .python-version, so the
 # Python version is passed by hand. No extras: neither torch nor ROCm.
-COPY pyproject.toml uv.lock .python-version README.md ./
+COPY pyproject.toml uv.lock .python-version README.md LICENSE ./
 RUN uv sync --frozen --no-config --no-dev --no-install-project --python "$(cat .python-version)"
 
 COPY src/ src/
