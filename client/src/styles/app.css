@@ -649,6 +649,20 @@ button {
   color: var(--text-2);
 }
 
+/* The «código fuente» link (AGPL-3.0 §13): discreet, at the foot of the column. */
+.source {
+  align-self: flex-end;
+  padding: 8px 28px 12px;
+  font-size: var(--font-size-body-s);
+  color: var(--text-2);
+  text-decoration: none;
+}
+
+.source:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
 /* Without a physical keyboard (mobile) the space bar is not mentioned. */
 @media (hover: none) {
   .keyboard-only {
@@ -740,13 +754,19 @@ button {
   }
 
   .section,
-  .log {
+  .log,
+  .source {
     padding-left: 20px;
     padding-right: 20px;
   }
 
   .log {
     padding-bottom: var(--space-6);
+  }
+
+  .source {
+    display: block;
+    text-align: right;
   }
 
   .delegations {

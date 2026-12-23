@@ -66,26 +66,29 @@ const STAGE_LABEL: Record<Stage, string> = {
   speak: "hablar",
 };
 
-/** The product name comes from the manifest, which the backend fills in with `product_name`. */
-function useProductName(): string {
-  const [name, setName] = useState("");
+/**
+ * What the backend puts in the manifest from `config.toml`: the product name
+ * (`product_name`) and where the source code is (`source_url`).
+ */
+function useManifest(): { name: string; sourceUrl: string } {
+  const [manifest, setManifest] = useState({ name: "", sourceUrl: "" });
   useEffect(() => {
     fetch("/manifest.webmanifest")
       .then((r) => r.json())
-      .then((m: { name?: string }) => {
-        setName(m.name ?? "");
+      .then((m: { name?: string; source_url?: string }) => {
+        setManifest({ name: m.name ?? "", sourceUrl: m.source_url ?? "" });
         document.title = m.name ?? "";
       })
       .catch(() => undefined);
   }, []);
-  return name;
+  return manifest;
 }
 
 export function App() {
   const assistant = useAssistant();
   const { visual, connection, mode, pressed, transcribing, struck, log, meter } = assistant;
   const [theme, toggleTheme] = useTheme();
-  const name = useProductName();
+  const { name, sourceUrl } = useManifest();
   const delegations = useDelegations(assistant.ready);
 
   const handsFree = mode === "hands_free";
@@ -258,6 +261,12 @@ export function App() {
             <LogEntry key={entry.id} entry={entry} name={name} />
           ))}
         </section>
+        {sourceUrl && (
+          // AGPL-3.0 §13: whoever uses the app over the network can get its source.
+          <a className="source mono" href={sourceUrl} target="_blank" rel="noreferrer">
+            código fuente
+          </a>
+        )}
       </aside>
     </div>
   );
